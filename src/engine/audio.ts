@@ -102,4 +102,36 @@ export class SynthAudio {
     this.playTone(300, 95, 0.35, 'sawtooth', 0.18);
     this.playTone(180, 55, 0.42, 'triangle', 0.16, 0.12);
   }
+
+  playAttack(): void {
+    this.playTone(320, 170, 0.07, 'triangle', 0.08);
+  }
+
+  playHit(): void {
+    this.playTone(190, 95, 0.12, 'sawtooth', 0.12);
+  }
+
+  playLevelUp(): void {
+    const notes = [392, 493.88, 587.33, 783.99];
+    notes.forEach((n, i) => {
+      this.playTone(n, n * 1.04, 0.16, 'triangle', 0.12, i * 0.055);
+    });
+  }
+
+  playSkill(): void {
+    this.playTone(280, 640, 0.18, 'sine', 0.15);
+    this.playTone(420, 880, 0.14, 'triangle', 0.1, 0.04);
+  }
+
+  playBossSpawn(): void {
+    this.playTone(140, 72, 0.45, 'sawtooth', 0.18);
+    this.playTone(110, 58, 0.5, 'triangle', 0.16, 0.18);
+  }
+
+  playVictory(): void {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((n, i) => {
+      this.playTone(n, n * 1.02, 0.24, 'triangle', 0.14, i * 0.08);
+    });
+  }
 }

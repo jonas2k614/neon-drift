@@ -1,26 +1,25 @@
 # AGENTS.md — Mobile Antigravity Development Guide
 
-This repository (`neon-drift`) is designed for **mobile-first, phone-only AI-assisted development** with Antigravity and GitHub Pages.
+This repository (`neon-drift`) hosts **Pocket Arcade (口袋單手街機合集)** — a multi-game mobile PWA designed for **phone-only AI-assisted development** with Antigravity and GitHub Pages.
 
 ## Architecture & Module Boundaries
 
-- `src/engine/` — **Reusable MIT game engine modules** (keep completely decoupled from Neon Drift game rules so they can be copied or published for other open-source games):
+- `src/engine/` — **Reusable MIT game engine modules** (keep decoupled from game-specific rules):
   - `loop.ts`: `GameLoop` (`requestAnimationFrame`, delta clamping, `timeScale`, FPS telemetry)
-  - `input.ts`: `TouchDragController` (one-handed `relative` drag & `absolute` Y-offset drag)
-  - `audio.ts`: `SynthAudio` (zero-asset Web Audio API arcade SFX synthesizer)
-  - `particles.ts`: `ParticleSystem` (2D particle bursts + glowing motion trails)
+  - `input.ts`: `TouchDragController` (one-handed `relative` & `absolute` drag)
+  - `joystick.ts`: `VirtualJoystick` & `computeJoystickVector` (one-handed floating 360° joystick)
+  - `audio.ts`: `SynthAudio` (zero-asset Web Audio API synthesizer)
+  - `particles.ts`: `ParticleSystem` (2D particle bursts & motion trails)
   - `storage.ts`: `SafeStorage<T>` (schema-versioned `localStorage` wrapper)
   - `i18n.ts`: `I18n<L, K>` (typed locale dictionary helper)
-- `src/game/` — **Neon Drift gameplay**:
-  - `collision.ts`: Pure math/scoring functions (must remain DOM-free so Vitest can test them in Node)
-  - `skins.ts`: Unlockable cyber-neon ship shapes & palettes
-  - `locales.ts`: Traditional Chinese (`zh-TW`) & English (`en`) strings
-  - `NeonDriftGame.ts`: Canvas 2D renderer, wave spawner, Fever/Slow-Mo/Shield state, debug hitboxes
-- `src/main.ts` & `src/style.css` — Mobile UI shell, HUD, modals, PWA registration, and floating mobile debug panel.
+- `src/hub/` — **Multi-Game Hub Shell**:
+  - `types.ts`: `MiniGameEntry`, `MiniGameHandle`, `HubMountContext`
+  - `registry.ts`: Register new mini-games in `MINI_GAMES`
+- `src/games/`:
+  - `crab-evo/`: **萬物皆可蟹 (Crab Evolution)** — organic forest/tidepool survival auto-battler with 4 evolution paths (Offense, Defense/Thorns, Agility/Ranged, Forest Friend), adaptive thumb active skill button, 3-minute Boss Victory + Endless Mode
+  - `neon-drift/`: **霓虹疾馳 (Neon Drift)** — cyber-neon endless dodge arcade (core logic in `src/game/`, preserves `neon-drift-save`)
 
 ## Mandatory Verification Before Pushing
-
-Always run all three checks before committing or pushing to `main`:
 
 ```bash
 npm run typecheck
@@ -30,6 +29,5 @@ npm run build
 
 ## Mobile Testing & Deployment Flow
 
-1. Pushing to `main` automatically runs `.github/workflows/deploy-pages.yml`.
-2. After CI passes, the live PWA updates at `https://jonas2k614.github.io/neon-drift/`.
-3. On mobile, enable **Settings → 手機除錯面板 (Mobile Debug HUD)** to inspect live FPS, deployed commit SHA (`#xxxxxxx`), hitboxes (`BOX`), and invincibility (`GOD`).
+1. Pushing to `main` triggers `.github/workflows/deploy-pages.yml` and updates `https://jonas2k614.github.io/neon-drift/`.
+2. Enable **DBG** in the Hub top bar to unlock mobile debug tools inside every game (`FPS`, `#Commit`, `BOX`, `GOD`, plus `LVL+` and `BOSS` in Crab Evolution).

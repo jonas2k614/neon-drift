@@ -1,28 +1,22 @@
-# Neon Drift — 霓虹疾馳
+# Pocket Arcade — 口袋單手街機合集
 
-One-handed cyber-neon endless dodge arcade PWA built with **TypeScript + Vite + HTML5 Canvas 2D + Web Audio API**, designed to be developed, tested, and played purely from a smartphone.
+A multi-game, one-handed mobile PWA hub built with **TypeScript + Vite + HTML5 Canvas 2D + Web Audio API**, designed to be developed, tested, and played purely from a smartphone.
 
 **Live Play (GitHub Pages):** https://jonas2k614.github.io/neon-drift/
 
-## Features
+## Included Games
 
-- **One-Handed Mobile Controls**: Defaults to **Relative Drag** (slide anywhere without blocking your ship), with an optional **Absolute Y-Offset** mode in Settings.
-- **Near-Miss Combo & Fever Mode**: Graze close to obstacles to build combo multipliers and charge **Fever Mode** (invincible smash-through + 2x score).
-- **Pickups & Unlockable Skins**: Collect **Shield**, **Slow-Mo**, and **Energy Orbs**; unlock 5 procedural cyber-neon ship geometries saved locally.
-- **Zero-Asset Procedural Art & Synth SFX**: High-DPI vector rendering + Web Audio synthesized sound effects for instant mobile load and offline PWA play.
-- **Bilingual UI**: Traditional Chinese (`zh-TW`) & English (`en`).
-- **Built-in Mobile Debug HUD**: Toggle in Settings to view live FPS, deployed Git commit hash, hitboxes (`BOX`), and God Mode (`GOD`).
+1. **萬物皆可蟹 Crab Evolution** *(Natural Forest & Tidepool Evolution Survival)*
+   - One-handed floating virtual joystick + automatic attacks + thumb active skill button
+   - 4 evolution paths inspired by *Everything is Crab*: **Offense (巨鉗猛攻)**, **Defense & Thorns (防禦反甲)**, **Agility & Ranged (靈活遠程)**, and **Forest Friend (隱身與召喚森林小怪)**
+   - Dynamic visual carapace/pincer/moss/thorn mutations + adaptive active skill
+   - 3-minute Apex Boss clear with optional **Endless Mode**
+2. **霓虹疾馳 Neon Drift** *(Cyber-Neon Endless Dodge)*
+   - One-finger relative/absolute drag dodge, Near-Miss combos, Fever Mode, and 5 unlockable skins
 
-## Reusing `src/engine/` in Other Open-Source Projects (MIT)
+## Reusable MIT Engine (`src/engine/`)
 
-All modules under `src/engine/` have zero external runtime dependencies and are licensed under MIT:
-
-- `GameLoop` (`src/engine/loop.ts`) — Delta-clamped loop with `timeScale` & FPS tracking
-- `TouchDragController` (`src/engine/input.ts`) — One-handed relative/absolute touch input
-- `SynthAudio` (`src/engine/audio.ts`) — Procedural Web Audio arcade sound effects
-- `ParticleSystem` (`src/engine/particles.ts`) — 2D particle bursts & motion trails
-- `SafeStorage` (`src/engine/storage.ts`) — Schema-versioned localStorage wrapper
-- `I18n` (`src/engine/i18n.ts`) — Lightweight typed localization
+Zero external runtime dependencies: `GameLoop`, `TouchDragController`, `VirtualJoystick`, `SynthAudio`, `ParticleSystem`, `SafeStorage`, and `I18n`.
 
 ## Local Development
 

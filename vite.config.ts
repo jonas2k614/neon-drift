@@ -25,9 +25,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'icon-192.png', 'icon-512.png'],
       manifest: {
-        name: 'Neon Drift — 霓虹疾馳',
-        short_name: 'Neon Drift',
-        description: 'One-handed cyber-neon endless dodge arcade game',
+        name: 'Pocket Arcade — 口袋街機合集',
+        short_name: 'Pocket Arcade',
+        description: 'One-handed mobile game hub featuring Crab Evolution & Neon Drift',
         theme_color: '#070812',
         background_color: '#070812',
         display: 'standalone',
