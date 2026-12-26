@@ -1,34 +1,48 @@
 export type EvoPath = 'offense' | 'defense' | 'agility' | 'forest';
+export type CardSlot = 'path' | 'combat' | 'eco';
+export type SynergyId =
+  | 'heavy-beetle'
+  | 'mantis-raid'
+  | 'ambush-jaws'
+  | 'venom-storm'
+  | 'thorn-symbiosis'
+  | 'phantom-swarm';
+
 export type CrabPhase = 'menu' | 'playing' | 'levelup' | 'paused' | 'victory' | 'gameover';
-export type EnemyKind = 'mite' | 'hornet' | 'beetle-brute' | 'boss';
+export type EnemyKind = 'mite' | 'hornet' | 'beetle-brute' | 'elite-venom' | 'boss';
 
 export interface EvoCard {
   id: string;
-  path: EvoPath;
+  slot: CardSlot;
+  path?: EvoPath;
   maxStacks: number;
   icon: string;
 }
 
+/**
+ * 9 core combat/survival stats + eco multipliers & path progression.
+ * Core 9: attack, attackSpeed, attackCount, attackRange, lifesteal,
+ *         hp/maxHp, defense, moveSpeed, stealth.
+ */
 export interface CrabStats {
+  // 9 Core Stats
+  attack: number;
+  attackSpeed: number; // attacks per second
+  attackCount: number; // number of strikes / projectiles
+  attackRange: number; // px
+  lifesteal: number; // 0..0.35 ratio of damage healed
   hp: number;
   maxHp: number;
-  hpRegen: number;
-  damage: number;
-  attackRate: number; // attacks per second
-  clawRange: number;
-  critChance: number;
-  damageReduction: number; // 0..0.65
-  thornsRatio: number; // reflected damage ratio + flat bonus
+  defense: number; // flat/mitigation + thorns base
   moveSpeed: number;
-  dodgeChance: number; // 0..0.55
-  rangedCount: number; // 0 = melee only, >0 = auto ranged needles
-  rangedDamage: number;
-  pickupRadius: number;
-  allyCap: number;
-  stealthDuration: number; // >0 enables periodic/skill camouflage
-  charmChance: number; // chance on kill to convert a forest helper
+  stealth: number; // 0..100: smaller enemy detection radius & faster de-aggro
+
+  // Eco & Progression
+  xpBonus: number; // multiplier, e.g. 1.0 = 100%
+  ecoSpawnBonus: number; // multiplier for fruit & owl spawn rate
   pathLevels: Record<EvoPath, number>;
   cardStacks: Record<string, number>;
+  unlockedSynergies: SynergyId[];
 }
 
 export interface Enemy {
@@ -46,6 +60,9 @@ export interface Enemy {
   xpValue: number;
   hitFlash: number;
   wobble: number;
+  markedTimer: number; // Phantom Swarm mark
+  aggroLostTimer: number; // de-aggro duration
+  shootTimer: number; // ranged enemy attack timer
 }
 
 export interface ForestAlly {
@@ -71,6 +88,9 @@ export interface Projectile {
   life: number;
   pierce: number;
   color: string;
+  fromEnemy?: boolean;
+  pollenTrail?: boolean; // Phantom Swarm visual
+  marksTarget?: boolean;
 }
 
 export interface XpGem {
@@ -79,6 +99,13 @@ export interface XpGem {
   y: number;
   value: number;
   magnetized: boolean;
+}
+
+export interface PathChest {
+  id: number;
+  x: number;
+  y: number;
+  pulse: number;
 }
 
 export interface SlashEffect {
@@ -92,11 +119,61 @@ export interface SlashEffect {
   fullCircle?: boolean;
 }
 
+export interface Afterimage {
+  x: number;
+  y: number;
+  life: number;
+  maxLife: number;
+  color: string;
+}
+
+export interface BossTelegraph {
+  kind: 'charge' | 'cone';
+  x: number;
+  y: number;
+  angle: number;
+  length: number;
+  width: number; // corridor width or cone half-angle in radians
+  timer: number;
+  duration: number;
+}
+
+export interface MapFruit {
+  id: number;
+  x: number;
+  y: number;
+  respawnTimer: number; // 0 = available
+}
+
+export interface MapBush {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+}
+
+export interface MapGreatTree {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+}
+
+export interface MapOwl {
+  active: boolean;
+  x: number;
+  y: number;
+  life: number;
+  bob: number;
+}
+
 export interface CrabRunSummary {
   survivalTime: number;
   kills: number;
   level: number;
   dominantPath: EvoPath;
+  secondaryPath: EvoPath | null;
+  unlockedSynergies: SynergyId[];
   bossDefeated: boolean;
   endlessMode: boolean;
   hp: number;
@@ -107,6 +184,10 @@ export interface CrabRunSummary {
   skillMaxCooldown: number;
   stealthTimer: number;
   fortressTimer: number;
+  frenzyTimer: number;
+  flightTimer: number;
+  ambushStacks: number;
+  hasWings: boolean;
   bossHpRatio: number | null;
   pathLevels: Record<EvoPath, number>;
 }

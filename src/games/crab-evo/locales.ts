@@ -16,11 +16,14 @@ export type CrabTextKey =
   | 'clears'
   | 'kills'
   | 'level'
-  | 'bossIncoming'
   | 'bossName'
+  | 'eliteName'
   | 'levelUpTitle'
   | 'levelUpHint'
   | 'hintControls'
+  | 'slot_path'
+  | 'slot_combat'
+  | 'slot_eco'
   | 'path_offense'
   | 'path_defense'
   | 'path_agility'
@@ -29,138 +32,180 @@ export type CrabTextKey =
   | 'skill_defense'
   | 'skill_agility'
   | 'skill_forest'
-  | 'card_heavy-claw_name'
-  | 'card_heavy-claw_desc'
-  | 'card_rending-edge_name'
-  | 'card_rending-edge_desc'
-  | 'card_frenzy-snap_name'
-  | 'card_frenzy-snap_desc'
-  | 'card_titan-shell_name'
-  | 'card_titan-shell_desc'
-  | 'card_thorn-carapace_name'
-  | 'card_thorn-carapace_desc'
-  | 'card_tidal-regen_name'
-  | 'card_tidal-regen_desc'
-  | 'card_needle-spit_name'
-  | 'card_needle-spit_desc'
-  | 'card_swift-legs_name'
-  | 'card_swift-legs_desc'
-  | 'card_gale-volley_name'
-  | 'card_gale-volley_desc'
-  | 'card_beetle-pack_name'
-  | 'card_beetle-pack_desc'
-  | 'card_moss-cloak_name'
-  | 'card_moss-cloak_desc'
-  | 'card_spore-charm_name'
-  | 'card_spore-charm_desc';
+  | 'syn_heavy-beetle'
+  | 'syn_mantis-raid'
+  | 'syn_ambush-jaws'
+  | 'syn_venom-storm'
+  | 'syn_thorn-symbiosis'
+  | 'syn_phantom-swarm'
+  | 'card_path-offense_name'
+  | 'card_path-offense_desc'
+  | 'card_path-defense_name'
+  | 'card_path-defense_desc'
+  | 'card_path-agility_name'
+  | 'card_path-agility_desc'
+  | 'card_path-forest_name'
+  | 'card_path-forest_desc'
+  | 'card_stat-attack_name'
+  | 'card_stat-attack_desc'
+  | 'card_stat-attackSpeed_name'
+  | 'card_stat-attackSpeed_desc'
+  | 'card_stat-attackCount_name'
+  | 'card_stat-attackCount_desc'
+  | 'card_stat-attackRange_name'
+  | 'card_stat-attackRange_desc'
+  | 'card_stat-lifesteal_name'
+  | 'card_stat-lifesteal_desc'
+  | 'card_stat-hp_name'
+  | 'card_stat-hp_desc'
+  | 'card_stat-defense_name'
+  | 'card_stat-defense_desc'
+  | 'card_eco-moveSpeed_name'
+  | 'card_eco-moveSpeed_desc'
+  | 'card_eco-stealth_name'
+  | 'card_eco-stealth_desc'
+  | 'card_eco-xpBonus_name'
+  | 'card_eco-xpBonus_desc'
+  | 'card_eco-worldRate_name'
+  | 'card_eco-worldRate_desc';
 
 export const CRAB_LOCALES: Record<HubLocale, Record<CrabTextKey, string>> = {
   'zh-TW': {
-    title: '萬物皆可蟹',
-    subtitle: '森海演化生存・單手割草＋四大突變路線',
-    play: '開始演化',
+    title: '森林之王',
+    subtitle: '森海演化生存・雙路線共鳴・飛空探索與首領戰',
+    play: '踏入森林',
     resume: '繼續生存',
     restart: '重新演化',
     hub: '← 返回大廳',
     paused: '暫停中',
     gameOver: '演化終止',
-    victoryTitle: '首領討伐成功！',
-    victoryDesc: '你征服了 3 分鐘森海潮汐！要繼續挑戰無盡演化嗎？',
-    enterEndless: '進入無盡模式',
+    victoryTitle: '森林之王誕生！',
+    victoryDesc: '你擊敗了 3:00 森海巨顎領主！要繼續挑戰無盡演化嗎？',
+    enterEndless: '繼續進入無盡模式',
     bestTime: '最長生存',
     clears: '通關次數',
     kills: '擊敗數',
     level: '等級',
-    bossIncoming: '森海巨顎領主現身！',
     bossName: '森海巨顎領主',
-    levelUpTitle: '選擇基因突變',
-    levelUpHint: '不同路線會改變你的甲殼外觀與主動技能',
-    hintControls: '單指拖曳走位・武器自動攻擊・右下角可觸發進化主動技',
-    path_offense: '攻擊強化',
-    path_defense: '防禦反甲',
-    path_agility: '靈活遠程',
+    eliteName: '菁英毒甲蟲',
+    levelUpTitle: '選擇演化卡片',
+    levelUpHint: '槽位固定：路線進化 / 核心戰鬥 / 生態機動（雙路線 Lv.2 解鎖共鳴）',
+    hintControls: '單指搖桿走位・自動攻擊・樹叢伏擊・有翼穿大樹起飛',
+    slot_path: '路線卡',
+    slot_combat: '核心戰鬥',
+    slot_eco: '生態機動',
+    path_offense: '巨鉗猛攻',
+    path_defense: '棘甲壁壘',
+    path_agility: '疾行遠程',
     path_forest: '森林之友',
     skill_offense: '巨鉗裂地',
     skill_defense: '反甲堡壘',
     skill_agility: '疾風棘射',
     skill_forest: '森隱呼喚',
-    'card_heavy-claw_name': '巨鉗增生',
-    'card_heavy-claw_desc': '大幅提升攻擊力與巨鉗揮砍範圍',
-    'card_rending-edge_name': '鋸齒裂甲',
-    'card_rending-edge_desc': '暴擊率 +16% 並附加額外破甲傷害',
-    'card_frenzy-snap_name': '狂暴連夾',
-    'card_frenzy-snap_desc': '自動攻擊與連夾頻率 +22%',
-    'card_titan-shell_name': '厚甲壁壘',
-    'card_titan-shell_desc': '最大生命 +38、立即回復並提升減傷',
-    'card_thorn-carapace_name': '棘刺反甲',
-    'card_thorn-carapace_desc': '受擊時反彈大量尖刺傷害給周圍敵人',
-    'card_tidal-regen_name': '潮汐再生',
-    'card_tidal-regen_desc': '持續回復生命並擴大結晶吸取範圍',
-    'card_needle-spit_name': '毒針飛射',
-    'card_needle-spit_desc': '自動向附近敵人發射遠程毒針（+1 發）',
-    'card_swift-legs_name': '八足疾行',
-    'card_swift-legs_desc': '移動速度大幅提升，閃避率 +11%',
-    'card_gale-volley_name': '散射水泡',
-    'card_gale-volley_desc': '遠程彈道 +1、攻速與閃避小幅提升',
-    'card_beetle-pack_name': '甲蟲護衛',
-    'card_beetle-pack_desc': '召喚 2 隻森林甲蟲自動護駕並撕咬敵人',
-    'card_moss-cloak_name': '苔蘚隱身',
-    'card_moss-cloak_desc': '強化隱身潛行，敵人失去仇恨且移速提升',
-    'card_spore-charm_name': '孢子感化',
-    'card_spore-charm_desc': '擊敗敵人有機率感化小怪成為森林夥伴',
+    'syn_heavy-beetle': '重裝甲蟲',
+    'syn_mantis-raid': '螳螂突襲',
+    'syn_ambush-jaws': '伏擊巨顎',
+    'syn_venom-storm': '毒刺風暴',
+    'syn_thorn-symbiosis': '荊棘共生',
+    'syn_phantom-swarm': '幽影蜂群',
+    'card_path-offense_name': '巨鉗猛攻路線 +1',
+    'card_path-offense_desc': '強化近戰巨鉗威力與範圍，推進攻系外觀與共鳴',
+    'card_path-defense_name': '棘甲壁壘路線 +1',
+    'card_path-defense_desc': '提升血量、防禦與尖刺反傷，推進防系外觀與共鳴',
+    'card_path-agility_name': '疾行遠程路線 +1',
+    'card_path-agility_desc': '強化自動毒針與移速，Lv.2 解鎖飛空薄翅',
+    'card_path-forest_name': '森林之友路線 +1',
+    'card_path-forest_desc': '召喚森林甲蟲護衛與提升隱匿，Lv.2 解鎖飛空薄翅',
+    'card_stat-attack_name': '攻擊力強化',
+    'card_stat-attack_desc': '攻擊力 +20% 並額外 +4',
+    'card_stat-attackSpeed_name': '攻擊速度',
+    'card_stat-attackSpeed_desc': '自動普攻與遠程頻率 +18%',
+    'card_stat-attackCount_name': '攻擊數量 +1',
+    'card_stat-attackCount_desc': '增加額外揮擊／毒針發射數量',
+    'card_stat-attackRange_name': '攻擊範圍',
+    'card_stat-attackRange_desc': '巨鉗揮砍與鎖敵半徑 +14',
+    'card_stat-lifesteal_name': '攻擊吸血',
+    'card_stat-lifesteal_desc': '攻擊命中時回復造成傷害的 6% 血量',
+    'card_stat-hp_name': '生命強化',
+    'card_stat-hp_desc': '最大血量 +40 並立即回復 40 點',
+    'card_stat-defense_name': '甲殼防禦',
+    'card_stat-defense_desc': '防禦力 +7，減免傷害並提高反傷基數',
+    'card_eco-moveSpeed_name': '移動速度',
+    'card_eco-moveSpeed_desc': '移動速度 +22，更好拉扯與閃避紅圈',
+    'card_eco-stealth_name': '隱匿值強化',
+    'card_eco-stealth_desc': '隱匿值 +18，縮小怪物偵測半徑並加快脫戰',
+    'card_eco-xpBonus_name': '怪物經驗加成',
+    'card_eco-xpBonus_desc': '所有經驗球獲取量 +25%',
+    'card_eco-worldRate_name': '生態豐饒',
+    'card_eco-worldRate_desc': '果實再生與貓頭鷹出現頻率 +30%',
   },
   en: {
-    title: 'CRAB EVOLUTION',
-    subtitle: 'Wild Tidepool Survival · 4 Evolution Paths',
-    play: 'EVOLVE',
+    title: 'FOREST KING',
+    subtitle: 'Wild Evolution Survival · Dual Synergies · Flight & Bosses',
+    play: 'ENTER FOREST',
     resume: 'RESUME',
     restart: 'RETRY',
     hub: '← Arcade Hub',
     paused: 'PAUSED',
     gameOver: 'EXTINCT',
-    victoryTitle: 'APEX BOSS DEFEATED!',
-    victoryDesc: 'You survived the 3-minute wild tide! Continue into Endless Mode?',
-    enterEndless: 'ENDLESS MODE',
+    victoryTitle: 'FOREST KING CROWNED!',
+    victoryDesc: 'You defeated the 3:00 Mire Leviathan! Enter Endless Mode?',
+    enterEndless: 'ENTER ENDLESS MODE',
     bestTime: 'BEST TIME',
     clears: 'CLEARS',
     kills: 'KILLS',
     level: 'LVL',
-    bossIncoming: 'ANCIENT MIRE LEVIATHAN APPROACHES!',
     bossName: 'MIRE LEVIATHAN',
-    levelUpTitle: 'CHOOSE MUTATION',
-    levelUpHint: 'Your dominant path transforms your shell & active skill',
-    hintControls: 'Drag anywhere to move · Auto-attacks · Tap skill button to trigger',
-    path_offense: 'Offense',
-    path_defense: 'Thorns Tank',
-    path_agility: 'Agility',
+    eliteName: 'ELITE VENOM BEETLE',
+    levelUpTitle: 'CHOOSE EVOLUTION',
+    levelUpHint: 'Fixed slots: Path / Combat / Eco (Any two paths Lv.2 = Synergy)',
+    hintControls: 'Drag to move · Auto-attack · Bush ambush · Fly through Great Trees',
+    slot_path: 'PATH',
+    slot_combat: 'COMBAT',
+    slot_eco: 'ECO',
+    path_offense: 'Titan Claws',
+    path_defense: 'Thorn Shell',
+    path_agility: 'Swift Spines',
     path_forest: 'Forest Friend',
     skill_offense: 'Crusher Slam',
     skill_defense: 'Thorn Fortress',
     skill_agility: 'Gale Volley',
     skill_forest: 'Forest Veil',
-    'card_heavy-claw_name': 'Titan Pincers',
-    'card_heavy-claw_desc': 'Boosts attack power and melee claw sweep arc',
-    'card_rending-edge_name': 'Serrated Edge',
-    'card_rending-edge_desc': '+16% crit chance and extra armor-rending damage',
-    'card_frenzy-snap_name': 'Frenzy Snap',
-    'card_frenzy-snap_desc': '+22% faster automatic attack cadence',
-    'card_titan-shell_name': 'Bastion Carapace',
-    'card_titan-shell_desc': '+38 Max HP, instant heal & damage reduction',
-    'card_thorn-carapace_name': 'Spiked Thorns',
-    'card_thorn-carapace_desc': 'Reflects heavy spiky damage back to attackers',
-    'card_tidal-regen_name': 'Tidal Vitality',
-    'card_tidal-regen_desc': 'Continuous HP regeneration & wider gem pickup',
-    'card_needle-spit_name': 'Spine Volley',
-    'card_needle-spit_desc': 'Auto-fires ranged needles at nearby foes (+1)',
-    'card_swift-legs_name': 'Skitter Stride',
-    'card_swift-legs_desc': 'Higher movement speed & +11% dodge chance',
-    'card_gale-volley_name': 'Bubble Barrage',
-    'card_gale-volley_desc': '+1 ranged projectile, faster attack & dodge',
-    'card_beetle-pack_name': 'Beetle Guard',
-    'card_beetle-pack_desc': 'Summons 2 friendly forest beetles to protect you',
-    'card_moss-cloak_name': 'Moss Camouflage',
-    'card_moss-cloak_desc': 'Extends stealth cloak so foes lose aggro',
-    'card_spore-charm_name': 'Spore Charm',
-    'card_spore-charm_desc': 'Defeated foes can join you as forest helpers',
+    'syn_heavy-beetle': 'Heavy Beetle',
+    'syn_mantis-raid': 'Mantis Raid',
+    'syn_ambush-jaws': 'Ambush Jaws',
+    'syn_venom-storm': 'Venom Storm',
+    'syn_thorn-symbiosis': 'Thorn Symbiosis',
+    'syn_phantom-swarm': 'Phantom Swarm',
+    'card_path-offense_name': 'Titan Claws +1',
+    'card_path-offense_desc': 'Boosts melee claw damage & range toward offense synergies',
+    'card_path-defense_name': 'Thorn Shell +1',
+    'card_path-defense_desc': 'Boosts HP, defense & thorn reflection toward tank synergies',
+    'card_path-agility_name': 'Swift Spines +1',
+    'card_path-agility_desc': 'Boosts ranged spines & speed; unlocks insect wings at Lv.2',
+    'card_path-forest_name': 'Forest Friend +1',
+    'card_path-forest_desc': 'Summons beetle guards & stealth; unlocks insect wings at Lv.2',
+    'card_stat-attack_name': 'Attack Power',
+    'card_stat-attack_desc': '+20% Attack +4 flat damage',
+    'card_stat-attackSpeed_name': 'Attack Speed',
+    'card_stat-attackSpeed_desc': '+18% faster auto-attacks & ranged cadence',
+    'card_stat-attackCount_name': 'Attack Count +1',
+    'card_stat-attackCount_desc': 'Adds +1 extra strike or ranged needle per attack',
+    'card_stat-attackRange_name': 'Attack Range',
+    'card_stat-attackRange_desc': '+14 melee sweep & targeting radius',
+    'card_stat-lifesteal_name': 'Lifesteal',
+    'card_stat-lifesteal_desc': 'Heal for +6% of attack damage dealt',
+    'card_stat-hp_name': 'Max Health',
+    'card_stat-hp_desc': '+40 Max HP and heal 40 immediately',
+    'card_stat-defense_name': 'Carapace Defense',
+    'card_stat-defense_desc': '+7 Defense for damage mitigation & thorns',
+    'card_eco-moveSpeed_name': 'Move Speed',
+    'card_eco-moveSpeed_desc': '+22 Move Speed for kiting & dodging telegraphs',
+    'card_eco-stealth_name': 'Stealth',
+    'card_eco-stealth_desc': '+18 Stealth: shrinks enemy detection radius & faster de-aggro',
+    'card_eco-xpBonus_name': 'XP Multiplier',
+    'card_eco-xpBonus_desc': '+25% XP gained from all gems',
+    'card_eco-worldRate_name': 'Forest Bounty',
+    'card_eco-worldRate_desc': '+30% faster fruit regrowth & owl appearances',
   },
 };
