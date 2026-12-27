@@ -72,7 +72,9 @@ export function createBaseCrabStats(): CrabStats {
       forest: 0,
     },
     cardStacks: {},
-    unlockedSynergies: [],
+    primaryPath: null,
+    secondaryPath: null,
+    activeSynergy: null,
   };
 }
 
@@ -141,16 +143,26 @@ export function rollEvolutionChoices(
 }
 
 /**
- * Computes all unlocked dual-path synergies (both paths >= Lv.2).
+ * Computes the SINGLE active synergy determined strictly by (primaryPath + secondaryPath),
+ * active only when both reach >= Lv.2. Even if 3 or 4 paths are >= Lv.2, only this one applies.
  */
-export function computeUnlockedSynergies(pathLevels: Record<EvoPath, number>): SynergyId[] {
-  return SYNERGIES.filter(
-    (s) => pathLevels[s.paths[0]] >= 2 && pathLevels[s.paths[1]] >= 2,
-  ).map((s) => s.id);
+export function computeActiveSynergy(
+  primary: EvoPath | null,
+  secondary: EvoPath | null,
+  pathLevels: Record<EvoPath, number>,
+): SynergyId | null {
+  if (!primary || !secondary || primary === secondary) return null;
+  if (pathLevels[primary] < 2 || pathLevels[secondary] < 2) return null;
+  const match = SYNERGIES.find(
+    (s) =>
+      (s.paths[0] === primary && s.paths[1] === secondary) ||
+      (s.paths[0] === secondary && s.paths[1] === primary),
+  );
+  return match ? match.id : null;
 }
 
 export function hasSynergy(stats: CrabStats, id: SynergyId): boolean {
-  return stats.unlockedSynergies.includes(id);
+  return stats.activeSynergy === id;
 }
 
 export function hasInsectWings(stats: CrabStats): boolean {
@@ -158,7 +170,39 @@ export function hasInsectWings(stats: CrabStats): boolean {
 }
 
 /**
- * Applies a card from any of the 3 slots and updates dual-path synergies.
+ * Updates primaryPath & secondaryPath using "first-reached tie-breaking":
+ * a challenger only overtakes primary or secondary when its level is STRICTLY higher.
+ */
+function updatePathRanking(stats: CrabStats, upgradedPath: EvoPath): void {
+  const lv = stats.pathLevels[upgradedPath];
+  if (stats.primaryPath === null) {
+    stats.primaryPath = upgradedPath;
+    return;
+  }
+  if (upgradedPath === stats.primaryPath) {
+    return;
+  }
+  const primaryLv = stats.pathLevels[stats.primaryPath];
+  if (lv > primaryLv) {
+    stats.secondaryPath = stats.primaryPath;
+    stats.primaryPath = upgradedPath;
+    return;
+  }
+  if (stats.secondaryPath === null) {
+    stats.secondaryPath = upgradedPath;
+    return;
+  }
+  if (upgradedPath === stats.secondaryPath) {
+    return;
+  }
+  const secondaryLv = stats.pathLevels[stats.secondaryPath];
+  if (lv > secondaryLv) {
+    stats.secondaryPath = upgradedPath;
+  }
+}
+
+/**
+ * Applies a card from any of the 3 slots and updates primary/secondary paths & single synergy.
  */
 export function applyEvolutionCard(stats: CrabStats, cardId: string): boolean {
   const card = ALL_CARDS.find((c) => c.id === cardId);
@@ -174,21 +218,25 @@ export function applyEvolutionCard(stats: CrabStats, cardId: string): boolean {
       stats.pathLevels.offense += 1;
       stats.attack = Math.round(stats.attack + 9);
       stats.attackRange = Math.min(150, stats.attackRange + 8);
+      updatePathRanking(stats, 'offense');
       break;
     case 'path-defense':
       stats.pathLevels.defense += 1;
       stats.maxHp += 34;
       stats.hp = Math.min(stats.maxHp, stats.hp + 34);
       stats.defense += 6;
+      updatePathRanking(stats, 'defense');
       break;
     case 'path-agility':
       stats.pathLevels.agility += 1;
       stats.moveSpeed = Math.min(340, stats.moveSpeed + 15);
       stats.attackSpeed = Number((stats.attackSpeed + 0.14).toFixed(2));
+      updatePathRanking(stats, 'agility');
       break;
     case 'path-forest':
       stats.pathLevels.forest += 1;
       stats.stealth = Math.min(100, stats.stealth + 14);
+      updatePathRanking(stats, 'forest');
       break;
 
     // Slot 2: 7 Core Combat Stats
@@ -230,42 +278,26 @@ export function applyEvolutionCard(stats: CrabStats, cardId: string): boolean {
       break;
   }
 
-  stats.unlockedSynergies = computeUnlockedSynergies(stats.pathLevels);
+  stats.activeSynergy = computeActiveSynergy(
+    stats.primaryPath,
+    stats.secondaryPath,
+    stats.pathLevels,
+  );
   return true;
 }
 
 /**
- * Primary path (highest level) decides active skill & main body appearance.
+ * Primary path (first-reached highest level) decides active skill & main body appearance.
  */
 export function getDominantPath(stats: CrabStats): EvoPath {
-  const order: EvoPath[] = ['offense', 'defense', 'agility', 'forest'];
-  let best: EvoPath = 'offense';
-  let bestVal = 0;
-  for (const p of order) {
-    if (stats.pathLevels[p] > bestVal) {
-      bestVal = stats.pathLevels[p];
-      best = p;
-    }
-  }
-  return bestVal > 0 ? best : 'agility';
+  return stats.primaryPath ?? 'agility';
 }
 
 /**
- * Secondary path (second highest level >= 1) decides passive & accent visuals.
+ * Secondary path (first-reached second-highest level >= 1) decides secondary skill & accent visuals.
  */
 export function getSecondaryPath(stats: CrabStats): EvoPath | null {
-  const dominant = getDominantPath(stats);
-  const order: EvoPath[] = ['offense', 'defense', 'agility', 'forest'];
-  let second: EvoPath | null = null;
-  let bestVal = 0;
-  for (const p of order) {
-    if (p === dominant) continue;
-    if (stats.pathLevels[p] > bestVal) {
-      bestVal = stats.pathLevels[p];
-      second = p;
-    }
-  }
-  return bestVal > 0 ? second : null;
+  return stats.secondaryPath;
 }
 
 /**
@@ -291,11 +323,19 @@ export function computeMantisMeleeBonus(stats: CrabStats): number {
 }
 
 /**
- * Computes permanent Forest Friend beetle cap (balanced so late-game doesn't trivialize Boss).
+ * Computes permanent Forest Friend beetle cap:
+ * - Primary Forest: full pack (2..5)
+ * - Secondary Forest (森靈庇護): 1..2 helper beetles
+ * - Otherwise: 0
  */
 export function computePermanentAllyCap(stats: CrabStats): number {
-  if (stats.pathLevels.forest <= 0) return 0;
-  return Math.min(5, 1 + stats.pathLevels.forest);
+  if (stats.primaryPath === 'forest') {
+    return Math.min(5, 1 + stats.pathLevels.forest);
+  }
+  if (stats.secondaryPath === 'forest' && stats.pathLevels.forest > 0) {
+    return Math.min(2, stats.pathLevels.forest);
+  }
+  return 0;
 }
 
 /**

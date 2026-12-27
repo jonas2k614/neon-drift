@@ -2,17 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { computeJoystickVector } from '../src/engine';
 import {
   applyEvolutionCard,
+  computeActiveSynergy,
   computeDeaggroDuration,
   computeEnemyDetectRadius,
   computeMantisMeleeBonus,
+  computePermanentAllyCap,
   computeThornsDamage,
-  computeUnlockedSynergies,
   createBaseCrabStats,
+  estimateBuildBalance,
   getDominantPath,
+  getSecondaryPath,
   hasInsectWings,
+  hasSynergy,
   rollEvolutionChoices,
   xpForNextLevel,
 } from '../src/games/crab-evo/evolution';
+import { renderForestKingGuideHtml } from '../src/games/crab-evo/guide';
+import { computeEdgeArrow, generateForestWorld } from '../src/games/crab-evo/world';
 
 describe('VirtualJoystick math', () => {
   it('returns zero inside deadzone and clamps magnitude to 1 outside maxRadius', () => {
@@ -24,7 +30,7 @@ describe('VirtualJoystick math', () => {
   });
 });
 
-describe('Forest King Phase 1: 9 stats, 3-slot draft, 6 synergies', () => {
+describe('Forest King: 9 stats, 3-slot draft, Single Active Synergy & Secondary Skills', () => {
   it('converges stealth into detection radius and de-aggro duration', () => {
     expect(computeEnemyDetectRadius(80)).toBeLessThan(computeEnemyDetectRadius(10));
     expect(computeDeaggroDuration(80)).toBeGreaterThan(computeDeaggroDuration(10));
@@ -39,63 +45,58 @@ describe('Forest King Phase 1: 9 stats, 3-slot draft, 6 synergies', () => {
     expect(choices[2].slot).toBe('eco');
   });
 
-  it('unlocks all 6 dual-path synergies when both paths reach Lv.2', () => {
-    const allLv2 = computeUnlockedSynergies({
-      offense: 2,
-      defense: 2,
-      agility: 2,
-      forest: 2,
-    });
-    expect(allLv2).toHaveLength(6);
-    expect(allLv2).toContain('heavy-beetle');
-    expect(allLv2).toContain('mantis-raid');
-    expect(allLv2).toContain('ambush-jaws');
-    expect(allLv2).toContain('venom-storm');
-    expect(allLv2).toContain('thorn-symbiosis');
-    expect(allLv2).toContain('phantom-swarm');
-  });
-
-  it('unlocks wings at agility Lv.2 or forest Lv.2 and scales combat stats', () => {
+  it('enforces SINGLE active synergy with first-reached tie-breaking even when all 4 paths >= Lv.2', () => {
     const stats = createBaseCrabStats();
-    expect(hasInsectWings(stats)).toBe(false);
+    // Offense reaches Lv.2 first (Primary), Defense reaches Lv.2 second (Secondary)
     applyEvolutionCard(stats, 'path-offense');
     applyEvolutionCard(stats, 'path-offense');
-    applyEvolutionCard(stats, 'path-agility');
-    applyEvolutionCard(stats, 'path-agility');
-    expect(hasInsectWings(stats)).toBe(true);
-    expect(stats.unlockedSynergies).toContain('mantis-raid');
+    applyEvolutionCard(stats, 'path-defense');
+    applyEvolutionCard(stats, 'path-defense');
     expect(getDominantPath(stats)).toBe('offense');
+    expect(getSecondaryPath(stats)).toBe('defense');
+    expect(stats.activeSynergy).toBe('heavy-beetle');
+
+    // Raising Agility and Forest to Lv.2 (tied) does NOT steal primary/secondary or add extra synergies
+    applyEvolutionCard(stats, 'path-agility');
+    applyEvolutionCard(stats, 'path-agility');
+    applyEvolutionCard(stats, 'path-forest');
+    applyEvolutionCard(stats, 'path-forest');
+    expect(getDominantPath(stats)).toBe('offense');
+    expect(getSecondaryPath(stats)).toBe('defense');
+    expect(stats.activeSynergy).toBe('heavy-beetle');
+    expect(hasSynergy(stats, 'heavy-beetle')).toBe(true);
+    expect(hasSynergy(stats, 'phantom-swarm')).toBe(false);
+    // Forest is neither primary nor secondary -> 0 permanent allies
+    expect(computePermanentAllyCap(stats)).toBe(0);
+
+    // Strictly overtaking with Agility Lv.3 promotes Agility -> Primary, Offense -> Secondary => Mantis Raid!
+    applyEvolutionCard(stats, 'path-agility');
+    expect(getDominantPath(stats)).toBe('agility');
+    expect(getSecondaryPath(stats)).toBe('offense');
+    expect(stats.activeSynergy).toBe('mantis-raid');
+    expect(hasSynergy(stats, 'mantis-raid')).toBe(true);
+    expect(hasSynergy(stats, 'heavy-beetle')).toBe(false);
     expect(computeMantisMeleeBonus(stats)).toBeGreaterThan(1);
-    expect(computeThornsDamage(20, stats, true)).toBeGreaterThan(0);
-    expect(xpForNextLevel(6)).toBeGreaterThan(xpForNextLevel(1));
+    expect(hasInsectWings(stats)).toBe(true);
   });
-});
 
-describe('Forest King Phase 2: World landmarks & Owl edge arrow', () => {
-  it('generates bushes, great trees, and fruit trees and clamps off-screen arrow', async () => {
-    const { generateForestWorld, computeEdgeArrow } = await import('../src/games/crab-evo/world');
-    const world = generateForestWorld();
-    expect(world.bushes.length).toBeGreaterThan(10);
-    expect(world.greatTrees.length).toBeGreaterThan(5);
-    expect(world.fruits.length).toBeGreaterThan(5);
-
-    const onScreen = computeEdgeArrow(20, 20, 0, 0, 400, 800, 1);
-    expect(onScreen.visible).toBe(false);
-
-    const offScreen = computeEdgeArrow(900, 0, 0, 0, 400, 800, 0.75, 34);
-    expect(offScreen.visible).toBe(true);
-    expect(offScreen.screenX).toBeCloseTo(400 - 34, 1);
+  it('scales Forest permanent ally cap by Primary (2..5) vs Secondary (1..2)', () => {
+    const s = createBaseCrabStats();
+    applyEvolutionCard(s, 'path-offense');
+    applyEvolutionCard(s, 'path-offense');
+    applyEvolutionCard(s, 'path-forest');
+    expect(getSecondaryPath(s)).toBe('forest');
+    expect(computePermanentAllyCap(s)).toBe(1);
+    applyEvolutionCard(s, 'path-forest');
+    expect(computePermanentAllyCap(s)).toBe(2);
+    expect(computeActiveSynergy('offense', 'forest', s.pathLevels)).toBe('ambush-jaws');
   });
-});
 
-describe('Forest King 4-Path Balance & Game Guide', () => {
-  it('keeps all 4 paths within a fair DPS/EHP balance band at 3:00 Boss stage', async () => {
-    const { estimateBuildBalance } = await import('../src/games/crab-evo/evolution');
+  it('keeps all 4 paths within a fair DPS/EHP balance band at 3:00 Boss stage', () => {
     const paths = ['offense', 'defense', 'agility', 'forest'] as const;
     const results = Object.fromEntries(
       paths.map((p) => {
         const s = createBaseCrabStats();
-        // Simulate typical 3:00 build: 3 path cards + 2 combat cards
         applyEvolutionCard(s, `path-${p}`);
         applyEvolutionCard(s, `path-${p}`);
         applyEvolutionCard(s, `path-${p}`);
@@ -106,28 +107,40 @@ describe('Forest King 4-Path Balance & Game Guide', () => {
     );
 
     const dpsValues = paths.map((p) => results[p].dps);
-    const maxDps = Math.max(...dpsValues);
-    const minDps = Math.min(...dpsValues);
-
-    // No path should be wildly overtuned (> 1.85x another path)
-    expect(maxDps / minDps).toBeLessThanOrEqual(1.85);
-    // Every path clears the 1350 HP 3:00 Boss in a fair window (10s - 28s)
+    expect(Math.max(...dpsValues) / Math.min(...dpsValues)).toBeLessThanOrEqual(1.85);
     for (const p of paths) {
       expect(results[p].dps).toBeGreaterThanOrEqual(55);
       expect(results[p].dps).toBeLessThanOrEqual(185);
     }
-    // Defense path must have clearly superior Effective HP
     expect(results.defense.ehp).toBeGreaterThan(results.offense.ehp * 1.45);
+    expect(computeThornsDamage(20, createBaseCrabStats(), true)).toBeGreaterThan(0);
+    expect(xpForNextLevel(6)).toBeGreaterThan(xpForNextLevel(1));
+  });
+});
+
+describe('Forest King World & Bilingual Game Guide', () => {
+  it('generates forest landmarks and clamps off-screen owl arrow', () => {
+    const world = generateForestWorld();
+    expect(world.bushes.length).toBeGreaterThan(10);
+    expect(world.greatTrees.length).toBeGreaterThan(5);
+    expect(world.fruits.length).toBeGreaterThan(5);
+
+    expect(computeEdgeArrow(20, 20, 0, 0, 400, 800, 1).visible).toBe(false);
+    const offScreen = computeEdgeArrow(900, 0, 0, 0, 400, 800, 0.75, 34);
+    expect(offScreen.visible).toBe(true);
+    expect(offScreen.screenX).toBeCloseTo(400 - 34, 1);
   });
 
-  it('renders bilingual Game Guide containing all 6 synergies', async () => {
-    const { renderForestKingGuideHtml } = await import('../src/games/crab-evo/guide');
+  it('renders bilingual Game Guide documenting single synergy & all 4 secondary skills', () => {
     const zh = renderForestKingGuideHtml('zh-TW');
     const en = renderForestKingGuideHtml('en');
-    expect(zh).toContain('重裝甲蟲');
-    expect(zh).toContain('幽影蜂群');
-    expect(zh).toContain('森海巨顎領主');
-    expect(en).toContain('Heavy Beetle');
-    expect(en).toContain('Phantom Swarm');
+    expect(zh).toContain('裂甲追擊');
+    expect(zh).toContain('自動護甲');
+    expect(zh).toContain('滑步毒針');
+    expect(zh).toContain('森靈庇護');
+    expect(en).toContain('Rending Cleave');
+    expect(en).toContain('Shell Barrier');
+    expect(en).toContain('Skitter Spines');
+    expect(en).toContain('Forest Wisp');
   });
 });

@@ -32,6 +32,10 @@ export type CrabTextKey =
   | 'skill_defense'
   | 'skill_agility'
   | 'skill_forest'
+  | 'subskill_offense'
+  | 'subskill_defense'
+  | 'subskill_agility'
+  | 'subskill_forest'
   | 'syn_heavy-beetle'
   | 'syn_mantis-raid'
   | 'syn_ambush-jaws'
@@ -102,6 +106,10 @@ export const CRAB_LOCALES: Record<HubLocale, Record<CrabTextKey, string>> = {
     skill_defense: '反甲堡壘',
     skill_agility: '疾風棘射',
     skill_forest: '森隱呼喚',
+    subskill_offense: '副：裂甲追擊',
+    subskill_defense: '副：自動護甲',
+    subskill_agility: '副：滑步毒針',
+    subskill_forest: '副：森靈庇護',
     'syn_heavy-beetle': '重裝甲蟲',
     'syn_mantis-raid': '螳螂突襲',
     'syn_ambush-jaws': '伏擊巨顎',
@@ -171,6 +179,10 @@ export const CRAB_LOCALES: Record<HubLocale, Record<CrabTextKey, string>> = {
     skill_defense: 'Thorn Fortress',
     skill_agility: 'Gale Volley',
     skill_forest: 'Forest Veil',
+    subskill_offense: 'Sub: Rending Cleave',
+    subskill_defense: 'Sub: Shell Barrier',
+    subskill_agility: 'Sub: Skitter Spines',
+    subskill_forest: 'Sub: Forest Wisp',
     'syn_heavy-beetle': 'Heavy Beetle',
     'syn_mantis-raid': 'Mantis Raid',
     'syn_ambush-jaws': 'Ambush Jaws',

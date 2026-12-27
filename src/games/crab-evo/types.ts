@@ -42,7 +42,9 @@ export interface CrabStats {
   ecoSpawnBonus: number; // multiplier for fruit & owl spawn rate
   pathLevels: Record<EvoPath, number>;
   cardStacks: Record<string, number>;
-  unlockedSynergies: SynergyId[];
+  primaryPath: EvoPath | null;
+  secondaryPath: EvoPath | null;
+  activeSynergy: SynergyId | null;
 }
 
 export interface Enemy {
@@ -61,6 +63,7 @@ export interface Enemy {
   hitFlash: number;
   wobble: number;
   markedTimer: number; // Phantom Swarm mark
+  vulnerableTimer: number; // Rending Cleave armor break
   aggroLostTimer: number; // de-aggro duration
   shootTimer: number; // ranged enemy attack timer
 }
@@ -173,11 +176,12 @@ export interface CrabRunSummary {
   level: number;
   dominantPath: EvoPath;
   secondaryPath: EvoPath | null;
-  unlockedSynergies: SynergyId[];
+  activeSynergy: SynergyId | null;
   bossDefeated: boolean;
   endlessMode: boolean;
   hp: number;
   maxHp: number;
+  barrierShield: number;
   xp: number;
   xpNeeded: number;
   skillCooldown: number;

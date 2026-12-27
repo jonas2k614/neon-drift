@@ -6,36 +6,37 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
       <div class="card card-nature guide-card">
         <div class="title-block">
           <h2 class="crab-title" style="font-size:22px;">📖 Forest King — Game Guide</h2>
-          <p class="game-subtitle">Scroll to review controls, synergies &amp; boss tips</p>
+          <p class="game-subtitle">Scroll to review controls, secondary skills &amp; single synergy</p>
         </div>
 
         <div class="guide-scroll">
           <section class="guide-sec">
-            <h3>1. Controls &amp; Active Skill</h3>
-            <p>Drag anywhere with one thumb to spawn the floating joystick. Melee &amp; ranged weapons fire automatically. Tap the bottom-right skill button when ready—its effect adapts to your <strong>Primary Path</strong>.</p>
+            <h3>1. Controls &amp; Primary / Secondary Rules</h3>
+            <p>Drag anywhere with one thumb for the floating joystick; attacks fire automatically. Your <strong>highest-level path (Primary)</strong> decides your bottom-right Active Skill &amp; main body. Your <strong>second-highest path (Secondary)</strong> activates a passive <strong>Secondary Skill</strong>. Ties stay with the path that reached the level first.</p>
           </section>
 
           <section class="guide-sec">
             <h3>2. 9 Core Stats &amp; 3-Slot Draft</h3>
             <p>Core 9: <strong>Attack, Attack Speed, Attack Count, Attack Range, Lifesteal, Max HP, Defense, Move Speed, Stealth</strong> (higher Stealth shrinks enemy detection radius &amp; speeds up de-aggro).</p>
-            <p>Every level-up guarantees 3 fixed slots: <strong>Path Card</strong> / <strong>Core Combat Stat</strong> / <strong>Eco &amp; Mobility</strong>.</p>
+            <p>Every level-up offers 3 fixed slots: <strong>Path Card</strong> / <strong>Core Combat Stat</strong> / <strong>Eco &amp; Mobility</strong>.</p>
           </section>
 
           <section class="guide-sec">
-            <h3>3. Four Evolution Paths</h3>
+            <h3>3. Four Paths — Primary Active &amp; Secondary Passive</h3>
             <ul>
-              <li><strong style="color:#e05a47;">Titan Claws (Offense)</strong>: High melee burst &amp; cleave. Active: <em>Crusher Slam</em>.</li>
-              <li><strong style="color:#d99b26;">Thorn Shell (Defense)</strong>: High HP, passive regen &amp; AoE thorn burst. Active: <em>Thorn Fortress</em>.</li>
-              <li><strong style="color:#2aa198;">Swift Spines (Agility)</strong>: Auto ranged needles, high speed; unlocks <strong>Insect Wings at Lv.2</strong>. Active: <em>Gale Volley</em>.</li>
-              <li><strong style="color:#5da649;">Forest Friend</strong>: Stealth recovery + beetle guards; unlocks <strong>Insect Wings at Lv.2</strong>. Active: <em>Forest Veil</em>.</li>
+              <li><strong style="color:#e05a47;">Titan Claws (Offense)</strong>: Active <em>Crusher Slam</em> · Secondary <strong>Rending Cleave</strong> (every 3rd hit deals +45% follow-up &amp; +15% vuln for 3s).</li>
+              <li><strong style="color:#d99b26;">Thorn Shell (Defense)</strong>: Active <em>Thorn Fortress</em> · Secondary <strong>Shell Barrier</strong> (every 10s gains 15% HP shield; breaking bursts thorns &amp; knockback).</li>
+              <li><strong style="color:#2aa198;">Swift Spines (Agility)</strong>: Active <em>Gale Volley</em> · Secondary <strong>Skitter Spines</strong> (moving 130px fires homing spines + 10% speed). Lv.2 unlocks Wings.</li>
+              <li><strong style="color:#5da649;">Forest Friend</strong>: Active <em>Forest Veil</em> · Secondary <strong>Forest Wisp</strong> (1–2 beetle guards, kill heal chance, 0.3s faster bush ambush). Lv.2 unlocks Wings.</li>
             </ul>
           </section>
 
           <section class="guide-sec">
-            <h3>4. Six Dual-Path Synergies (Both Lv.2)</h3>
+            <h3>4. Single Active Synergy (Primary + Secondary both Lv.2)</h3>
+            <p>Only <strong>1 synergy</strong> is active at a time (matching your current Primary + Secondary paths, even if all 4 paths are Lv.2+):</p>
             <ul>
               <li><strong>Heavy Beetle</strong> (Claws + Shell): Crusher Slam grants 3s Thorn Shield.</li>
-              <li><strong>Mantis Raid</strong> (Claws + Spines): Higher speed boosts melee damage + skill lunge &amp; afterimages.</li>
+              <li><strong>Mantis Raid</strong> (Claws + Spines): Speed boosts melee damage + skill lunge &amp; afterimages.</li>
               <li><strong>Ambush Jaws</strong> (Claws + Forest): First hit breaking bush/stealth deals guaranteed 250% Crit.</li>
               <li><strong>Venom Storm</strong> (Shell + Spines): Moving during Thorn Fortress sprays poison needles.</li>
               <li><strong>Thorn Symbiosis</strong> (Shell + Forest): Beetle guards gain spinning thorn rings.</li>
@@ -47,9 +48,9 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
             <h3>5. Forest Map &amp; Flight</h3>
             <ul>
               <li><strong>Fruits</strong>: Heals 25% HP when hurt; eating at <strong>Full HP</strong> grants 5s <em>Sated Frenzy</em> (+30% Attack Speed).</li>
-              <li><strong>Owl (40s)</strong>: Track the golden edge arrow; startling it drops XP &amp; triggers a <strong>Full-Map XP Magnet</strong>.</li>
-              <li><strong>Bushes</strong>: Dwell 0.5s to drop aggro &amp; gain 1 <em>Ambush</em> stack (+30% range, +50% dmg).</li>
-              <li><strong>Great Trees &amp; Flight</strong>: With Wings (Agility/Forest Lv.2), passing a Great Tree launches 4s flight (<code>zoom: 0.75</code>, highlights fruits/owl, immune to ground collisions—watch out for ranged stingers!).</li>
+              <li><strong>Owl (40s)</strong>: Follow the golden edge arrow; startling it drops XP &amp; triggers a <strong>Full-Map XP Magnet</strong>.</li>
+              <li><strong>Bushes</strong>: Dwell 0.5s (0.3s with Forest Secondary) to drop aggro &amp; gain <em>Ambush</em> (+30% range, +50% dmg).</li>
+              <li><strong>Great Trees &amp; Flight</strong>: With Wings (Agility/Forest Lv.2), passing a Great Tree launches 4s flight (<code>zoom: 0.75</code>, highlights fruits/owl, immune to ground collisions).</li>
             </ul>
           </section>
 
@@ -73,13 +74,13 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
     <div class="card card-nature guide-card">
       <div class="title-block">
         <h2 class="crab-title" style="font-size:22px;">📖 森林之王・遊戲說明書</h2>
-        <p class="game-subtitle">上下滑動可隨時查閱操作、共鳴與首領攻略</p>
+        <p class="game-subtitle">上下滑動可隨時查閱主副技能、唯一共鳴與首領攻略</p>
       </div>
 
       <div class="guide-scroll">
         <section class="guide-sec">
-          <h3>一、基本操作與主動技</h3>
-          <p>單指按住螢幕任意處滑動即可喚出浮動搖桿 360° 走位，近戰與遠程武器皆<strong>自動攻擊</strong>。右下角主動技能鈕會依你的<strong>主路線</strong>自動變化，冷卻完成即可單手點擊施放。</p>
+          <h3>一、基本操作與主／副路線規則</h3>
+          <p>單指按住螢幕任意處喚出浮動搖桿走位，武器皆<strong>自動攻擊</strong>。等級最高的<strong>主路線</strong>決定右下角主動技能與本體外觀；次高的<strong>副路線</strong>啟動專屬<strong>副技能（被動）</strong>。同級平手採「先達標優先」，被嚴格超越時才會切換。</p>
         </section>
 
         <section class="guide-sec">
@@ -89,17 +90,18 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
         </section>
 
         <section class="guide-sec">
-          <h3>三、四大進化路線</h3>
+          <h3>三、四大路線：主技能 ＆ 副技能</h3>
           <ul>
-            <li><strong style="color:#e05a47;">巨鉗猛攻（攻）</strong>：高近戰爆發與揮砍範圍；主動技「<strong>巨鉗裂地</strong>」。</li>
-            <li><strong style="color:#d99b26;">棘甲壁壘（防）</strong>：高血防、被動回血與受擊範圍反傷；主動技「<strong>反甲堡壘</strong>」。</li>
-            <li><strong style="color:#2aa198;">疾行遠程（敏）</strong>：自動發射毒針、高移速，<strong>Lv.2 解鎖昆蟲薄翅</strong>；主動技「<strong>疾風棘射</strong>」。</li>
-            <li><strong style="color:#5da649;">森林之友（森）</strong>：隱身回血＋召喚甲蟲護衛，<strong>Lv.2 解鎖昆蟲薄翅</strong>；主動技「<strong>森隱呼喚</strong>」。</li>
+            <li><strong style="color:#e05a47;">巨鉗猛攻（攻）</strong>：主「<strong>巨鉗裂地</strong>」｜副「<strong>裂甲追擊</strong>」（每第 3 擊追加 45% 赤紅剪擊，並使敵人 3 秒內受傷 +15%）。</li>
+            <li><strong style="color:#d99b26;">棘甲壁壘（防）</strong>：主「<strong>反甲堡壘</strong>」｜副「<strong>自動護甲</strong>」（每 10 秒生成 15% 血量護盾，破盾自動反傷並擊退貼身小怪）。</li>
+            <li><strong style="color:#2aa198;">疾行遠程（敏）</strong>：主「<strong>疾風棘射</strong>」｜副「<strong>滑步毒針</strong>」（每移動 130px 自動射出追蹤毒針並短暫加速；Lv.2 解鎖薄翅）。</li>
+            <li><strong style="color:#5da649;">森林之友（森）</strong>：主「<strong>森隱呼喚</strong>」｜副「<strong>森靈庇護</strong>」（常駐 1–2 隻甲蟲護衛、擊殺機率回血、樹叢伏擊縮短為 0.3 秒；Lv.2 解鎖薄翅）。</li>
           </ul>
         </section>
 
         <section class="guide-sec">
-          <h3>四、6 種雙路線共鳴（任意兩線達 Lv.2 自動解鎖）</h3>
+          <h3>四、唯一雙路線共鳴（主＋副皆達 Lv.2）</h3>
+          <p>即使 4 條路線皆達 Lv.2 以上，<strong>同時只會生效「主路線＋副路線」對應的那 1 種共鳴</strong>：</p>
           <ul>
             <li><strong>重裝甲蟲</strong>（巨鉗＋棘甲）：巨鉗裂地後附帶 3 秒反傷護盾（金刺環外觀）。</li>
             <li><strong>螳螂突襲</strong>（巨鉗＋疾行）：移速越高普攻越痛，主動技附帶突進與殘影。</li>
@@ -115,8 +117,8 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
           <ul>
             <li><strong>樹木果實</strong>：未滿血回血 25%；<strong>滿血吃下</strong>觸發 5 秒「飽食狂熱」（攻速 +30%）。</li>
             <li><strong>貓頭鷹（每 40 秒）</strong>：跟隨畫面邊緣金色箭頭靠近驚動，掉落大量經驗並觸發<strong>全圖經驗磁鐵</strong>。</li>
-            <li><strong>樹叢伏擊</strong>：停留 0.5 秒讓小怪失去仇恨，獲得 1 層「伏擊」（下次攻擊範圍 +30%、傷害 +50%）。</li>
-            <li><strong>大樹起飛</strong>：擁有薄翅（疾行或森友 Lv.2）穿過大樹自動飛空 4 秒：鏡頭平滑拉遠（<code>0.75</code>）、高亮標示果實與貓頭鷹，且<strong>空中免疫地面碰撞傷害</strong>（仍會被黃蜂遠程毒針擊中）。</li>
+            <li><strong>樹叢伏擊</strong>：停留 0.5 秒（森林副路線 0.3 秒）脫戰，獲得 1 層「伏擊」（範圍 +30%、傷害 +50%）。</li>
+            <li><strong>大樹起飛</strong>：擁有薄翅（疾行或森友 Lv.2）穿過大樹飛空 4 秒：鏡頭平滑拉遠（<code>0.75</code>）、高亮果實與貓頭鷹，且<strong>空中免疫地面碰撞傷害</strong>（仍會被遠程毒針擊中）。</li>
           </ul>
         </section>
 
@@ -126,7 +128,7 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
             <li><strong>0:00–1:00 築基期</strong>：軟甲小蟲為主、前期升級快，迅速選定主／副路線。</li>
             <li><strong>1:30 菁英毒甲蟲</strong>：擊敗必掉「<strong>路線進化箱</strong>」，拾取直接 +1 主／副路線等級。</li>
             <li><strong>2:00–3:00 狂潮期</strong>：怪群密度大增，果實與貓頭鷹出現率同步提升。</li>
-            <li><strong>3:00 森海巨顎領主</strong>：注意閃避紅色<strong>直線衝撞</strong>與<strong>扇形地裂</strong>預警（可用主動技、樹叢或飛空規避），擊敗後可選進入無盡模式！</li>
+            <li><strong>3:00 森海巨顎領主</strong>：閃避紅色<strong>直線衝撞</strong>與<strong>扇形地裂</strong>預警，擊敗後可選進入無盡模式！</li>
           </ul>
         </section>
       </div>

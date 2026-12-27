@@ -71,14 +71,16 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     const skillName = i18n.t(`skill_${s.dominantPath}` as CrabTextKey);
     const pathColor = PATH_COLORS[s.dominantPath];
 
-    const synBadges = s.unlockedSynergies
-      .map(
-        (id) =>
-          `<span class="badge" style="color:#fde047;border-color:#fde047;font-size:10px;">★ ${i18n.t(`syn_${id}` as CrabTextKey)}</span>`,
-      )
-      .join('');
+    const subBadge = s.secondaryPath
+      ? `<span class="badge" style="color:${PATH_COLORS[s.secondaryPath]};border-color:${PATH_COLORS[s.secondaryPath]};font-size:10px;">${i18n.t(`subskill_${s.secondaryPath}` as CrabTextKey)}</span>`
+      : '';
+
+    const synBadge = s.activeSynergy
+      ? `<span class="badge" style="color:#fde047;border-color:#fde047;font-size:10px;">★ ${i18n.t(`syn_${s.activeSynergy}` as CrabTextKey)}</span>`
+      : '';
 
     const statusBadges = [
+      s.barrierShield > 0 ? `<span class="badge" style="color:#fbbf24;border-color:#fbbf24;">🛡️ ${s.barrierShield}</span>` : '',
       s.frenzyTimer > 0 ? `<span class="badge" style="color:#fb923c;border-color:#fb923c;">飽食+30%</span>` : '',
       s.flightTimer > 0 ? `<span class="badge" style="color:#38bdf8;border-color:#38bdf8;">飛空 ${s.flightTimer.toFixed(1)}s</span>` : '',
       s.ambushStacks > 0 ? `<span class="badge" style="color:#84cc16;border-color:#84cc16;">伏擊</span>` : '',
@@ -96,7 +98,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
         </div>
       </div>
 
-      ${synBadges || statusBadges ? `<div class="hud-badges" style="flex-wrap:wrap;">${synBadges}${statusBadges}</div>` : ''}
+      ${subBadge || synBadge || statusBadges ? `<div class="hud-badges" style="flex-wrap:wrap;">${subBadge}${synBadge}${statusBadges}</div>` : ''}
 
       <div class="crab-bars">
         <div class="bar-track"><div class="bar-fill-hp" style="width:${hpPct}%"></div></div>

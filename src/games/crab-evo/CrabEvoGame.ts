@@ -103,9 +103,14 @@ export class CrabEvoGame {
   private skillCooldown = 0;
   private skillMaxCooldown = 6.5;
 
-  // Synergy trackers
+  // Synergy & Secondary Skill trackers
   private venomStormDist = 0;
   private afterimageTimer = 0;
+  private secondaryAttackCounter = 0;
+  private barrierShield = 0;
+  private barrierCooldown = 3;
+  private skitterDist = 0;
+  private skitterSpeedTimer = 0;
 
   // Phase 2: Forest World & Flight Camera
   private bushes: MapBush[] = [];
@@ -189,6 +194,11 @@ export class CrabEvoGame {
     this.dashTimer = 0;
     this.venomStormDist = 0;
     this.afterimageTimer = 0;
+    this.secondaryAttackCounter = 0;
+    this.barrierShield = 0;
+    this.barrierCooldown = 3;
+    this.skitterDist = 0;
+    this.skitterSpeedTimer = 0;
     const world = generateForestWorld();
     this.bushes = world.bushes;
     this.greatTrees = world.greatTrees;
@@ -247,17 +257,14 @@ export class CrabEvoGame {
 
   pickEvolution(cardId: string): void {
     if (this.phase !== 'levelup') return;
-    const prevSynergies = new Set(this.stats.unlockedSynergies);
+    const prevSynergy = this.stats.activeSynergy;
     applyEvolutionCard(this.stats, cardId);
     this.audio.playClick();
     this.syncPermanentAllies();
 
-    // Celebrate newly unlocked dual-path synergy
-    for (const syn of this.stats.unlockedSynergies) {
-      if (!prevSynergies.has(syn)) {
-        this.spawnFloat(this.playerX, this.playerY - 38, 'SYNERGY UNLOCKED!', '#fde047');
-        this.audio.playVictory();
-      }
+    if (this.stats.activeSynergy && this.stats.activeSynergy !== prevSynergy) {
+      this.spawnFloat(this.playerX, this.playerY - 38, '共鳴啟動！', '#fde047');
+      this.audio.playVictory();
     }
 
     this.pendingChoices = [];
@@ -402,11 +409,12 @@ export class CrabEvoGame {
       level: this.level,
       dominantPath: getDominantPath(this.stats),
       secondaryPath: getSecondaryPath(this.stats),
-      unlockedSynergies: [...this.stats.unlockedSynergies],
+      activeSynergy: this.stats.activeSynergy,
       bossDefeated: this.bossDefeated,
       endlessMode: this.endlessMode,
       hp: Math.ceil(this.stats.hp),
       maxHp: this.stats.maxHp,
+      barrierShield: Math.ceil(this.barrierShield),
       xp: this.xp,
       xpNeeded: xpForNextLevel(this.level),
       skillCooldown: this.skillCooldown,
@@ -449,8 +457,15 @@ export class CrabEvoGame {
 
   private syncPermanentAllies(): void {
     const cap = computePermanentAllyCap(this.stats);
-    const currentPerm = this.allies.filter((a) => a.life < 0).length;
-    for (let i = currentPerm; i < cap; i++) {
+    let permCount = this.allies.filter((a) => a.life < 0).length;
+    // Trim excess permanent beetles if secondary/primary shifted away from Forest
+    while (permCount > cap) {
+      const idx = this.allies.findIndex((a) => a.life < 0);
+      if (idx === -1) break;
+      this.allies.splice(idx, 1);
+      permCount -= 1;
+    }
+    for (let i = permCount; i < cap; i++) {
       this.allies.push({
         id: this.nextId++,
         x: this.playerX + 36,
@@ -484,6 +499,24 @@ export class CrabEvoGame {
     if (this.frenzyTimer > 0) this.frenzyTimer = Math.max(0, this.frenzyTimer - dt);
     if (this.flightTimer > 0) this.flightTimer = Math.max(0, this.flightTimer - dt);
     if (this.flightCooldown > 0) this.flightCooldown = Math.max(0, this.flightCooldown - dt);
+    if (this.skitterSpeedTimer > 0) this.skitterSpeedTimer = Math.max(0, this.skitterSpeedTimer - dt);
+
+    // Secondary Skill (Defense — 自動護甲): every 10s generate Shell Barrier
+    if (this.stats.secondaryPath === 'defense') {
+      if (this.barrierShield <= 0) {
+        this.barrierCooldown -= dt;
+        if (this.barrierCooldown <= 0) {
+          const lv = Math.max(1, this.stats.pathLevels.defense);
+          const ratio = Math.min(0.32, 0.15 + (lv - 1) * 0.03);
+          this.barrierShield = Math.round(this.stats.maxHp * ratio);
+          this.barrierCooldown = 10;
+          this.particles.emitBurst(this.playerX, this.playerY, '#fbbf24', 10, 40, 120, 2, 4, 0.35);
+          this.spawnFloat(this.playerX, this.playerY - 26, `自動護甲 +${this.barrierShield}`, '#fbbf24');
+        }
+      }
+    } else {
+      this.barrierShield = 0;
+    }
 
     // Passive sustain: Defense carapace regen + Forest stealth recovery
     const passiveRegen =
@@ -507,15 +540,55 @@ export class CrabEvoGame {
     } else {
       const vec = this.joystick.getVector();
       const stealthBoost = this.stealthTimer > 0 ? 1.22 : 1;
+      const skitterBoost = this.skitterSpeedTimer > 0 ? 1.1 : 1;
       if (vec.magnitude > 0.01) {
-        this.playerX += vec.x * this.stats.moveSpeed * stealthBoost * dt;
-        this.playerY += vec.y * this.stats.moveSpeed * stealthBoost * dt;
+        this.playerX += vec.x * this.stats.moveSpeed * stealthBoost * skitterBoost * dt;
+        this.playerY += vec.y * this.stats.moveSpeed * stealthBoost * skitterBoost * dt;
         this.facingAngle = vec.angle;
         this.walkCycle += dt * 11 * vec.magnitude;
       }
     }
 
     const movedDist = Math.hypot(this.playerX - prevX, this.playerY - prevY);
+
+    // Secondary Skill (Agility — 滑步毒針): every 130px moved fires auto spines + brief speed boost
+    if (this.stats.secondaryPath === 'agility' && movedDist > 0.5) {
+      this.skitterDist += movedDist;
+      if (this.skitterDist >= 130) {
+        this.skitterDist = 0;
+        this.skitterSpeedTimer = 1.0;
+        const lv = Math.max(1, this.stats.pathLevels.agility);
+        const count = Math.min(4, 1 + lv);
+        const sorted = [...this.enemies]
+          .sort(
+            (a, b) =>
+              Math.hypot(a.x - this.playerX, a.y - this.playerY) -
+              Math.hypot(b.x - this.playerX, b.y - this.playerY),
+          )
+          .slice(0, count);
+        const phantom = hasSynergy(this.stats, 'phantom-swarm');
+        for (let i = 0; i < count; i++) {
+          const t = sorted[i % Math.max(1, sorted.length)];
+          const ang = t
+            ? Math.atan2(t.y - this.playerY, t.x - this.playerX)
+            : this.facingAngle + Math.PI + (i - 0.5) * 0.25;
+          this.projectiles.push({
+            id: this.nextId++,
+            x: this.playerX,
+            y: this.playerY,
+            vx: Math.cos(ang) * 380,
+            vy: Math.sin(ang) * 380,
+            radius: 4.5,
+            damage: Math.round(this.stats.attack * 0.45),
+            life: 1.0,
+            pierce: 0,
+            color: phantom ? '#a3e635' : '#2dd4bf',
+            pollenTrail: phantom,
+            marksTarget: phantom,
+          });
+        }
+      }
+    }
 
     // Mantis Raid visual: afterimages while moving
     if (hasSynergy(this.stats, 'mantis-raid') && movedDist > 1.2) {
@@ -658,6 +731,25 @@ export class CrabEvoGame {
     const offenseBonus = 1 + this.stats.pathLevels.offense * 0.1;
     const multiStrike = 1 + Math.max(0, this.stats.attackCount - 1) * 0.35;
 
+    // Secondary Skill (Offense — 裂甲追擊): every 3rd attack triggers crimson follow-up + armor break
+    let triggerRending = false;
+    if (this.stats.secondaryPath === 'offense') {
+      this.secondaryAttackCounter += 1;
+      if (this.secondaryAttackCounter >= 3) {
+        this.secondaryAttackCounter = 0;
+        triggerRending = true;
+        this.slashes.push({
+          x: this.playerX,
+          y: this.playerY,
+          angle,
+          radius: range * 1.15,
+          life: 0.22,
+          maxLife: 0.22,
+          color: '#ef4444',
+        });
+      }
+    }
+
     let hitAny = false;
     for (const e of this.enemies) {
       const dx = e.x - this.playerX;
@@ -668,10 +760,21 @@ export class CrabEvoGame {
       let diff = Math.abs(eAng - angle);
       if (diff > Math.PI) diff = Math.PI * 2 - diff;
       if (diff <= 1.15 + (strikeCount - 1) * 0.25) {
+        const rendingRatio = triggerRending
+          ? 0.45 + 0.08 * Math.max(0, this.stats.pathLevels.offense - 1)
+          : 0;
         const dmg = Math.round(
-          this.stats.attack * offenseBonus * multiStrike * mantisMult * ambushMult,
+          this.stats.attack *
+            offenseBonus *
+            multiStrike *
+            mantisMult *
+            ambushMult *
+            (1 + rendingRatio),
         );
-        this.damageEnemy(e, dmg, isAmbushJawsCrit);
+        if (triggerRending) {
+          e.vulnerableTimer = 3.0;
+        }
+        this.damageEnemy(e, dmg, isAmbushJawsCrit || triggerRending);
         hitAny = true;
         const knock = e.kind === 'boss' ? 4 : 18;
         e.x += Math.cos(eAng) * knock;
@@ -817,6 +920,7 @@ export class CrabEvoGame {
       e.wobble += dt * 7;
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt * 5);
       if (e.markedTimer > 0) e.markedTimer = Math.max(0, e.markedTimer - dt);
+      if (e.vulnerableTimer > 0) e.vulnerableTimer = Math.max(0, e.vulnerableTimer - dt);
       if (e.aggroLostTimer > 0) e.aggroLostTimer = Math.max(0, e.aggroLostTimer - dt);
 
       const dx = this.playerX - e.x;
@@ -934,22 +1038,32 @@ export class CrabEvoGame {
   }
 
   private damageEnemy(enemy: Enemy, amount: number, isCrit: boolean): void {
-    enemy.hp -= amount;
+    const vulnMult =
+      enemy.vulnerableTimer > 0
+        ? 1.15 + 0.03 * Math.max(0, this.stats.pathLevels.offense - 1)
+        : 1;
+    const finalAmt = Math.round(amount * vulnMult);
+    enemy.hp -= finalAmt;
     enemy.hitFlash = 1;
     if (this.stats.lifesteal > 0 && this.stats.hp < this.stats.maxHp) {
-      const heal = amount * this.stats.lifesteal;
+      const heal = finalAmt * this.stats.lifesteal;
       this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
     }
     this.spawnFloat(
       enemy.x + (Math.random() - 0.5) * 14,
       enemy.y - enemy.radius,
-      isCrit ? `${amount}!` : `${amount}`,
+      isCrit ? `${finalAmt}!` : `${finalAmt}`,
       isCrit ? '#fde047' : '#fef3c7',
     );
   }
 
   private handleEnemyKilled(enemy: Enemy): void {
     this.kills += 1;
+    // Secondary Skill (Forest — 森靈庇護): 15% chance on kill to heal +4 HP
+    if (this.stats.secondaryPath === 'forest' && Math.random() < 0.15) {
+      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + 4);
+      this.spawnFloat(this.playerX, this.playerY - 22, '+4 露珠', '#86efac');
+    }
     this.particles.emitBurst(
       enemy.x,
       enemy.y,
@@ -995,11 +1109,38 @@ export class CrabEvoGame {
       const fortressDR = this.fortressTimer > 0 ? 0.55 : 0;
       const armorMit = this.stats.defense / (this.stats.defense + 40);
       const totalDR = Math.min(0.82, armorMit + fortressDR);
-      const dmg = Math.max(2, Math.round(rawDamage * (1 - totalDR)));
-      this.stats.hp = Math.max(0, this.stats.hp - dmg);
-      this.audio.playHit();
-      this.shakeTimer = 0.16;
-      this.spawnFloat(this.playerX, this.playerY - 22, `-${dmg}`, '#fb7185');
+      let dmg = Math.max(2, Math.round(rawDamage * (1 - totalDR)));
+
+      // Secondary Skill (Defense — 自動護甲): absorb with Shell Barrier first
+      if (this.barrierShield > 0) {
+        const absorbed = Math.min(this.barrierShield, dmg);
+        this.barrierShield -= absorbed;
+        dmg -= absorbed;
+        if (this.barrierShield <= 0) {
+          // Barrier shattered -> AoE thorn burst + knockback!
+          this.audio.playShieldBreak();
+          const burstDmg = Math.max(18, computeThornsDamage(rawDamage, this.stats, true));
+          this.particles.emitBurst(this.playerX, this.playerY, '#fbbf24', 20, 80, 240, 2.5, 5, 0.4);
+          this.spawnFloat(this.playerX, this.playerY - 28, '護甲反震!', '#fbbf24');
+          for (const e of this.enemies) {
+            const dist = Math.hypot(e.x - this.playerX, e.y - this.playerY);
+            if (dist <= 90 + e.radius) {
+              this.damageEnemy(e, burstDmg, false);
+              const ang = Math.atan2(e.y - this.playerY, e.x - this.playerX);
+              const push = e.kind === 'boss' ? 12 : 48;
+              e.x += Math.cos(ang) * push;
+              e.y += Math.sin(ang) * push;
+            }
+          }
+        }
+      }
+
+      if (dmg > 0) {
+        this.stats.hp = Math.max(0, this.stats.hp - dmg);
+        this.audio.playHit();
+        this.shakeTimer = 0.16;
+        this.spawnFloat(this.playerX, this.playerY - 22, `-${dmg}`, '#fb7185');
+      }
     }
     this.hitInvuln = 0.55;
     if (this.stats.hp <= 0) {
@@ -1099,13 +1240,14 @@ export class CrabEvoGame {
       }
     }
 
-    // 3. Bushes (0.5s dwell -> drop aggro + 1 Ambush stack)
+    // 3. Bushes (0.5s dwell -> 0.3s with Forest secondary skill)
+    const bushThreshold = this.stats.secondaryPath === 'forest' ? 0.3 : 0.5;
     const inBush = this.bushes.some(
       (b) => Math.hypot(this.playerX - b.x, this.playerY - b.y) <= b.radius,
     );
     if (inBush && this.flightTimer <= 0) {
       this.bushDwellTimer += dt;
-      if (this.bushDwellTimer >= 0.5 && !this.bushAmbushGranted) {
+      if (this.bushDwellTimer >= bushThreshold && !this.bushAmbushGranted) {
         this.bushAmbushGranted = true;
         this.ambushStacks = 1;
         const deaggro = computeDeaggroDuration(this.stats.stealth);
@@ -1202,6 +1344,7 @@ export class CrabEvoGame {
         hitFlash: 0,
         wobble: Math.random() * Math.PI * 2,
         markedTimer: 0,
+        vulnerableTimer: 0,
         aggroLostTimer: 0,
         shootTimer: 2.2 + Math.random() * 1.4,
       });
@@ -1228,6 +1371,7 @@ export class CrabEvoGame {
       hitFlash: 0,
       wobble: 0,
       markedTimer: 0,
+      vulnerableTimer: 0,
       aggroLostTimer: 0,
       shootTimer: 2.5,
     });
@@ -1331,6 +1475,7 @@ export class CrabEvoGame {
       hitFlash: 0,
       wobble: 0,
       markedTimer: 0,
+      vulnerableTimer: 0,
       aggroLostTimer: 0,
       shootTimer: 3,
     });
@@ -1764,6 +1909,15 @@ export class CrabEvoGame {
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.arc(0, 0, 29 + Math.sin(this.survivalTime * 16) * 2.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (this.barrierShield > 0) {
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.14)';
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 27, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
     }
     if (this.stealthTimer > 0) ctx.globalAlpha = 0.42;
