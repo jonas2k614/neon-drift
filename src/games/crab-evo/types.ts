@@ -135,6 +135,7 @@ export interface Projectile {
   pollenTrail?: boolean;
   marksTarget?: boolean;
   canSplit?: boolean; // 30pt Attack Range Apex split spines
+  homing?: boolean; // Long-range auto-tracking needles
 }
 
 export interface XpGem {

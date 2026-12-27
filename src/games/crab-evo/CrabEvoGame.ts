@@ -8,6 +8,7 @@ import {
   computeEnemyDetectRadius,
   computeEnemyTrackingSpeedFactor,
   computeMantisMeleeBonus,
+  computeOrganSkillPower,
   computeOverdriveDamageMult,
   computePermanentAllyCap,
   computeThornsDamage,
@@ -353,7 +354,8 @@ export class CrabEvoGame {
   }
 
   private executeOrganSkill(statId: CoreStatId, isApex: boolean): void {
-    const od = computeOverdriveDamageMult(this.stats);
+    const power = computeOrganSkillPower(this.stats, statId, isApex);
+    const statPts = this.stats.statPoints[statId];
     this.audio.playSkill();
 
     if (hasSynergy(this.stats, 'mantis-raid')) {
@@ -366,9 +368,9 @@ export class CrabEvoGame {
       // === 攻線 (Offense) ===
       case 'attack': {
         // 巨鉗裂地 (Titan Pincer Slam)
-        const radius = this.stats.attackRange * (isApex ? 2.4 : 1.95);
+        const radius = this.stats.attackRange * (isApex ? 2.35 : 1.95) + Math.min(45, statPts);
         const dmg = Math.round(
-          this.stats.attack * (isApex ? 3.5 : 2.8) * od * computeMantisMeleeBonus(this.stats),
+          this.stats.attack * 2.5 * power * computeMantisMeleeBonus(this.stats),
         );
         this.slashes.push({
           x: this.playerX,
@@ -398,13 +400,13 @@ export class CrabEvoGame {
         break;
       }
       case 'lifesteal': {
-        // 血顎噬咬 (Crimson Maw Bite): heavy cone chomp + 45% vampiric heal/shield
+        // 血顎噬咬 (Crimson Maw Bite)
         const nearest = this.findNearestEnemy(260);
         const ang = nearest
           ? Math.atan2(nearest.y - this.playerY, nearest.x - this.playerX)
           : this.facingAngle;
-        const range = this.stats.attackRange * (isApex ? 2.3 : 1.85);
-        const dmg = Math.round(this.stats.attack * (isApex ? 3.1 : 2.4) * od);
+        const range = this.stats.attackRange * (isApex ? 2.25 : 1.85) + Math.min(35, statPts);
+        const dmg = Math.round(this.stats.attack * 2.2 * power);
         this.slashes.push({
           x: this.playerX,
           y: this.playerY,
@@ -428,14 +430,15 @@ export class CrabEvoGame {
             totalDealt += dmg;
           }
         }
-        const healAmt = Math.min(Math.round(this.stats.maxHp * 0.4), Math.round(totalDealt * 0.45));
+        const healCap = Math.round(this.stats.maxHp * Math.min(0.55, 0.35 + statPts * 0.005));
+        const healAmt = Math.min(healCap, Math.round(totalDealt * 0.45));
         if (healAmt > 0) {
           const missing = this.stats.maxHp - this.stats.hp;
           this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + healAmt);
           const overflow = Math.max(0, healAmt - missing);
           if (overflow > 0) {
             this.barrierShield = Math.min(
-              Math.round(this.stats.maxHp * 0.35),
+              Math.round(this.stats.maxHp * 0.4),
               this.barrierShield + Math.round(overflow * 0.7),
             );
           }
@@ -444,15 +447,16 @@ export class CrabEvoGame {
         break;
       }
       case 'crit': {
-        // 狂爪連斬 (Feral Claw Flurry): 5 rapid guaranteed 220% crit slashes on nearest foes
+        // 狂爪連斬 (Feral Claw Flurry)
+        const targetCount = Math.min(10, 5 + Math.floor(statPts / 10) + (isApex ? 2 : 0));
         const targets = [...this.enemies]
           .sort(
             (a, b) =>
               Math.hypot(a.x - this.playerX, a.y - this.playerY) -
               Math.hypot(b.x - this.playerX, b.y - this.playerY),
           )
-          .slice(0, isApex ? 7 : 5);
-        const dmg = Math.round(this.stats.attack * (isApex ? 2.6 : 2.2) * od);
+          .slice(0, targetCount);
+        const dmg = Math.round(this.stats.attack * 2.0 * power);
         this.shakeTimer = 0.18;
         if (targets.length === 0) {
           this.slashes.push({
@@ -486,10 +490,10 @@ export class CrabEvoGame {
 
       // === 防線 (Defense) ===
       case 'hp': {
-        // 泰坦衝壓 (Titan Shell Quake): Max-HP scaled slam + 22% heal + knockback
-        const radius = isApex ? 200 : 160;
-        const dmg = Math.round((this.stats.maxHp * 0.45 + this.stats.attack * 1.2) * od);
-        const heal = Math.round(this.stats.maxHp * (isApex ? 0.28 : 0.22));
+        // 泰坦衝壓 (Titan Shell Quake)
+        const radius = (isApex ? 200 : 160) + Math.min(45, statPts);
+        const dmg = Math.round((this.stats.maxHp * 0.42 + this.stats.attack) * power);
+        const heal = Math.round(this.stats.maxHp * Math.min(0.45, 0.2 + statPts * 0.004));
         this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
         this.slashes.push({
           x: this.playerX,
@@ -516,28 +520,30 @@ export class CrabEvoGame {
       }
       case 'defense': {
         // 棘甲堡壘 (Thorn Fortress)
-        this.fortressTimer = isApex ? 4.8 : 3.8;
-        const heal = Math.round(this.stats.maxHp * (isApex ? 0.2 : 0.14));
+        this.fortressTimer = Math.min(7.0, (isApex ? 4.6 : 3.6) + statPts * 0.04);
+        const heal = Math.round(this.stats.maxHp * Math.min(0.32, 0.14 + statPts * 0.003));
         this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
         this.spawnFloat(this.playerX, this.playerY - 26, `棘甲堡壘 +${heal}`, '#fbbf24');
         this.particles.emitBurst(this.playerX, this.playerY, '#d99b26', 24, 60, 210, 3, 5, 0.5);
-        const r = isApex ? 175 : 135;
+        const r = (isApex ? 175 : 135) + Math.min(40, statPts);
         for (const e of this.enemies) {
           if (Math.hypot(e.x - this.playerX, e.y - this.playerY) <= r) {
-            this.damageEnemy(e, Math.round(this.stats.attack * (isApex ? 2.1 : 1.6) * od), false);
+            this.damageEnemy(e, Math.round(this.stats.attack * 1.55 * power), false);
           }
         }
         break;
       }
       case 'shieldRate': {
-        // 琥珀晶盾 (Amber Crystal Nova): instant 35% maxHp shield + blast
-        const shieldGain = Math.round(this.stats.maxHp * (isApex ? 0.45 : 0.35));
+        // 琥珀晶盾 (Amber Crystal Nova)
+        const shieldGain = Math.round(
+          this.stats.maxHp * Math.min(0.65, 0.32 + statPts * 0.006 + (isApex ? 0.08 : 0)),
+        );
         this.barrierShield = Math.max(this.barrierShield, shieldGain);
         this.slashes.push({
           x: this.playerX,
           y: this.playerY,
           angle: 0,
-          radius: 145,
+          radius: 150,
           life: 0.3,
           maxLife: 0.3,
           color: '#fbbf24',
@@ -546,8 +552,8 @@ export class CrabEvoGame {
         this.particles.emitBurst(this.playerX, this.playerY, '#fbbf24', 24, 70, 220, 2.5, 5, 0.45);
         this.spawnFloat(this.playerX, this.playerY - 28, `琥珀晶盾 +${shieldGain}`, '#fbbf24');
         for (const e of this.enemies) {
-          if (Math.hypot(e.x - this.playerX, e.y - this.playerY) <= 145 + e.radius) {
-            this.damageEnemy(e, Math.round(this.stats.attack * 1.4 * od), false);
+          if (Math.hypot(e.x - this.playerX, e.y - this.playerY) <= 150 + e.radius) {
+            this.damageEnemy(e, Math.round(this.stats.attack * 1.35 * power), false);
           }
         }
         break;
@@ -555,12 +561,12 @@ export class CrabEvoGame {
 
       // === 敏線 (Agility) ===
       case 'attackSpeed': {
-        // 疾影閃襲 (Gale Mirage Rush): invincible dash + 3 afterimages + 3.5s +45% attack speed
+        // 疾影閃襲 (Gale Mirage Rush)
         this.dashTimer = 0.24;
         this.hitInvuln = Math.max(this.hitInvuln, 0.45);
         this.dashVx = Math.cos(this.facingAngle) * 560;
         this.dashVy = Math.sin(this.facingAngle) * 560;
-        this.mirageFrenzyTimer = isApex ? 4.5 : 3.5;
+        this.mirageFrenzyTimer = Math.min(6.5, (isApex ? 4.4 : 3.4) + statPts * 0.04);
         for (let k = 0; k < 3; k++) {
           this.afterimages.push({
             x: this.playerX - Math.cos(this.facingAngle) * k * 18,
@@ -574,17 +580,20 @@ export class CrabEvoGame {
         break;
       }
       case 'moveSpeed': {
-        // 皇翼升空 (Winged Updraft): instant takeoff anywhere + wind knockback!
-        this.flightTimer = Math.max(this.flightTimer, isApex ? 5.0 : 3.5);
+        // 皇翼升空 (Winged Updraft)
+        this.flightTimer = Math.max(
+          this.flightTimer,
+          Math.min(7.5, (isApex ? 4.8 : 3.5) + statPts * 0.04),
+        );
         this.hitInvuln = Math.max(this.hitInvuln, 0.4);
         this.particles.emitBurst(this.playerX, this.playerY, '#38bdf8', 24, 90, 260, 2.5, 5.5, 0.45);
         this.spawnFloat(this.playerX, this.playerY - 30, '皇翼升空！', '#38bdf8');
         for (const e of this.enemies) {
           const dist = Math.hypot(e.x - this.playerX, e.y - this.playerY);
-          if (dist <= 140 + e.radius) {
-            this.damageEnemy(e, Math.round(this.stats.attack * 1.2 * od), false);
+          if (dist <= 150 + e.radius) {
+            this.damageEnemy(e, Math.round(this.stats.attack * 1.15 * power), false);
             const ang = Math.atan2(e.y - this.playerY, e.x - this.playerX);
-            const push = e.kind === 'boss' ? 14 : 70;
+            const push = e.kind === 'boss' ? 14 : 72;
             e.x += Math.cos(ang) * push;
             e.y += Math.sin(ang) * push;
           }
@@ -592,45 +601,47 @@ export class CrabEvoGame {
         break;
       }
       case 'attackRange': {
-        // 萬針齊射 (Spine Barrage): 12/16-way piercing spines
-        const spikes = isApex ? 16 : 12;
+        // 萬針齊射 (Homing Spine Storm): buffed long-range auto-tracking needle volley!
+        const spikes = 10 + Math.min(8, Math.floor(statPts / 5)) + (isApex ? 4 : 0);
         const phantom = hasSynergy(this.stats, 'phantom-swarm');
         const canSplit = getStatTier(this.stats, 'attackRange') >= 2;
-        this.particles.emitBurst(this.playerX, this.playerY, '#2aa198', 18, 80, 220, 2.5, 5, 0.4);
+        this.particles.emitBurst(this.playerX, this.playerY, '#2aa198', 22, 80, 230, 2.5, 5, 0.4);
         for (let i = 0; i < spikes; i++) {
           const a = (i * Math.PI * 2) / spikes;
           this.projectiles.push({
             id: this.nextId++,
             x: this.playerX,
             y: this.playerY,
-            vx: Math.cos(a) * 380,
-            vy: Math.sin(a) * 380,
-            radius: 5,
-            damage: Math.round(this.stats.attack * (isApex ? 0.95 : 0.8) * od),
-            life: 1.2,
+            vx: Math.cos(a) * 410,
+            vy: Math.sin(a) * 410,
+            radius: 5.5,
+            damage: Math.round(this.stats.attack * 1.15 * power),
+            life: 1.8,
             pierce: isApex ? 2 : 1,
             color: phantom ? '#a3e635' : '#2dd4bf',
-            pollenTrail: phantom,
+            pollenTrail: true,
             marksTarget: phantom,
             canSplit,
+            homing: true,
           });
         }
-        this.spawnFloat(this.playerX, this.playerY - 26, '萬針齊射！', '#2dd4bf');
+        this.spawnFloat(this.playerX, this.playerY - 26, `追蹤萬針 x${spikes}！`, '#2dd4bf');
         break;
       }
 
       // === 森線 (Forest) ===
       case 'stealth': {
-        // 幽影幻分 (Phantom Decoy): 3.5s stealth + 3.5s taunting Moss Decoy
-        this.stealthTimer = Math.max(this.stealthTimer, isApex ? 4.8 : 3.5);
-        this.mossDecoys.push({ x: this.playerX, y: this.playerY, life: 3.5, maxLife: 3.5 });
+        // 幽影幻分 (Phantom Decoy)
+        const dur = Math.min(6.5, (isApex ? 4.5 : 3.5) + statPts * 0.04);
+        this.stealthTimer = Math.max(this.stealthTimer, dur);
+        this.mossDecoys.push({ x: this.playerX, y: this.playerY, life: dur, maxLife: dur });
         this.particles.emitBurst(this.playerX, this.playerY, '#5da649', 22, 50, 180, 3, 5.5, 0.5);
         this.spawnFloat(this.playerX, this.playerY - 28, '幽影幻分！', '#86efac');
         break;
       }
       case 'friendship': {
-        // 森靈呼喚 (Swarm Call): summon 4/6 fierce forest beetles
-        const count = isApex ? 6 : 4;
+        // 森靈呼喚 (Swarm Call)
+        const count = Math.min(8, 4 + Math.floor(statPts / 10) + (isApex ? 2 : 0));
         this.particles.emitBurst(this.playerX, this.playerY, '#a3e635', 22, 60, 190, 3, 5.5, 0.5);
         for (let i = 0; i < count; i++) {
           this.allies.push({
@@ -638,7 +649,7 @@ export class CrabEvoGame {
             x: this.playerX + Math.cos((i * Math.PI * 2) / count) * 36,
             y: this.playerY + Math.sin((i * Math.PI * 2) / count) * 36,
             radius: isApex ? 11 : 9,
-            damage: Math.round(this.stats.attack * 0.65 * od),
+            damage: Math.round(this.stats.attack * 0.65 * power),
             orbitAngle: (i * Math.PI * 2) / count,
             attackCooldown: 0,
             life: 11,
@@ -650,10 +661,12 @@ export class CrabEvoGame {
         break;
       }
       case 'regen': {
-        // 古樹綻放 (Elder Bloom): instant 28% heal + emerald AoE cleansing burst
-        const heal = Math.round(this.stats.maxHp * (isApex ? 0.36 : 0.28));
+        // 古樹綻放 (Elder Bloom)
+        const heal = Math.round(
+          this.stats.maxHp * Math.min(0.55, 0.26 + statPts * 0.005 + (isApex ? 0.08 : 0)),
+        );
         this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
-        const radius = isApex ? 190 : 155;
+        const radius = (isApex ? 190 : 155) + Math.min(40, statPts);
         this.slashes.push({
           x: this.playerX,
           y: this.playerY,
@@ -668,7 +681,7 @@ export class CrabEvoGame {
         this.spawnFloat(this.playerX, this.playerY - 28, `古樹綻放 +${heal}`, '#4ade80');
         for (const e of this.enemies) {
           if (Math.hypot(e.x - this.playerX, e.y - this.playerY) <= radius + e.radius) {
-            this.damageEnemy(e, Math.round(this.stats.attack * 1.5 * od), false);
+            this.damageEnemy(e, Math.round(this.stats.attack * 1.45 * power), false);
           }
         }
         break;
@@ -1221,6 +1234,21 @@ export class CrabEvoGame {
   private updateProjectiles(dt: number): void {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
+      if (p.homing && !p.fromEnemy && this.enemies.length > 0) {
+        const target = this.findNearestEnemy(520, p.x, p.y);
+        if (target) {
+          const speed = Math.hypot(p.vx, p.vy) || 380;
+          const curAng = Math.atan2(p.vy, p.vx);
+          const desiredAng = Math.atan2(target.y - p.y, target.x - p.x);
+          let diff = desiredAng - curAng;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          const maxTurn = 7.8 * dt;
+          const nextAng = curAng + Math.max(-maxTurn, Math.min(maxTurn, diff));
+          p.vx = Math.cos(nextAng) * speed;
+          p.vy = Math.sin(nextAng) * speed;
+        }
+      }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.life -= dt;

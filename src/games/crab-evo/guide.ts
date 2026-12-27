@@ -78,10 +78,10 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
         <section class="guide-sec">
           <h3>三、12 種器官主動技、APEX 超階與共鳴雙技能</h3>
           <ul>
-            <li><strong>依最高特質動態變換主動技</strong>：
+            <li><strong>依最高特質動態變換主動技（路線總分＋該特質分數雙重強化）</strong>：
               <br/>攻：攻擊力「<strong>巨鉗裂地</strong>」／吸血「<strong>血顎噬咬</strong>」／爆擊「<strong>狂爪連斬</strong>」
               <br/>防：血量「<strong>泰坦衝壓</strong>」／防禦「<strong>棘甲堡壘</strong>」／護盾速「<strong>琥珀晶盾</strong>」
-              <br/>敏：攻速「<strong>疾影閃襲</strong>」／移速「<strong>皇翼升空</strong>」／距離「<strong>萬針齊射</strong>」
+              <br/>敏：攻速「<strong>疾影閃襲</strong>」／移速「<strong>皇翼升空</strong>」／距離「<strong>萬針齊射（遠程追蹤）</strong>」
               <br/>森：隱匿「<strong>幽影幻分</strong>」／友好「<strong>森靈呼喚</strong>」／回血「<strong>古樹綻放</strong>」
             </li>
             <li><strong>共鳴解鎖第二顆主動技鈕</strong>：當主路線 ≥ 15 且次高路線 ≥ 10 啟動共鳴時，除了 1 種共鳴特質外，還會在右下角解鎖「<strong>共鳴路線主動技鈕</strong>」（同樣依該路線中最高的基礎數值決定，獨立冷卻！）。</li>

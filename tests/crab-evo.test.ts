@@ -174,4 +174,25 @@ describe('Forest King World & Game Guide', () => {
     expect(s.activeSynergy).toBe('mantis-raid');
     expect(getDominantStatInPath(s, 'agility')).toBe('moveSpeed');
   });
+
+  it('scales organ active skill power by both route total and governing stat score, with unbiased Slot 1 draft', async () => {
+    const { computeOrganSkillPower } = await import('../src/games/crab-evo/evolution');
+    const s = createBaseCrabStats();
+    addStatPoints(s, 'attackRange', 10);
+    const p1 = computeOrganSkillPower(s, 'attackRange', false);
+
+    // Adding sibling stat in same route (Agility) increases route total -> stronger skill
+    addStatPoints(s, 'moveSpeed', 10);
+    const p2 = computeOrganSkillPower(s, 'attackRange', false);
+    expect(p2).toBeGreaterThan(p1);
+
+    // Adding governing stat itself (attackRange) increases power even more
+    addStatPoints(s, 'attackRange', 10);
+    const p3 = computeOrganSkillPower(s, 'attackRange', false);
+    expect(p3).toBeGreaterThan(p2);
+
+    // Unbiased Slot 1 draft can draw non-primary/secondary paths (e.g. rng = 0 -> stat-attack while primary is agility)
+    const choices = rollEvolutionChoices(s, () => 0);
+    expect(choices[0].path).toBe('offense');
+  });
 });

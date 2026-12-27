@@ -313,9 +313,9 @@ function pickRandomEligible(
 }
 
 /**
- * Anti-brick 3-slot draft (NO Path Cards — only Basic Stats & Environment Cards):
- * - Slot 1: Stat card favoring current Primary/Secondary path (or any stat if fresh)
- * - Slot 2: Cross-path Stat card (to build leather armor, wings, ranged spines, etc.)
+ * 3-slot draft (NO Path Cards — pure Basic Stats & Environment Cards):
+ * - Slot 1: Fully random from ALL 12 Basic Stats (no primary/secondary lock for higher roguelite variety)
+ * - Slot 2: Random Basic Stat (preferring a different path than Slot 1)
  * - Slot 3: Environment / Eco card (or fallback stat card)
  */
 export function rollEvolutionChoices(
@@ -325,26 +325,17 @@ export function rollEvolutionChoices(
   const chosen: EvoCard[] = [];
   const used = new Set<string>();
 
-  const favoredPaths = new Set<EvoPath>();
-  if (stats.primaryPath) favoredPaths.add(stats.primaryPath);
-  if (stats.secondaryPath) favoredPaths.add(stats.secondaryPath);
-
-  const primaryPool =
-    favoredPaths.size > 0
-      ? STAT_CARDS.filter((c) => c.path && favoredPaths.has(c.path))
-      : STAT_CARDS;
-  const s1 = pickRandomEligible(primaryPool, stats, used, rng);
+  const s1 = pickRandomEligible(STAT_CARDS, stats, used, rng);
   if (s1) {
     chosen.push({ ...s1, slot: 'primary-stat' });
     used.add(s1.id);
   }
 
-  const crossPool =
-    favoredPaths.size > 0
-      ? STAT_CARDS.filter((c) => !c.path || !favoredPaths.has(c.path))
-      : STAT_CARDS;
+  const diffPathPool = s1?.path
+    ? STAT_CARDS.filter((c) => c.path !== s1.path)
+    : STAT_CARDS;
   const s2 =
-    pickRandomEligible(crossPool, stats, used, rng) ??
+    pickRandomEligible(diffPathPool, stats, used, rng) ??
     pickRandomEligible(STAT_CARDS, stats, used, rng);
   if (s2) {
     chosen.push({ ...s2, slot: 'cross-stat' });
@@ -412,6 +403,27 @@ export function getDominantStatInPath(stats: CrabStats, path: EvoPath): CoreStat
     }
   }
   return best;
+}
+
+/**
+ * Computes an organ active skill's power multiplier from:
+ * 1) Total accumulated points of its parent path's 3 stats (+2% per point)
+ * 2) Points in the specific governing stat (+3.5% per point)
+ * 3) APEX (+20%) & Endless Overdrive stacks (+12% per stack)
+ */
+export function computeOrganSkillPower(
+  stats: CrabStats,
+  statId: CoreStatId,
+  isApex: boolean,
+): number {
+  const path = STAT_TO_PATH[statId];
+  const pathPts = stats.pathPoints[path];
+  const statPts = stats.statPoints[statId];
+  const pathBonus = 1 + pathPts * 0.02;
+  const statBonus = 1 + statPts * 0.035;
+  const apexMult = isApex ? 1.2 : 1;
+  const odMult = computeOverdriveDamageMult(stats);
+  return Number((pathBonus * statBonus * apexMult * odMult).toFixed(2));
 }
 
 /**
