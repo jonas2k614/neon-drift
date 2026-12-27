@@ -79,8 +79,11 @@ export const STAT_CARDS: EvoCard[] = [
   { id: 'stat-regen', slot: 'primary-stat', statId: 'regen', path: 'forest', maxStacks: 8, icon: '🌿' },
 ];
 
-// 3 Environment / Eco Cards
+// 6 Environment / Eco & Environmental-Factor Adaptation Cards
 export const ECO_CARDS: EvoCard[] = [
+  { id: 'eco-thermal', slot: 'eco', maxStacks: 4, icon: '🌡️' },
+  { id: 'eco-vision', slot: 'eco', maxStacks: 4, icon: '👁️' },
+  { id: 'eco-perception', slot: 'eco', maxStacks: 4, icon: '📡' },
   { id: 'eco-xpBonus', slot: 'eco', maxStacks: 6, icon: '✨' },
   { id: 'eco-worldRate', slot: 'eco', maxStacks: 6, icon: '🦉' },
   { id: 'eco-magnet', slot: 'eco', maxStacks: 5, icon: '🧲' },
@@ -120,6 +123,9 @@ export function createBaseCrabStats(): CrabStats {
     xpBonus: 1.0,
     ecoSpawnBonus: 1.0,
     pickupRadius: 72,
+    thermalAdapt: 10,
+    vision: 15,
+    perception: 15,
     pathPoints: {
       offense: 0,
       defense: 0,
@@ -426,6 +432,15 @@ export function applyEvolutionCard(stats: CrabStats, cardId: string): boolean {
   }
 
   switch (card.id) {
+    case 'eco-thermal':
+      stats.thermalAdapt = Math.min(100, stats.thermalAdapt + 25);
+      break;
+    case 'eco-vision':
+      stats.vision = Math.min(100, stats.vision + 25);
+      break;
+    case 'eco-perception':
+      stats.perception = Math.min(100, stats.perception + 25);
+      break;
     case 'eco-xpBonus':
       stats.xpBonus = Number((stats.xpBonus + 0.25).toFixed(2));
       break;
@@ -437,6 +452,44 @@ export function applyEvolutionCard(stats: CrabStats, cardId: string): boolean {
       break;
   }
   return true;
+}
+
+/**
+ * Returns the remaining extreme-weather penalty multiplier (1.0 -> 0.0).
+ * At thermalAdapt >= 75, extreme cold/heat penalties are completely negated.
+ */
+export function computeWeatherPenaltyFactor(thermalAdapt: number): number {
+  const clamped = Math.max(0, Math.min(100, thermalAdapt));
+  return Number(Math.max(0, 1 - clamped / 75).toFixed(3));
+}
+
+/**
+ * Returns visual clarity parameters (clear sight radius in px and edge mist opacity).
+ */
+export function computeVisionClarity(
+  vision: number,
+  isFlying: boolean,
+): { clearRadius: number; fogAlpha: number } {
+  const clamped = Math.max(0, Math.min(100, vision));
+  const clearRadius = Math.round(150 + clamped * 3.4 + (isFlying ? 140 : 0));
+  const fogAlpha = Number(Math.max(0.06, 0.68 - clamped * 0.0068).toFixed(3));
+  return { clearRadius, fogAlpha };
+}
+
+/**
+ * Returns off-screen danger & owl sensing distance in world px.
+ */
+export function computePerceptionRange(perception: number): {
+  owlRange: number;
+  dangerRange: number;
+  detectRegularThreats: boolean;
+} {
+  const clamped = Math.max(0, Math.min(100, perception));
+  return {
+    owlRange: Math.round(480 + clamped * 14),
+    dangerRange: Math.round(380 + clamped * 12),
+    detectRegularThreats: clamped >= 40,
+  };
 }
 
 export function getDominantPath(stats: CrabStats): EvoPath {

@@ -135,11 +135,29 @@ export function renderPauseEvolutionPanelHtml(s: CrabRunSummary, locale: HubLoca
     })
     .join('');
 
+  const weatherText =
+    s.weather === 'cold'
+      ? isZh
+        ? `❄️ 寒流 (${Math.ceil(s.weatherTimer)}s)`
+        : `❄️ Cold (${Math.ceil(s.weatherTimer)}s)`
+      : s.weather === 'heat'
+        ? isZh
+          ? `🔥 熱浪 (${Math.ceil(s.weatherTimer)}s)`
+          : `🔥 Heat (${Math.ceil(s.weatherTimer)}s)`
+        : isZh
+          ? '🌤️ 平穩'
+          : '🌤️ Mild';
+
+  const envLine = isZh
+    ? `氣候：${weatherText}｜冷熱適應 ${s.thermalAdapt}/100 · 視力 ${s.vision}/100 · 感知力 ${s.perception}/100`
+    : `Weather: ${weatherText} | Thermal ${s.thermalAdapt}/100 · Vision ${s.vision}/100 · Sense ${s.perception}/100`;
+
   return `
     <div class="pause-status-panel">
       <div class="evo-summary-bar">
         <div class="evo-summary-line">${formLine}</div>
         <div class="evo-summary-sub">${resonanceLine}</div>
+        <div class="evo-summary-sub" style="color:#a5f3fc;">${envLine}</div>
       </div>
       <div class="pause-status-scroll">
         ${branchesHtml}

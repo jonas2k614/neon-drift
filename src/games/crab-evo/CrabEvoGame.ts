@@ -10,8 +10,11 @@ import {
   computeMantisMeleeBonus,
   computeOrganSkillPower,
   computeOverdriveDamageMult,
+  computePerceptionRange,
   computePermanentAllyCap,
   computeThornsDamage,
+  computeVisionClarity,
+  computeWeatherPenaltyFactor,
   createBaseCrabStats,
   getCreatureForm,
   getDominantPath,
@@ -47,6 +50,7 @@ import type {
   Projectile,
   SlashEffect,
   SynergyId,
+  WeatherKind,
   XpGem,
 } from './types';
 import { computeEdgeArrow, generateForestWorld } from './world';
@@ -139,6 +143,9 @@ export class CrabEvoGame {
   private fruits: MapFruit[] = [];
   private owl: MapOwl = { active: false, x: 0, y: 0, life: 0, bob: 0 };
   private owlSpawnTimer = 40;
+  private weather: WeatherKind = 'normal';
+  private weatherTimer = 0;
+  private nextWeatherTimer = 34;
   private bushDwellTimer = 0;
   private bushAmbushGranted = false;
   private flightCooldown = 0;
@@ -231,6 +238,9 @@ export class CrabEvoGame {
     this.fruits = world.fruits;
     this.owl = { active: false, x: 0, y: 0, life: 0, bob: 0 };
     this.owlSpawnTimer = 40;
+    this.weather = 'normal';
+    this.weatherTimer = 0;
+    this.nextWeatherTimer = 34;
     this.bushDwellTimer = 0;
     this.bushAmbushGranted = false;
     this.flightCooldown = 0;
@@ -1020,6 +1030,24 @@ export class CrabEvoGame {
     }
   }
 
+  debugCycleWeather(): void {
+    if (this.phase !== 'playing') return;
+    if (this.weather === 'normal') {
+      this.weather = 'cold';
+      this.weatherTimer = 16;
+      this.spawnFloat(this.playerX, this.playerY - 40, '❄️ 極寒寒流來襲！', '#38bdf8');
+    } else if (this.weather === 'cold') {
+      this.weather = 'heat';
+      this.weatherTimer = 16;
+      this.spawnFloat(this.playerX, this.playerY - 40, '🔥 酷熱熱浪來襲！', '#fb923c');
+    } else {
+      this.weather = 'normal';
+      this.weatherTimer = 0;
+      this.nextWeatherTimer = 36;
+      this.spawnFloat(this.playerX, this.playerY - 40, '氣候恢復平穩', '#86efac');
+    }
+  }
+
   setDebugOptions(opts: Partial<CrabDebugOptions>): void {
     this.debug = { ...this.debug, ...opts };
   }
@@ -1071,6 +1099,11 @@ export class CrabEvoGame {
       hasWings: hasInsectWings(this.stats),
       bossHpRatio: boss ? Math.max(0, boss.hp / boss.maxHp) : null,
       activeBossTier: boss?.bossTier ?? null,
+      weather: this.weather,
+      weatherTimer: this.weatherTimer,
+      thermalAdapt: this.stats.thermalAdapt,
+      vision: this.stats.vision,
+      perception: this.stats.perception,
       pathPoints: { ...this.stats.pathPoints },
       statPoints: { ...this.stats.statPoints },
     };
@@ -1174,10 +1207,39 @@ export class CrabEvoGame {
       }
     }
 
-    // HP Regen (base + regen stat + stealth bonus + 30pt Ancient Tree healing pulse)
-    const totalRegen = this.stats.hpRegen + (this.stealthTimer > 0 ? 2.5 : 0);
+    // Extreme Temperature Weather Cycle (random Cold / Heat waves over time, mitigated by thermalAdapt)
+    if (this.weather === 'normal') {
+      this.nextWeatherTimer -= dt;
+      if (this.nextWeatherTimer <= 0) {
+        this.weather = Math.random() < 0.5 ? 'cold' : 'heat';
+        this.weatherTimer = 16;
+        this.nextWeatherTimer = 34 + Math.random() * 14;
+        this.spawnFloat(
+          this.playerX,
+          this.playerY - 40,
+          this.weather === 'cold' ? '❄️ 極寒寒流來襲！' : '🔥 酷熱熱浪來襲！',
+          this.weather === 'cold' ? '#38bdf8' : '#fb923c',
+        );
+      }
+    } else {
+      this.weatherTimer -= dt;
+      if (this.weatherTimer <= 0) {
+        this.weather = 'normal';
+        this.weatherTimer = 0;
+        this.spawnFloat(this.playerX, this.playerY - 36, '氣候恢復平穩', '#86efac');
+      }
+    }
+    const weatherPenalty = computeWeatherPenaltyFactor(this.stats.thermalAdapt);
+
+    // HP Regen (base + regen stat + stealth bonus + heat dampening + 30pt Ancient Tree healing pulse)
+    const heatRegenMult = this.weather === 'heat' ? 1 - 0.5 * weatherPenalty : 1;
+    const totalRegen = (this.stats.hpRegen + (this.stealthTimer > 0 ? 2.5 : 0)) * heatRegenMult;
     if (totalRegen > 0 && this.stats.hp < this.stats.maxHp) {
       this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + totalRegen * dt);
+    }
+    if (this.weather === 'heat' && weatherPenalty > 0 && !this.debug.godMode) {
+      const heatDrain = 3.2 * weatherPenalty * dt;
+      this.stats.hp = Math.max(1, this.stats.hp - heatDrain);
     }
     if (getStatTier(this.stats, 'regen') >= 2) {
       this.regenPulseTimer -= dt;
@@ -1220,7 +1282,7 @@ export class CrabEvoGame {
 
     this.updateWorldInteractions(dt);
 
-    // Movement
+    // Movement (Cold weather slows movement based on thermalAdapt)
     const prevX = this.playerX;
     const prevY = this.playerY;
     if (this.dashTimer > 0) {
@@ -1230,9 +1292,10 @@ export class CrabEvoGame {
     } else {
       const vec = this.joystick.getVector();
       const stealthBoost = this.stealthTimer > 0 ? 1.2 : 1;
+      const coldSlow = this.weather === 'cold' ? 1 - 0.26 * weatherPenalty : 1;
       if (vec.magnitude > 0.01) {
-        this.playerX += vec.x * this.stats.moveSpeed * stealthBoost * dt;
-        this.playerY += vec.y * this.stats.moveSpeed * stealthBoost * dt;
+        this.playerX += vec.x * this.stats.moveSpeed * stealthBoost * coldSlow * dt;
+        this.playerY += vec.y * this.stats.moveSpeed * stealthBoost * coldSlow * dt;
         this.facingAngle = vec.angle;
         this.walkCycle += dt * 11 * vec.magnitude;
       }
@@ -2561,18 +2624,91 @@ export class CrabEvoGame {
 
     ctx.restore();
 
-    if (this.owl.active && this.phase === 'playing') {
-      const arrow = computeEdgeArrow(
-        this.owl.x,
-        this.owl.y,
-        this.playerX,
-        this.playerY,
-        this.width,
-        this.height,
-        zoom,
+    if (this.phase === 'playing') {
+      // 1. Vision Factor: canopy mist / sight clarity radial vignette
+      const { clearRadius, fogAlpha } = computeVisionClarity(
+        this.stats.vision,
+        this.flightTimer > 0,
       );
-      if (arrow.visible) {
-        this.renderEdgeArrow(ctx, arrow.screenX, arrow.screenY, arrow.angle, '#fde047', '🦉');
+      const cx = this.width * 0.5;
+      const cy = this.height * 0.5;
+      const outerR = Math.max(this.width, this.height) * 0.78;
+      const innerR = Math.min(outerR * 0.85, clearRadius * 0.65);
+      const grad = ctx.createRadialGradient(cx, cy, innerR, cx, cy, Math.max(innerR + 40, clearRadius));
+      grad.addColorStop(0, 'rgba(8, 16, 12, 0)');
+      grad.addColorStop(1, `rgba(8, 16, 12, ${fogAlpha})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, this.width, this.height);
+
+      // 2. Extreme Temperature Weather Visuals (Cold snowflakes / Heat shimmer)
+      if (this.weather !== 'normal') {
+        const isCold = this.weather === 'cold';
+        const wGrad = ctx.createRadialGradient(cx, cy, outerR * 0.45, cx, cy, outerR);
+        wGrad.addColorStop(0, 'rgba(0,0,0,0)');
+        wGrad.addColorStop(
+          1,
+          isCold ? 'rgba(56, 189, 248, 0.24)' : 'rgba(249, 115, 22, 0.24)',
+        );
+        ctx.fillStyle = wGrad;
+        ctx.fillRect(0, 0, this.width, this.height);
+
+        ctx.fillStyle = isCold ? 'rgba(224, 242, 254, 0.55)' : 'rgba(253, 186, 116, 0.42)';
+        for (let i = 0; i < 16; i++) {
+          const sx = ((i * 97 + this.survivalTime * (isCold ? 32 : -18)) % (this.width + 40) + this.width + 40) % (this.width + 40) - 20;
+          const sy = ((i * 131 + this.survivalTime * (isCold ? 78 : -64)) % (this.height + 40) + this.height + 40) % (this.height + 40) - 20;
+          ctx.beginPath();
+          ctx.arc(sx, sy, isCold ? 2.4 : 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 3. Perception Factor: Owl & Dangerous Enemy Edge Indicators
+      const perc = computePerceptionRange(this.stats.perception);
+      if (this.owl.active) {
+        const owlDist = Math.hypot(this.owl.x - this.playerX, this.owl.y - this.playerY);
+        if (owlDist <= perc.owlRange) {
+          const arrow = computeEdgeArrow(
+            this.owl.x,
+            this.owl.y,
+            this.playerX,
+            this.playerY,
+            this.width,
+            this.height,
+            zoom,
+          );
+          if (arrow.visible) {
+            this.renderEdgeArrow(ctx, arrow.screenX, arrow.screenY, arrow.angle, '#fde047', '🦉');
+          }
+        }
+      }
+
+      let regularShown = 0;
+      for (const e of this.enemies) {
+        const isMajor = e.kind === 'boss' || e.kind === 'elite-venom';
+        const isMinorThreat =
+          perc.detectRegularThreats &&
+          (e.kind === 'beetle-brute' || e.kind === 'hornet') &&
+          regularShown < 3;
+        if (!isMajor && !isMinorThreat) continue;
+        const d = Math.hypot(e.x - this.playerX, e.y - this.playerY);
+        if (d > perc.dangerRange) continue;
+        const arrow = computeEdgeArrow(
+          e.x,
+          e.y,
+          this.playerX,
+          this.playerY,
+          this.width,
+          this.height,
+          zoom,
+          30,
+        );
+        if (arrow.visible) {
+          const color =
+            e.kind === 'boss' ? '#ef4444' : e.kind === 'elite-venom' ? '#34d399' : '#f97316';
+          const icon = e.kind === 'boss' ? '☠️' : e.kind === 'elite-venom' ? '⚠️' : '!';
+          this.renderEdgeArrow(ctx, arrow.screenX, arrow.screenY, arrow.angle, color, icon);
+          if (!isMajor) regularShown += 1;
+        }
       }
     }
 

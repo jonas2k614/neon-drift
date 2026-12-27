@@ -122,21 +122,37 @@ function mountNeonDrift(ctx: HubMountContext): MiniGameHandle {
     }
     const dbg = game.getDebugOptions();
     ctx.debugEl.classList.remove('hidden');
-    ctx.debugEl.innerHTML = `
-      <span>FPS:${currentFps} · #${__APP_COMMIT__} · ${saveData.settings.controlMode === 'relative' ? 'REL' : 'ABS'}</span>
-      <div class="debug-actions">
-        <button class="debug-chip ${dbg.showHitboxes ? 'on' : ''}" id="dbg-hit">BOX</button>
-        <button class="debug-chip ${dbg.godMode ? 'on' : ''}" id="dbg-god">GOD</button>
-      </div>
-    `;
-    document.getElementById('dbg-hit')?.addEventListener('click', () => {
-      game.setDebugOptions({ showHitboxes: !dbg.showHitboxes });
-      renderDebugPanel();
-    });
-    document.getElementById('dbg-god')?.addEventListener('click', () => {
-      game.setDebugOptions({ godMode: !dbg.godMode });
-      renderDebugPanel();
-    });
+
+    if (!ctx.debugEl.querySelector('#nd-dbg-fps')) {
+      ctx.debugEl.innerHTML = `
+        <span id="nd-dbg-fps"></span>
+        <div class="debug-actions">
+          <button class="debug-chip" id="dbg-hit">BOX</button>
+          <button class="debug-chip" id="dbg-god">GOD</button>
+        </div>
+      `;
+      ctx.debugEl.querySelector('#dbg-hit')?.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const cur = game.getDebugOptions();
+        game.setDebugOptions({ showHitboxes: !cur.showHitboxes });
+        renderDebugPanel();
+      });
+      ctx.debugEl.querySelector('#dbg-god')?.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const cur = game.getDebugOptions();
+        game.setDebugOptions({ godMode: !cur.godMode });
+        renderDebugPanel();
+      });
+    }
+
+    const fpsEl = ctx.debugEl.querySelector('#nd-dbg-fps');
+    if (fpsEl) {
+      fpsEl.textContent = `FPS:${currentFps} · #${__APP_COMMIT__} · ${saveData.settings.controlMode === 'relative' ? 'REL' : 'ABS'}`;
+    }
+    ctx.debugEl.querySelector('#dbg-hit')?.classList.toggle('on', dbg.showHitboxes);
+    ctx.debugEl.querySelector('#dbg-god')?.classList.toggle('on', dbg.godMode);
   };
 
   const hubLabel = () => (saveData.settings.locale === 'zh-TW' ? '← 返回大廳' : '← Arcade Hub');

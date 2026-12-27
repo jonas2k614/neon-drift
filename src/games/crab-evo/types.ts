@@ -31,6 +31,8 @@ export type SynergyId =
   | 'thorn-symbiosis'
   | 'phantom-swarm';
 
+export type WeatherKind = 'normal' | 'cold' | 'heat';
+
 export type CrabPhase = 'menu' | 'playing' | 'levelup' | 'paused' | 'victory' | 'gameover';
 export type EnemyKind = 'mite' | 'hornet' | 'beetle-brute' | 'elite-venom' | 'boss';
 export type BossTier = 1 | 2 | 3;
@@ -70,10 +72,13 @@ export interface CrabStats {
   friendship: number; // 0..100: charm/ally probability
   hpRegen: number; // HP/sec
 
-  // Environment / Eco multipliers
+  // Environment / Eco multipliers & 3 Environmental Factors (0..100)
   xpBonus: number;
   ecoSpawnBonus: number;
   pickupRadius: number;
+  thermalAdapt: number; // 0..100: resists extreme cold/heat weather
+  vision: number; // 0..100: clears forest mist & widens sight clarity
+  perception: number; // 0..100: senses owls & dangerous off-screen enemies
 
   // Derived Path & Synergy Progression
   pathPoints: Record<EvoPath, number>;
@@ -254,6 +259,11 @@ export interface CrabRunSummary {
   hasWings: boolean;
   bossHpRatio: number | null;
   activeBossTier: BossTier | null;
+  weather: WeatherKind;
+  weatherTimer: number;
+  thermalAdapt: number;
+  vision: number;
+  perception: number;
   pathPoints: Record<EvoPath, number>;
   statPoints: Record<CoreStatId, number>;
 }

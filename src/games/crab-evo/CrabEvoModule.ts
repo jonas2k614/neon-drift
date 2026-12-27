@@ -95,7 +95,15 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
         ? `<span class="badge" style="color:#fde047;border-color:#fde047;font-size:10px;">★ ${i18n.t(`syn_${s.activeSynergy}` as CrabTextKey)}</span>`
         : '';
 
+    const weatherBadge =
+      s.weather === 'cold'
+        ? `<span class="badge" style="color:#38bdf8;border-color:#38bdf8;">❄️ 寒流 ${Math.ceil(s.weatherTimer)}s</span>`
+        : s.weather === 'heat'
+          ? `<span class="badge" style="color:#fb923c;border-color:#fb923c;">🔥 熱浪 ${Math.ceil(s.weatherTimer)}s</span>`
+          : '';
+
     const statusBadges = [
+      weatherBadge,
       s.overdriveStacks > 0 ? `<span class="badge" style="color:#f43f5e;border-color:#f43f5e;">超限 x${s.overdriveStacks}</span>` : '',
       s.barrierShield > 0 ? `<span class="badge" style="color:#fbbf24;border-color:#fbbf24;">🛡️ ${s.barrierShield}</span>` : '',
       s.frenzyTimer > 0 ? `<span class="badge" style="color:#fb923c;border-color:#fb923c;">飽食+30%</span>` : '',
@@ -163,25 +171,55 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     }
     const dbg = game.getDebugOptions();
     ctx.debugEl.classList.remove('hidden');
-    ctx.debugEl.innerHTML = `
-      <span>FPS:${currentFps} · #${__APP_COMMIT__}</span>
-      <div class="debug-actions">
-        <button class="debug-chip ${dbg.showHitboxes ? 'on' : ''}" id="dbg-hit">BOX</button>
-        <button class="debug-chip ${dbg.godMode ? 'on' : ''}" id="dbg-god">GOD</button>
-        <button class="debug-chip" id="dbg-lvl">LVL+</button>
-        <button class="debug-chip" id="dbg-boss">BOSS</button>
-      </div>
-    `;
-    document.getElementById('dbg-hit')?.addEventListener('click', () => {
-      game.setDebugOptions({ showHitboxes: !dbg.showHitboxes });
-      renderDebugPanel();
-    });
-    document.getElementById('dbg-god')?.addEventListener('click', () => {
-      game.setDebugOptions({ godMode: !dbg.godMode });
-      renderDebugPanel();
-    });
-    document.getElementById('dbg-lvl')?.addEventListener('click', () => game.debugForceLevelUp());
-    document.getElementById('dbg-boss')?.addEventListener('click', () => game.debugSpawnBossNow());
+
+    if (!ctx.debugEl.querySelector('#crab-dbg-fps')) {
+      ctx.debugEl.innerHTML = `
+        <span id="crab-dbg-fps"></span>
+        <div class="debug-actions">
+          <button class="debug-chip" id="dbg-hit">BOX</button>
+          <button class="debug-chip" id="dbg-god">GOD</button>
+          <button class="debug-chip" id="dbg-lvl">LVL+</button>
+          <button class="debug-chip" id="dbg-boss">BOSS</button>
+          <button class="debug-chip" id="dbg-wth">WTH</button>
+        </div>
+      `;
+      ctx.debugEl.querySelector('#dbg-hit')?.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const cur = game.getDebugOptions();
+        game.setDebugOptions({ showHitboxes: !cur.showHitboxes });
+        renderDebugPanel();
+      });
+      ctx.debugEl.querySelector('#dbg-god')?.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const cur = game.getDebugOptions();
+        game.setDebugOptions({ godMode: !cur.godMode });
+        renderDebugPanel();
+      });
+      ctx.debugEl.querySelector('#dbg-lvl')?.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        game.debugForceLevelUp();
+      });
+      ctx.debugEl.querySelector('#dbg-boss')?.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        game.debugSpawnBossNow();
+      });
+      ctx.debugEl.querySelector('#dbg-wth')?.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        game.debugCycleWeather();
+      });
+    }
+
+    const fpsEl = ctx.debugEl.querySelector('#crab-dbg-fps');
+    if (fpsEl) {
+      fpsEl.textContent = `FPS:${currentFps} · #${__APP_COMMIT__}`;
+    }
+    ctx.debugEl.querySelector('#dbg-hit')?.classList.toggle('on', dbg.showHitboxes);
+    ctx.debugEl.querySelector('#dbg-god')?.classList.toggle('on', dbg.godMode);
   };
 
   const renderUI = (phase: CrabPhase) => {

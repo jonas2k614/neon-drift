@@ -296,6 +296,11 @@ describe('Forest King World & Game Guide', () => {
       hasWings: false,
       bossHpRatio: null,
       activeBossTier: null,
+      weather: 'cold' as const,
+      weatherTimer: 12,
+      thermalAdapt: 35,
+      vision: 40,
+      perception: 40,
       pathPoints: { offense: 20, defense: 15, agility: 5, forest: 0 },
       statPoints: {
         attack: 15,
@@ -317,5 +322,28 @@ describe('Forest King World & Game Guide', () => {
     expect(html).toContain('35/40');
     expect(html).toContain('✓ 15 破甲追擊');
     expect(html).toContain('互斥');
+    expect(html).toContain('冷熱適應 35/100');
+  });
+
+  it('upgrades environmental factors (thermalAdapt, vision, perception) via eco adaptation cards', async () => {
+    const {
+      computePerceptionRange,
+      computeVisionClarity,
+      computeWeatherPenaltyFactor,
+    } = await import('../src/games/crab-evo/evolution');
+    const s = createBaseCrabStats();
+    const basePenalty = computeWeatherPenaltyFactor(s.thermalAdapt);
+    const baseVision = computeVisionClarity(s.vision, false);
+    const basePerc = computePerceptionRange(s.perception);
+
+    expect(applyEvolutionCard(s, 'eco-thermal')).toBe(true);
+    expect(applyEvolutionCard(s, 'eco-vision')).toBe(true);
+    expect(applyEvolutionCard(s, 'eco-perception')).toBe(true);
+
+    expect(computeWeatherPenaltyFactor(s.thermalAdapt)).toBeLessThan(basePenalty);
+    expect(computeVisionClarity(s.vision, false).clearRadius).toBeGreaterThan(baseVision.clearRadius);
+    expect(computeVisionClarity(s.vision, false).fogAlpha).toBeLessThan(baseVision.fogAlpha);
+    expect(computePerceptionRange(s.perception).dangerRange).toBeGreaterThan(basePerc.dangerRange);
+    expect(computePerceptionRange(s.perception).detectRegularThreats).toBe(true);
   });
 });
