@@ -1,10 +1,10 @@
 {
-  "name": "neon-drift",
-  "version": "0.1.0",
+  "name": "pocket-arcade",
+  "version": "0.2.0",
   "private": false,
   "type": "module",
   "license": "MIT",
-  "description": "One-handed cyber-neon endless arcade PWA with modular MIT game engine",
+  "description": "One-handed mobile PWA game hub (Forest King & Neon Drift) with modular MIT game engine",
   "scripts": {
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
