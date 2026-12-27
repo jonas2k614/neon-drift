@@ -257,4 +257,65 @@ describe('Forest King World & Game Guide', () => {
     addStatPoints(agi, 'moveSpeed', 10);
     expect(getCreatureForm(agi)).toBe('swift-mantis');
   });
+
+  it('initializes single-use flags on fruits/greatTrees and renders Pause Evolution Status Panel', async () => {
+    const { renderPauseEvolutionPanelHtml } = await import('../src/games/crab-evo/guide');
+    const world = generateForestWorld();
+    expect(world.fruits.every((f) => f.consumed === false)).toBe(true);
+    expect(world.greatTrees.every((t) => t.used === false)).toBe(true);
+
+    const mockSummary = {
+      survivalTime: 90,
+      kills: 42,
+      level: 8,
+      dominantPath: 'offense' as const,
+      secondaryPath: 'defense' as const,
+      activeSynergy: 'heavy-beetle' as const,
+      fusionSkill: null,
+      creatureForm: 'stag-crab' as const,
+      isApexSkill: false,
+      overdriveStacks: 0,
+      bossDefeated: false,
+      endlessMode: false,
+      hp: 150,
+      maxHp: 180,
+      barrierShield: 0,
+      xp: 10,
+      xpNeeded: 50,
+      skillCooldown: 0,
+      skillMaxCooldown: 6.5,
+      primarySkillStat: 'attack' as const,
+      secondarySkillStat: 'defense' as const,
+      secondarySkillCooldown: 0,
+      secondarySkillMaxCooldown: 8,
+      stealthTimer: 0,
+      fortressTimer: 0,
+      frenzyTimer: 0,
+      flightTimer: 0,
+      ambushStacks: 0,
+      hasWings: false,
+      bossHpRatio: null,
+      activeBossTier: null,
+      pathPoints: { offense: 20, defense: 15, agility: 5, forest: 0 },
+      statPoints: {
+        attack: 15,
+        lifesteal: 5,
+        crit: 0,
+        hp: 0,
+        defense: 15,
+        shieldRate: 0,
+        attackSpeed: 5,
+        moveSpeed: 0,
+        attackRange: 0,
+        stealth: 0,
+        friendship: 0,
+        regen: 0,
+      },
+    };
+    const html = renderPauseEvolutionPanelHtml(mockSummary, 'zh-TW');
+    expect(html).toContain('巨顎赤鉗獸');
+    expect(html).toContain('35/40');
+    expect(html).toContain('✓ 15 破甲追擊');
+    expect(html).toContain('互斥');
+  });
 });

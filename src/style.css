@@ -839,3 +839,129 @@ body {
 .skill-fab-secondary .skill-fab-label {
   font-size: 10px;
 }
+
+/* Pause Screen Live Evolution & Thresholds Panel */
+.pause-card {
+  max-height: 88dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pause-status-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+
+.evo-summary-bar {
+  background: rgba(10, 18, 13, 0.8);
+  border: 1px solid rgba(163, 230, 53, 0.3);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.evo-summary-line {
+  font-size: 12px;
+  font-weight: 800;
+  color: #fef3c7;
+}
+
+.evo-summary-sub {
+  font-size: 11px;
+  color: #cbd5e1;
+  margin-top: 3px;
+  line-height: 1.35;
+}
+
+.pause-status-scroll {
+  max-height: 36dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-right: 2px;
+}
+
+.evo-branch-box {
+  background: rgba(10, 18, 13, 0.72);
+  border: 1px solid rgba(163, 230, 53, 0.25);
+  border-radius: 12px;
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.evo-branch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  margin-bottom: 2px;
+}
+
+.evo-branch-pts {
+  font-size: 11px;
+  color: #e2e8f0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.evo-role-tag {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.16);
+  color: #fde047;
+  border: 1px solid rgba(250, 204, 21, 0.45);
+}
+
+.evo-role-tag.excl {
+  background: rgba(248, 113, 113, 0.14);
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.45);
+}
+
+.evo-stat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: #e2e8f0;
+}
+
+.evo-stat-name {
+  white-space: nowrap;
+}
+
+.evo-threshold-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  text-align: right;
+}
+
+.evo-threshold-pill.tier0 {
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+}
+
+.evo-threshold-pill.tier1 {
+  background: rgba(74, 222, 128, 0.16);
+  color: #86efac;
+  border: 1px solid rgba(74, 222, 128, 0.4);
+}
+
+.evo-threshold-pill.tier2 {
+  background: rgba(251, 191, 36, 0.2);
+  color: #fde047;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+}

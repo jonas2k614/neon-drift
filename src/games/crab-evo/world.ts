@@ -41,10 +41,11 @@ export function generateForestWorld(): ForestWorldObjects {
     }
   }
 
-  // Great Trees (take-off points for winged flight & Owl perches)
+  // Great Trees (single-use take-off points for winged flight & Owl perches)
   const treeRings = [
     { count: 5, radius: 340 },
     { count: 8, radius: 700 },
+    { count: 10, radius: 1060 },
   ];
   for (const ring of treeRings) {
     for (let i = 0; i < ring.count; i++) {
@@ -54,14 +55,16 @@ export function generateForestWorld(): ForestWorldObjects {
         x: Math.cos(a) * ring.radius,
         y: Math.sin(a) * ring.radius,
         radius: 38,
+        used: false,
       });
     }
   }
 
-  // Fruit nodes near clearings & trees
+  // Fruit nodes near clearings & trees (single-use)
   const fruitRings = [
     { count: 6, radius: 280 },
     { count: 10, radius: 600 },
+    { count: 12, radius: 960 },
   ];
   for (const ring of fruitRings) {
     for (let i = 0; i < ring.count; i++) {
@@ -70,7 +73,7 @@ export function generateForestWorld(): ForestWorldObjects {
         id: id++,
         x: Math.cos(a) * ring.radius,
         y: Math.sin(a) * ring.radius,
-        respawnTimer: 0,
+        consumed: false,
       });
     }
   }

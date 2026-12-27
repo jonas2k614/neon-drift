@@ -2,7 +2,7 @@ import { I18n, SafeStorage } from '../../engine';
 import type { HubLocale, HubMountContext, MiniGameEntry, MiniGameHandle } from '../../hub/types';
 import { CrabEvoGame } from './CrabEvoGame';
 import { PATH_COLORS } from './evolution';
-import { renderForestKingGuideHtml } from './guide';
+import { renderForestKingGuideHtml, renderPauseEvolutionPanelHtml } from './guide';
 import { CRAB_LOCALES } from './locales';
 import type { CrabTextKey } from './locales';
 import type { CrabPhase, CrabRunSummary, CrabSaveData, EvoCard } from './types';
@@ -306,15 +306,18 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     }
 
     if (phase === 'paused') {
+      const s = lastSummary ?? game.getSummary();
+      const statusPanelHtml = renderPauseEvolutionPanelHtml(s, ctx.getSharedSettings().locale);
       ctx.overlayEl.innerHTML = `
-        <div class="card card-nature">
-          <div class="title-block"><h2 class="crab-title" style="font-size:26px;">${i18n.t('paused')}</h2></div>
+        <div class="card card-nature pause-card">
+          <div class="title-block"><h2 class="crab-title" style="font-size:22px;">${i18n.t('paused')}</h2></div>
+          ${statusPanelHtml}
           <button class="btn btn-nature" id="btn-resume">${i18n.t('resume')}</button>
-          <button class="btn btn-secondary" id="btn-guide">${guideBtnLabel}</button>
           <div class="btn-row">
+            <button class="btn btn-secondary" id="btn-guide">${guideBtnLabel}</button>
             <button class="btn btn-secondary" id="btn-restart">${i18n.t('restart')}</button>
-            <button class="btn btn-ghost" id="btn-hub">${i18n.t('hub')}</button>
           </div>
+          <button class="btn btn-ghost" id="btn-hub">${i18n.t('hub')}</button>
         </div>
       `;
       document.getElementById('btn-resume')?.addEventListener('click', () => game.resume());

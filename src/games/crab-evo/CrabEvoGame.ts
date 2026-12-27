@@ -2057,14 +2057,11 @@ export class CrabEvoGame {
     const swarmEcoBoost = this.survivalTime >= 120 ? 1.45 : 1;
     const ecoRate = this.stats.ecoSpawnBonus * swarmEcoBoost;
 
-    // 1. Fruits
+    // 1. Fruits (single-use: once eaten, permanently consumed)
     for (const fruit of this.fruits) {
-      if (fruit.respawnTimer > 0) {
-        fruit.respawnTimer = Math.max(0, fruit.respawnTimer - dt * ecoRate);
-        continue;
-      }
+      if (fruit.consumed) continue;
       if (Math.hypot(this.playerX - fruit.x, this.playerY - fruit.y) <= 26) {
-        fruit.respawnTimer = 26;
+        fruit.consumed = true;
         this.audio.playPickup('shield');
         if (this.stats.hp < this.stats.maxHp) {
           const heal = Math.round(this.stats.maxHp * 0.25);
@@ -2135,12 +2132,13 @@ export class CrabEvoGame {
       this.bushAmbushGranted = false;
     }
 
-    // 4. Great Trees + Wings (MoveSpeed >= 15 -> 4s flight; >= 30 -> 6s Apex flight!)
+    // 4. Great Trees + Wings (single-use per tree: once used to take off, tree becomes inactive)
     if (hasInsectWings(this.stats) && this.flightTimer <= 0 && this.flightCooldown <= 0) {
       const hitTree = this.greatTrees.find(
-        (t) => Math.hypot(this.playerX - t.x, this.playerY - t.y) <= t.radius + 14,
+        (t) => !t.used && Math.hypot(this.playerX - t.x, this.playerY - t.y) <= t.radius + 14,
       );
       if (hitTree) {
+        hitTree.used = true;
         const apexWings = hasApexWings(this.stats);
         this.flightTimer = apexWings ? 6.0 : 4.0;
         this.flightCooldown = apexWings ? 3.5 : 7.0;
@@ -2703,13 +2701,17 @@ export class CrabEvoGame {
     for (const t of this.greatTrees) {
       ctx.save();
       ctx.translate(t.x, t.y);
-      ctx.fillStyle = '#451a03';
+      ctx.fillStyle = t.used ? '#292524' : '#451a03';
       ctx.beginPath();
       ctx.arc(0, 0, t.radius * 0.45, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = 'rgba(22, 101, 52, 0.78)';
-      ctx.strokeStyle = hasInsectWings(this.stats) ? 'rgba(190, 242, 100, 0.55)' : 'rgba(20, 83, 45, 0.8)';
-      ctx.lineWidth = hasInsectWings(this.stats) ? 2.5 : 1.5;
+      ctx.fillStyle = t.used ? 'rgba(55, 65, 55, 0.36)' : 'rgba(22, 101, 52, 0.78)';
+      ctx.strokeStyle = t.used
+        ? 'rgba(100, 116, 104, 0.35)'
+        : hasInsectWings(this.stats)
+          ? 'rgba(190, 242, 100, 0.65)'
+          : 'rgba(20, 83, 45, 0.8)';
+      ctx.lineWidth = !t.used && hasInsectWings(this.stats) ? 2.5 : 1.2;
       ctx.beginPath();
       ctx.arc(0, -4, t.radius, 0, Math.PI * 2);
       ctx.fill();
@@ -2718,7 +2720,7 @@ export class CrabEvoGame {
     }
 
     for (const f of this.fruits) {
-      if (f.respawnTimer > 0) continue;
+      if (f.consumed) continue;
       ctx.save();
       ctx.translate(f.x, f.y);
       if (isFlying) {

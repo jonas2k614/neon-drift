@@ -196,7 +196,7 @@ export interface MapFruit {
   id: number;
   x: number;
   y: number;
-  respawnTimer: number;
+  consumed: boolean;
 }
 
 export interface MapBush {
@@ -211,6 +211,7 @@ export interface MapGreatTree {
   x: number;
   y: number;
   radius: number;
+  used: boolean;
 }
 
 export interface MapOwl {

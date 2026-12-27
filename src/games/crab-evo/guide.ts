@@ -1,4 +1,152 @@
 import type { HubLocale } from '../../hub/types';
+import {
+  CREATURE_MORPH_THRESHOLD,
+  FUSION_COMBINED_THRESHOLD,
+  PATH_COLORS,
+  PATH_STATS,
+  arePathsMutuallyExclusive,
+} from './evolution';
+import type { CoreStatId, CrabRunSummary, EvoPath } from './types';
+
+interface StatMeta {
+  zh: string;
+  en: string;
+  t15Zh: string;
+  t30Zh: string;
+  t15En: string;
+  t30En: string;
+}
+
+const STAT_META: Record<CoreStatId, StatMeta> = {
+  attack: { zh: '攻擊力', en: 'Attack', t15Zh: '破甲追擊', t30Zh: '震波劍氣', t15En: 'Rending', t30En: 'Shockwave' },
+  lifesteal: { zh: '攻擊吸血', en: 'Lifesteal', t15Zh: '溢流血盾', t30Zh: '高上限血盾', t15En: 'Blood Shield', t30En: 'Apex Shield' },
+  crit: { zh: '爆擊率', en: 'Crit Rate', t15Zh: '210%裂甲', t30Zh: '250%處決', t15En: '210% Crit', t30En: '250% Exec' },
+  hp: { zh: '血量', en: 'Max HP', t15Zh: '厚重背甲', t30Zh: '不滅岩甲', t15En: 'Heavy Shell', t30En: 'Immortal Shell' },
+  defense: { zh: '防禦力', en: 'Defense', t15Zh: '皮甲反傷', t30Zh: '金刺震退', t15En: 'Leather Thorns', t30En: 'Gold Spikes' },
+  shieldRate: { zh: '護盾生成', en: 'Shield Rate', t15Zh: '自動琥珀盾', t30Zh: '破盾回血', t15En: 'Amber Shield', t30En: 'Shatter Heal' },
+  attackSpeed: { zh: '攻速', en: 'Atk Speed', t15Zh: '疾風連擊', t30Zh: '狂嵐雙擊', t15En: 'Gale Cadence', t30En: 'Double Strike' },
+  moveSpeed: { zh: '移動速度', en: 'Move Speed', t15Zh: '薄翅飛空4s', t30Zh: '皇翼飛空6s', t15En: 'Wings 4s', t30En: 'Apex Wings 6s' },
+  attackRange: { zh: '攻擊距離', en: 'Range', t15Zh: '自動毒針', t30Zh: '貫穿分裂刺', t15En: 'Auto Spines', t30En: 'Split Spines' },
+  stealth: { zh: '隱匿值', en: 'Stealth', t15Zh: '0.3s伏擊', t30Zh: '破隱誘餌', t15En: '0.3s Ambush', t30En: 'Moss Decoy' },
+  friendship: { zh: '友好值', en: 'Friendship', t15Zh: '雙甲蟲護衛', t30Zh: '四菁英+免死', t15En: '2 Beetles', t30En: '4 Elites+Save' },
+  regen: { zh: '血量恢復', en: 'Regen', t15Zh: '苔蘚葉冠', t30Zh: '6s生機脈衝', t15En: 'Moss Crown', t30En: '6s Heal Pulse' },
+};
+
+const PATH_META: Record<EvoPath, { zh: string; en: string; formZh: string; formEn: string }> = {
+  offense: { zh: '攻・巨鉗猛攻', en: 'Offense', formZh: '巨顎赤鉗獸', formEn: 'Crimson Stag' },
+  defense: { zh: '防・棘甲壁壘', en: 'Defense', formZh: '重裝甲蟲', formEn: 'Rhino-Beetle' },
+  agility: { zh: '敏・疾行遠程', en: 'Agility', formZh: '疾風螳螂蜂', formEn: 'Swift Mantis' },
+  forest: { zh: '森・森林之友', en: 'Forest', formZh: '苔蘚森靈', formEn: 'Forest Sprite' },
+};
+
+export function renderPauseEvolutionPanelHtml(s: CrabRunSummary, locale: HubLocale): string {
+  const isZh = locale === 'zh-TW';
+  const primary = s.dominantPath;
+  const primaryPts = s.pathPoints[primary];
+  const secondary = s.secondaryPath;
+  const secondaryPts = secondary ? s.pathPoints[secondary] : 0;
+  const combinedPts = secondary ? primaryPts + secondaryPts : primaryPts;
+  const isMutuallyExclusive = secondary ? arePathsMutuallyExclusive(primary, secondary) : false;
+
+  const formLine =
+    s.creatureForm === 'proto'
+      ? isZh
+        ? `原始生物（任一路線達 ${CREATURE_MORPH_THRESHOLD} 點進化，目前最高 ${primaryPts}/${CREATURE_MORPH_THRESHOLD}）`
+        : `Proto-Blob (Evolves at ${CREATURE_MORPH_THRESHOLD} pts, best ${primaryPts}/${CREATURE_MORPH_THRESHOLD})`
+      : isZh
+        ? `已進化：${PATH_META[primary].formZh}（主線 ${primaryPts} 點 · APEX 門檻 ${Math.min(primaryPts, 30)}/30）`
+        : `Evolved: ${PATH_META[primary].formEn} (Primary ${primaryPts} pts · APEX ${Math.min(primaryPts, 30)}/30)`;
+
+  let resonanceLine: string;
+  if (s.fusionSkill) {
+    resonanceLine = isZh
+      ? `✦ 融合技能已啟動！（主+副 = ${combinedPts} ≥ ${FUSION_COMBINED_THRESHOLD}）`
+      : `✦ Fusion Skill ACTIVE! (Combined ${combinedPts} ≥ ${FUSION_COMBINED_THRESHOLD})`;
+  } else if (isMutuallyExclusive) {
+    resonanceLine = isZh
+      ? `⚠ 主副路線互斥（攻✕森、防✕敏無法共鳴）`
+      : `⚠ Primary & Secondary mutually exclusive (Off✕For, Def✕Agi)`;
+  } else if (s.activeSynergy) {
+    resonanceLine = isZh
+      ? `★ 共鳴啟動中｜融合技能門檻：主+副 ${combinedPts}/${FUSION_COMBINED_THRESHOLD}（還差 ${Math.max(0, FUSION_COMBINED_THRESHOLD - combinedPts)} 點）`
+      : `★ Synergy Active | Fusion threshold: ${combinedPts}/${FUSION_COMBINED_THRESHOLD} (${Math.max(0, FUSION_COMBINED_THRESHOLD - combinedPts)} left)`;
+  } else {
+    resonanceLine = isZh
+      ? `共鳴門檻：主 ≥ 15 且 副 ≥ 10（目前主 ${primaryPts} / 副 ${secondaryPts}，攻✕森、防✕敏互斥）`
+      : `Synergy: Primary ≥ 15 & Secondary ≥ 10 (Now ${primaryPts} / ${secondaryPts}; Off✕For, Def✕Agi excluded)`;
+  }
+
+  const paths: EvoPath[] = ['offense', 'defense', 'agility', 'forest'];
+  const branchesHtml = paths
+    .map((path) => {
+      const pts = s.pathPoints[path];
+      const color = PATH_COLORS[path];
+      const isPrimary = primaryPts > 0 && path === primary;
+      const isSecondary = secondaryPts > 0 && path === secondary;
+      const isExcluded = primaryPts > 0 && arePathsMutuallyExclusive(primary, path);
+      const roleTag = isPrimary
+        ? isZh
+          ? '主路線'
+          : 'PRIMARY'
+        : isSecondary
+          ? isZh
+            ? '副路線'
+            : 'SECONDARY'
+          : isExcluded
+            ? isZh
+              ? '互斥'
+              : 'EXCLUDED'
+            : '';
+
+      const statsHtml = PATH_STATS[path]
+        .map((statId) => {
+          const val = s.statPoints[statId];
+          const meta = STAT_META[statId];
+          const label = isZh ? meta.zh : meta.en;
+          let thresholdHtml: string;
+          if (val >= 30) {
+            thresholdHtml = `<span class="evo-threshold-pill tier2">${isZh ? `★ 30 ${meta.t30Zh}` : `★ 30 ${meta.t30En}`}</span>`;
+          } else if (val >= 15) {
+            thresholdHtml = `<span class="evo-threshold-pill tier1">${isZh ? `✓ 15 ${meta.t15Zh} · 差${30 - val}→30 ${meta.t30Zh}` : `✓ 15 ${meta.t15En} · ${30 - val}→30`}</span>`;
+          } else {
+            thresholdHtml = `<span class="evo-threshold-pill tier0">${isZh ? `15 ${meta.t15Zh} (差${15 - val})` : `15 ${meta.t15En} (-${15 - val})`}</span>`;
+          }
+          return `
+            <div class="evo-stat-row">
+              <span class="evo-stat-name">${label} <strong>${val}</strong></span>
+              ${thresholdHtml}
+            </div>
+          `;
+        })
+        .join('');
+
+      return `
+        <div class="evo-branch-box" style="border-color:${color}55;">
+          <div class="evo-branch-head">
+            <span style="color:${color};font-weight:900;">${isZh ? PATH_META[path].zh : PATH_META[path].en}</span>
+            <span class="evo-branch-pts">
+              ${roleTag ? `<em class="evo-role-tag ${isExcluded ? 'excl' : ''}">${roleTag}</em>` : ''}
+              <strong>${pts}</strong> ${isZh ? '點' : 'pts'}
+            </span>
+          </div>
+          ${statsHtml}
+        </div>
+      `;
+    })
+    .join('');
+
+  return `
+    <div class="pause-status-panel">
+      <div class="evo-summary-bar">
+        <div class="evo-summary-line">${formLine}</div>
+        <div class="evo-summary-sub">${resonanceLine}</div>
+      </div>
+      <div class="pause-status-scroll">
+        ${branchesHtml}
+      </div>
+    </div>
+  `;
+}
 
 export function renderForestKingGuideHtml(locale: HubLocale): string {
   if (locale === 'en') {
@@ -39,7 +187,8 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
           <section class="guide-sec">
             <h3>4. Forest Map, 1:30 Gene Chest &amp; 3/6/9-Min Bosses</h3>
             <ul>
-              <li><strong>Fruits</strong>: Heals 25% HP; at <strong>Full HP</strong> grants 5s Sated Frenzy (+30% Attack Speed).</li>
+              <li><strong>Fruits (Single-Use)</strong>: Heals 25% HP; at <strong>Full HP</strong> grants 5s Sated Frenzy (+30% Attack Speed). Consumed permanently once eaten.</li>
+              <li><strong>Great Trees (Single-Use Flight)</strong>: With Wings (Move Speed ≥ 15), pass through a fresh Great Tree to fly 4s/6s; each tree becomes inactive once used.</li>
               <li><strong>Owl (40s)</strong>: Follow golden edge arrow for XP shower + <strong>Full-Map Magnet</strong>.</li>
               <li><strong>1:30 Elite Venom Beetle</strong>: Drops a <strong>Gene Leap Chest</strong> (+10 pts to the stat closest to 15/30!).</li>
               <li><strong>3:00 Mire Leviathan</strong>: Linear Charge &amp; Cone Slam (drops Gene Leap Chest + heal).</li>
@@ -95,9 +244,9 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
         <section class="guide-sec">
           <h3>四、森林互動、1:30 基因躍遷箱與 3/6/9 分鐘首領戰</h3>
           <ul>
-            <li><strong>樹木果實</strong>：未滿血回血 25%；<strong>滿血吃下</strong>觸發 5 秒「飽食狂熱」（攻速 +30%）。</li>
+            <li><strong>樹木果實（單次消耗）</strong>：未滿血回血 25%；<strong>滿血吃下</strong>觸發 5 秒「飽食狂熱」（攻速 +30%），吃掉後該果實即永久消失。</li>
+            <li><strong>大樹起飛（單次失效）</strong>：移動速度 ≥ 15 長出薄翅後，穿過未使用的翠綠大樹起飛 4s（30 點 6s），起飛後該棵大樹會轉暗失效，無法重複使用。</li>
             <li><strong>貓頭鷹（每 40 秒）</strong>：跟隨畫面邊緣金色箭頭驚動，掉落大量經驗並觸發<strong>全圖經驗磁鐵</strong>。</li>
-            <li><strong>大樹起飛</strong>：移動速度 ≥ 15 長出薄翅後，穿過大樹起飛 4s（30 點 6s），鏡頭拉遠 <code>0.75</code> 高亮果實與貓頭鷹，且免疫地面碰撞。</li>
             <li><strong>1:30 菁英毒甲蟲</strong>：必掉「<strong>基因躍遷箱</strong>」，自動將最接近 15/30 門檻的數值直接 <strong>+10 點</strong>！</li>
             <li><strong>3:00 森海巨顎領主</strong>：直線衝撞＋扇形地裂（擊敗掉落基因躍遷箱並回血）。</li>
             <li><strong>6:00 毒霧棘皇蛛</strong>：紫色毒環爆裂（10 向毒彈）＋三連毒雨＆召喚黃蜂。</li>
