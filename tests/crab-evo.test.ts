@@ -195,4 +195,32 @@ describe('Forest King World & Game Guide', () => {
     const choices = rollEvolutionChoices(s, () => 0);
     expect(choices[0].path).toBe('offense');
   });
+
+  it('enforces mutual exclusion between Offense/Forest and Defense/Agility when forming resonance', async () => {
+    const { arePathsMutuallyExclusive } = await import('../src/games/crab-evo/evolution');
+    expect(arePathsMutuallyExclusive('offense', 'forest')).toBe(true);
+    expect(arePathsMutuallyExclusive('forest', 'offense')).toBe(true);
+    expect(arePathsMutuallyExclusive('defense', 'agility')).toBe(true);
+    expect(arePathsMutuallyExclusive('agility', 'defense')).toBe(true);
+    expect(arePathsMutuallyExclusive('offense', 'defense')).toBe(false);
+    expect(arePathsMutuallyExclusive('agility', 'forest')).toBe(false);
+
+    // Offense + Forest -> NO resonance
+    const ofStats = createBaseCrabStats();
+    addStatPoints(ofStats, 'attack', 20);
+    addStatPoints(ofStats, 'friendship', 15);
+    expect(ofStats.activeSynergy).toBeNull();
+
+    // Defense + Agility -> NO resonance
+    const daStats = createBaseCrabStats();
+    addStatPoints(daStats, 'defense', 20);
+    addStatPoints(daStats, 'moveSpeed', 15);
+    expect(daStats.activeSynergy).toBeNull();
+
+    // Compatible pair: Agility + Forest -> phantom-swarm
+    const afStats = createBaseCrabStats();
+    addStatPoints(afStats, 'moveSpeed', 20);
+    addStatPoints(afStats, 'friendship', 15);
+    expect(afStats.activeSynergy).toBe('phantom-swarm');
+  });
 });

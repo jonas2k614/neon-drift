@@ -38,11 +38,23 @@ export interface SynergyDefinition {
 export const SYNERGIES: SynergyDefinition[] = [
   { id: 'heavy-beetle', paths: ['offense', 'defense'], color: '#f59e0b' },
   { id: 'mantis-raid', paths: ['offense', 'agility'], color: '#fb7185' },
-  { id: 'ambush-jaws', paths: ['offense', 'forest'], color: '#84cc16' },
-  { id: 'venom-storm', paths: ['defense', 'agility'], color: '#34d399' },
   { id: 'thorn-symbiosis', paths: ['defense', 'forest'], color: '#a3e635' },
   { id: 'phantom-swarm', paths: ['agility', 'forest'], color: '#2dd4bf' },
 ];
+
+/**
+ * Checks whether two evolution paths are mutually exclusive for resonance:
+ * - Offense (攻) <-> Forest (森) are mutually exclusive
+ * - Defense (防) <-> Agility (敏) are mutually exclusive
+ */
+export function arePathsMutuallyExclusive(a: EvoPath, b: EvoPath): boolean {
+  return (
+    (a === 'offense' && b === 'forest') ||
+    (a === 'forest' && b === 'offense') ||
+    (a === 'defense' && b === 'agility') ||
+    (a === 'agility' && b === 'defense')
+  );
+}
 
 // 12 Core Basic Stat Cards (NO Path Cards in draft!)
 export const STAT_CARDS: EvoCard[] = [
@@ -176,6 +188,7 @@ export function computeActiveSynergy(
   pathPoints: Record<EvoPath, number>,
 ): SynergyId | null {
   if (!primary || !secondary || primary === secondary) return null;
+  if (arePathsMutuallyExclusive(primary, secondary)) return null;
   if (pathPoints[primary] < 15 || pathPoints[secondary] < 10) return null;
   const match = SYNERGIES.find(
     (s) =>

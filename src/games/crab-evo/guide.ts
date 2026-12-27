@@ -30,7 +30,8 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
             <ul>
               <li><strong>APEX Active Skill</strong>: Primary path total ≥ 30 pts unlocks golden APEX skill (-20% CD, bigger blast).</li>
               <li><strong>Endless Overdrive</strong>: Every +15 pts past 30 (45/60/75...) stacks +12% all damage &amp; -5% skill CD.</li>
-              <li><strong>Single Active Synergy</strong>: Primary ≥ 15 &amp; Secondary ≥ 10 activates 1 synergy (Heavy Beetle, Mantis Raid, Ambush Jaws, Venom Storm, Thorn Symbiosis, Phantom Swarm).</li>
+              <li><strong>Single Active Synergy (Mutual Exclusion)</strong>: Primary ≥ 15 &amp; Secondary ≥ 10 activates 1 synergy &amp; a 2nd Active Skill button. <strong>Offense ✕ Forest</strong> and <strong>Defense ✕ Agility</strong> are mutually exclusive (4 valid pairs: Heavy Beetle, Mantis Raid, Thorn Symbiosis, Phantom Swarm).</li>
+              <li><strong>Swarm Call (Friendship)</strong>: Forest spirit casts a charm ring converting nearby wild enemies into loyal soldiers!</li>
             </ul>
           </section>
 
@@ -82,9 +83,9 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
               <br/>攻：攻擊力「<strong>巨鉗裂地</strong>」／吸血「<strong>血顎噬咬</strong>」／爆擊「<strong>狂爪連斬</strong>」
               <br/>防：血量「<strong>泰坦衝壓</strong>」／防禦「<strong>棘甲堡壘</strong>」／護盾速「<strong>琥珀晶盾</strong>」
               <br/>敏：攻速「<strong>疾影閃襲</strong>」／移速「<strong>皇翼升空</strong>」／距離「<strong>萬針齊射（遠程追蹤）</strong>」
-              <br/>森：隱匿「<strong>幽影幻分</strong>」／友好「<strong>森靈呼喚</strong>」／回血「<strong>古樹綻放</strong>」
+              <br/>森：隱匿「<strong>幽影幻分</strong>」／友好「<strong>森靈呼喚（精靈施法收編小怪）</strong>」／回血「<strong>古樹綻放</strong>」
             </li>
-            <li><strong>共鳴解鎖第二顆主動技鈕</strong>：當主路線 ≥ 15 且次高路線 ≥ 10 啟動共鳴時，除了 1 種共鳴特質外，還會在右下角解鎖「<strong>共鳴路線主動技鈕</strong>」（同樣依該路線中最高的基礎數值決定，獨立冷卻！）。</li>
+            <li><strong>共鳴解鎖第二顆主動技鈕（路線互斥規則）</strong>：主路線 ≥ 15 且次高路線 ≥ 10 啟動共鳴與共鳴主動技鈕；<strong>「攻與森互斥」、「防與敏互斥」</strong>，互斥組合無法成立共鳴（共 4 種有效共鳴：重裝甲蟲、螳螂突襲、荊棘共生、幽影蜂群）。</li>
             <li><strong>APEX（30）＆ 超限（45+）</strong>：主線總點達 30 升級金色 APEX 主動技；達 45/60/75... 疊加無盡超限（每層 +12% 傷害、-5% CD）。</li>
           </ul>
         </section>

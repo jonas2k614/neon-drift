@@ -640,24 +640,91 @@ export class CrabEvoGame {
         break;
       }
       case 'friendship': {
-        // 森靈呼喚 (Swarm Call)
-        const count = Math.min(8, 4 + Math.floor(statPts / 10) + (isApex ? 2 : 0));
-        this.particles.emitBurst(this.playerX, this.playerY, '#a3e635', 22, 60, 190, 3, 5.5, 0.5);
-        for (let i = 0; i < count; i++) {
+        // 森靈呼喚 (Swarm Call): forest spirit casts a charm spell converting nearby enemies into loyal soldiers
+        const maxConvert = Math.min(6, 3 + Math.floor(statPts / 10) + (isApex ? 2 : 0));
+        const castRadius = (isApex ? 270 : 210) + Math.min(80, statPts * 2);
+        this.slashes.push({
+          x: this.playerX,
+          y: this.playerY,
+          angle: 0,
+          radius: castRadius,
+          life: 0.45,
+          maxLife: 0.45,
+          color: '#a3e635',
+          fullCircle: true,
+        });
+        this.particles.emitBurst(this.playerX, this.playerY, '#a3e635', 26, 70, 210, 3, 5.5, 0.5);
+
+        const candidates = this.enemies
+          .filter(
+            (e) =>
+              e.kind !== 'boss' &&
+              e.kind !== 'elite-venom' &&
+              Math.hypot(e.x - this.playerX, e.y - this.playerY) <= castRadius + e.radius,
+          )
+          .sort(
+            (a, b) =>
+              Math.hypot(a.x - this.playerX, a.y - this.playerY) -
+              Math.hypot(b.x - this.playerX, b.y - this.playerY),
+          )
+          .slice(0, maxConvert);
+
+        const convertedIds = new Set<number>();
+        for (const e of candidates) {
+          convertedIds.add(e.id);
+          this.kills += 1;
+          this.gems.push({
+            id: this.nextId++,
+            x: e.x,
+            y: e.y,
+            value: e.xpValue,
+            magnetized: false,
+          });
+          this.particles.emitBurst(e.x, e.y, '#84cc16', 14, 40, 140, 2.5, 4.5, 0.4);
+          this.spawnFloat(e.x, e.y - 14, '歸順！', '#bef264');
           this.allies.push({
             id: this.nextId++,
-            x: this.playerX + Math.cos((i * Math.PI * 2) / count) * 36,
-            y: this.playerY + Math.sin((i * Math.PI * 2) / count) * 36,
+            x: e.x,
+            y: e.y,
+            radius: Math.max(9, Math.min(16, e.radius)),
+            damage: Math.round(this.stats.attack * 0.85 * power),
+            orbitAngle: Math.atan2(e.y - this.playerY, e.x - this.playerX),
+            attackCooldown: 0,
+            life: 14,
+            tint: '#84cc16',
+            elite: isApex || e.radius >= 15,
+          });
+        }
+        if (convertedIds.size > 0) {
+          this.enemies = this.enemies.filter((e) => !convertedIds.has(e.id));
+        }
+
+        // Fallback: ensure at least 2 spirit soldiers join even during a solo Boss fight
+        const fallbackCount = Math.max(0, 2 - convertedIds.size);
+        for (let i = 0; i < fallbackCount; i++) {
+          const ang = (i * Math.PI * 2) / Math.max(1, fallbackCount);
+          this.allies.push({
+            id: this.nextId++,
+            x: this.playerX + Math.cos(ang) * 38,
+            y: this.playerY + Math.sin(ang) * 38,
             radius: isApex ? 11 : 9,
-            damage: Math.round(this.stats.attack * 0.65 * power),
-            orbitAngle: (i * Math.PI * 2) / count,
+            damage: Math.round(this.stats.attack * 0.7 * power),
+            orbitAngle: ang,
             attackCooldown: 0,
             life: 11,
             tint: '#a3e635',
             elite: isApex,
           });
         }
-        this.spawnFloat(this.playerX, this.playerY - 28, `森靈呼喚 x${count}!`, '#a3e635');
+
+        this.spawnFloat(
+          this.playerX,
+          this.playerY - 28,
+          convertedIds.size > 0
+            ? `森靈施法・收編 x${convertedIds.size}！`
+            : `森靈呼喚 x${fallbackCount}！`,
+          '#a3e635',
+        );
         break;
       }
       case 'regen': {
