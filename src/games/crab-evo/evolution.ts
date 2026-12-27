@@ -531,11 +531,21 @@ export function computeOrganSkillPower(
   const path = STAT_TO_PATH[statId];
   const pathPts = stats.pathPoints[path];
   const statPts = stats.statPoints[statId];
-  const pathBonus = 1 + pathPts * 0.02;
-  const statBonus = 1 + statPts * 0.035;
+  const scaleBonus = 1 + pathPts * 0.018 + statPts * 0.028;
   const apexMult = isApex ? 1.2 : 1;
   const odMult = computeOverdriveDamageMult(stats);
-  return Number((pathBonus * statBonus * apexMult * odMult).toFixed(2));
+  return Number((scaleBonus * apexMult * odMult).toFixed(2));
+}
+
+/**
+ * Agility innate evasion chance when wings awaken (15pt: 15%, 30pt: 25%),
+ * compensating for Defense/Agility mutual exclusion.
+ */
+export function computeAgilityDodgeChance(stats: CrabStats): number {
+  const moveTier = getStatTier(stats, 'moveSpeed');
+  if (moveTier >= 2) return 0.25;
+  if (moveTier >= 1) return 0.15;
+  return stats.statPoints.moveSpeed >= 5 ? 0.06 : 0;
 }
 
 /**
@@ -608,14 +618,15 @@ export function estimateBuildBalance(stats: CrabStats): { dps: number; ehp: numb
   }
 
   const allies = computePermanentAllyCap(stats);
-  const allyHit = stats.attack * (getStatTier(stats, 'friendship') >= 2 ? 0.52 : 0.42) * od;
+  const allyHit = stats.attack * (getStatTier(stats, 'friendship') >= 2 ? 0.68 : 0.52) * od;
   const allyDps = allies * (allyHit / 0.68);
   const thornsDps =
     getStatTier(stats, 'defense') >= 1 ? computeThornsDamage(20, stats, false) / 0.85 : 0;
 
   const hpTierDR = getStatTier(stats, 'hp') >= 2 ? 0.16 : getStatTier(stats, 'hp') >= 1 ? 0.08 : 0;
   const armorMit = Math.min(0.75, stats.defense / (stats.defense + 40) + hpTierDR);
-  const ehp = Math.round(stats.maxHp / (1 - armorMit));
+  const dodge = computeAgilityDodgeChance(stats);
+  const ehp = Math.round(stats.maxHp / ((1 - armorMit) * (1 - dodge)));
 
   return {
     dps: Math.round(meleeDps + rangedDps + allyDps + thornsDps),

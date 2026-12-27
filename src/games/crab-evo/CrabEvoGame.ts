@@ -4,6 +4,7 @@ import {
   addStatPoints,
   applyEvolutionCard,
   computeActiveSkillCooldown,
+  computeAgilityDodgeChance,
   computeDeaggroDuration,
   computeEnemyDetectRadius,
   computeEnemyTrackingSpeedFactor,
@@ -240,7 +241,7 @@ export class CrabEvoGame {
     this.owlSpawnTimer = 40;
     this.weather = 'normal';
     this.weatherTimer = 0;
-    this.nextWeatherTimer = 34;
+    this.nextWeatherTimer = 60;
     this.bushDwellTimer = 0;
     this.bushAmbushGranted = false;
     this.flightCooldown = 0;
@@ -1238,7 +1239,7 @@ export class CrabEvoGame {
       this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + totalRegen * dt);
     }
     if (this.weather === 'heat' && weatherPenalty > 0 && !this.debug.godMode) {
-      const heatDrain = 3.2 * weatherPenalty * dt;
+      const heatDrain = 1.8 * weatherPenalty * dt;
       this.stats.hp = Math.max(1, this.stats.hp - heatDrain);
     }
     if (getStatTier(this.stats, 'regen') >= 2) {
@@ -2022,6 +2023,12 @@ export class CrabEvoGame {
   private applyDirectPlayerDamage(rawDamage: number): void {
     if (this.hitInvuln > 0) return;
     if (!this.debug.godMode) {
+      const dodgeChance = computeAgilityDodgeChance(this.stats);
+      if (dodgeChance > 0 && Math.random() < dodgeChance) {
+        this.hitInvuln = 0.28;
+        this.spawnFloat(this.playerX, this.playerY - 24, '閃避！', '#5eead4');
+        return;
+      }
       const fortressDR = this.fortressTimer > 0 ? 0.52 : 0;
       const hpTierDR =
         getStatTier(this.stats, 'hp') >= 2 ? 0.16 : getStatTier(this.stats, 'hp') >= 1 ? 0.08 : 0;
@@ -2429,7 +2436,7 @@ export class CrabEvoGame {
     const endlessScale = this.endlessMode
       ? 1 + Math.max(0, this.survivalTime - FINAL_BOSS_TIME_SECONDS) / 150
       : 1;
-    const baseHp = tier === 1 ? 1350 : tier === 2 ? 3200 : 6200;
+    const baseHp = tier === 1 ? 1350 : tier === 2 ? 4500 : 9500;
     const maxHp = Math.round(baseHp * endlessScale);
     const radius = tier === 1 ? 38 : tier === 2 ? 40 : 46;
     const speed = tier === 1 ? 78 : tier === 2 ? 88 : 74;
