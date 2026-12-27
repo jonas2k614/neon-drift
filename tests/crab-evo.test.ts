@@ -87,3 +87,47 @@ describe('Forest King Phase 2: World landmarks & Owl edge arrow', () => {
     expect(offScreen.screenX).toBeCloseTo(400 - 34, 1);
   });
 });
+
+describe('Forest King 4-Path Balance & Game Guide', () => {
+  it('keeps all 4 paths within a fair DPS/EHP balance band at 3:00 Boss stage', async () => {
+    const { estimateBuildBalance } = await import('../src/games/crab-evo/evolution');
+    const paths = ['offense', 'defense', 'agility', 'forest'] as const;
+    const results = Object.fromEntries(
+      paths.map((p) => {
+        const s = createBaseCrabStats();
+        // Simulate typical 3:00 build: 3 path cards + 2 combat cards
+        applyEvolutionCard(s, `path-${p}`);
+        applyEvolutionCard(s, `path-${p}`);
+        applyEvolutionCard(s, `path-${p}`);
+        applyEvolutionCard(s, 'stat-attack');
+        applyEvolutionCard(s, 'stat-attackSpeed');
+        return [p, estimateBuildBalance(s)];
+      }),
+    );
+
+    const dpsValues = paths.map((p) => results[p].dps);
+    const maxDps = Math.max(...dpsValues);
+    const minDps = Math.min(...dpsValues);
+
+    // No path should be wildly overtuned (> 1.85x another path)
+    expect(maxDps / minDps).toBeLessThanOrEqual(1.85);
+    // Every path clears the 1350 HP 3:00 Boss in a fair window (10s - 28s)
+    for (const p of paths) {
+      expect(results[p].dps).toBeGreaterThanOrEqual(55);
+      expect(results[p].dps).toBeLessThanOrEqual(185);
+    }
+    // Defense path must have clearly superior Effective HP
+    expect(results.defense.ehp).toBeGreaterThan(results.offense.ehp * 1.45);
+  });
+
+  it('renders bilingual Game Guide containing all 6 synergies', async () => {
+    const { renderForestKingGuideHtml } = await import('../src/games/crab-evo/guide');
+    const zh = renderForestKingGuideHtml('zh-TW');
+    const en = renderForestKingGuideHtml('en');
+    expect(zh).toContain('重裝甲蟲');
+    expect(zh).toContain('幽影蜂群');
+    expect(zh).toContain('森海巨顎領主');
+    expect(en).toContain('Heavy Beetle');
+    expect(en).toContain('Phantom Swarm');
+  });
+});

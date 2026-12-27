@@ -2,6 +2,7 @@ import { I18n, SafeStorage } from '../../engine';
 import type { HubLocale, HubMountContext, MiniGameEntry, MiniGameHandle } from '../../hub/types';
 import { CrabEvoGame } from './CrabEvoGame';
 import { PATH_COLORS } from './evolution';
+import { renderForestKingGuideHtml } from './guide';
 import { CRAB_LOCALES } from './locales';
 import type { CrabTextKey } from './locales';
 import type { CrabPhase, CrabRunSummary, CrabSaveData, EvoCard } from './types';
@@ -31,6 +32,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
   let currentFps = 60;
   let lastSummary: CrabRunSummary | null = null;
   let activeChoices: EvoCard[] = [];
+  let showGuide = false;
   let destroyed = false;
 
   const game = new CrabEvoGame(ctx.canvas, ctx.audio, {
@@ -169,6 +171,19 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     if (phase === 'menu') ctx.hudEl.classList.add('hidden');
     else ctx.hudEl.classList.remove('hidden');
 
+    if (showGuide) {
+      ctx.overlayEl.innerHTML = renderForestKingGuideHtml(ctx.getSharedSettings().locale);
+      document.getElementById('btn-close-guide')?.addEventListener('click', () => {
+        ctx.audio.playClick();
+        showGuide = false;
+        renderUI(phase);
+      });
+      return;
+    }
+
+    const guideBtnLabel =
+      ctx.getSharedSettings().locale === 'zh-TW' ? '📖 遊戲說明書' : '📖 Game Guide';
+
     if (phase === 'menu') {
       ctx.overlayEl.innerHTML = `
         <div class="card card-nature">
@@ -193,11 +208,19 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
             <span class="path-pill" style="border-color:${PATH_COLORS.forest};color:${PATH_COLORS.forest};">${i18n.t('path_forest')}</span>
           </div>
           <button class="btn btn-nature" id="btn-play">${i18n.t('play')}</button>
-          <button class="btn btn-ghost" id="btn-hub">${i18n.t('hub')}</button>
+          <div class="btn-row">
+            <button class="btn btn-secondary" id="btn-guide">${guideBtnLabel}</button>
+            <button class="btn btn-ghost" id="btn-hub">${i18n.t('hub')}</button>
+          </div>
           <p class="hint-text">${i18n.t('hintControls')}</p>
         </div>
       `;
       document.getElementById('btn-play')?.addEventListener('click', () => game.startRun());
+      document.getElementById('btn-guide')?.addEventListener('click', () => {
+        ctx.audio.playClick();
+        showGuide = true;
+        renderUI(phase);
+      });
       document.getElementById('btn-hub')?.addEventListener('click', () => ctx.exitToHub());
       return;
     }
@@ -251,6 +274,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
         <div class="card card-nature">
           <div class="title-block"><h2 class="crab-title" style="font-size:26px;">${i18n.t('paused')}</h2></div>
           <button class="btn btn-nature" id="btn-resume">${i18n.t('resume')}</button>
+          <button class="btn btn-secondary" id="btn-guide">${guideBtnLabel}</button>
           <div class="btn-row">
             <button class="btn btn-secondary" id="btn-restart">${i18n.t('restart')}</button>
             <button class="btn btn-ghost" id="btn-hub">${i18n.t('hub')}</button>
@@ -258,6 +282,11 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
         </div>
       `;
       document.getElementById('btn-resume')?.addEventListener('click', () => game.resume());
+      document.getElementById('btn-guide')?.addEventListener('click', () => {
+        ctx.audio.playClick();
+        showGuide = true;
+        renderUI(phase);
+      });
       document.getElementById('btn-restart')?.addEventListener('click', () => game.startRun());
       document.getElementById('btn-hub')?.addEventListener('click', () => ctx.exitToHub());
       return;

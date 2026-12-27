@@ -775,3 +775,54 @@ body {
   margin-top: 3px;
   line-height: 1.35;
 }
+
+/* Game Guide Modal */
+.guide-card {
+  max-width: 390px;
+  gap: 12px;
+}
+
+.guide-scroll {
+  max-height: 58dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 4px;
+}
+
+.guide-sec {
+  background: rgba(10, 18, 13, 0.72);
+  border: 1px solid rgba(163, 230, 53, 0.2);
+  border-radius: 14px;
+  padding: 10px 12px;
+}
+
+.guide-sec h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 900;
+  color: #fde68a;
+}
+
+.guide-sec p {
+  margin: 0 0 5px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #e2e8f0;
+}
+
+.guide-sec ul {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.guide-sec li {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #e2e8f0;
+}

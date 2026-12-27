@@ -5,6 +5,7 @@ import {
   computeDeaggroDuration,
   computeEnemyDetectRadius,
   computeMantisMeleeBonus,
+  computePermanentAllyCap,
   computeThornsDamage,
   createBaseCrabStats,
   getDominantPath,
@@ -447,7 +448,7 @@ export class CrabEvoGame {
   };
 
   private syncPermanentAllies(): void {
-    const cap = this.stats.pathLevels.forest * 2;
+    const cap = computePermanentAllyCap(this.stats);
     const currentPerm = this.allies.filter((a) => a.life < 0).length;
     for (let i = currentPerm; i < cap; i++) {
       this.allies.push({
@@ -455,7 +456,7 @@ export class CrabEvoGame {
         x: this.playerX + 36,
         y: this.playerY,
         radius: 9,
-        damage: Math.round(this.stats.attack * 0.65),
+        damage: Math.round(this.stats.attack * 0.42),
         orbitAngle: (i * Math.PI * 2) / Math.max(1, cap),
         attackCooldown: 0,
         life: -1,
@@ -483,6 +484,13 @@ export class CrabEvoGame {
     if (this.frenzyTimer > 0) this.frenzyTimer = Math.max(0, this.frenzyTimer - dt);
     if (this.flightTimer > 0) this.flightTimer = Math.max(0, this.flightTimer - dt);
     if (this.flightCooldown > 0) this.flightCooldown = Math.max(0, this.flightCooldown - dt);
+
+    // Passive sustain: Defense carapace regen + Forest stealth recovery
+    const passiveRegen =
+      this.stats.pathLevels.defense * 1.4 + (this.stealthTimer > 0 ? 3.0 : 0);
+    if (passiveRegen > 0 && this.stats.hp < this.stats.maxHp) {
+      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + passiveRegen * dt);
+    }
 
     const targetZoom = this.flightTimer > 0 ? 0.75 : 1.0;
     this.cameraZoom += (targetZoom - this.cameraZoom) * Math.min(1, rawDt * 6.5);
@@ -647,6 +655,8 @@ export class CrabEvoGame {
     const isAmbushJawsCrit = breakingStealth && hasSynergy(this.stats, 'ambush-jaws');
     const ambushMult = isAmbushJawsCrit ? 2.5 : this.ambushStacks > 0 ? 1.5 : 1;
     const mantisMult = computeMantisMeleeBonus(this.stats);
+    const offenseBonus = 1 + this.stats.pathLevels.offense * 0.1;
+    const multiStrike = 1 + Math.max(0, this.stats.attackCount - 1) * 0.35;
 
     let hitAny = false;
     for (const e of this.enemies) {
@@ -658,7 +668,9 @@ export class CrabEvoGame {
       let diff = Math.abs(eAng - angle);
       if (diff > Math.PI) diff = Math.PI * 2 - diff;
       if (diff <= 1.15 + (strikeCount - 1) * 0.25) {
-        const dmg = Math.round(this.stats.attack * mantisMult * ambushMult);
+        const dmg = Math.round(
+          this.stats.attack * offenseBonus * multiStrike * mantisMult * ambushMult,
+        );
         this.damageEnemy(e, dmg, isAmbushJawsCrit);
         hitAny = true;
         const knock = e.kind === 'boss' ? 4 : 18;
@@ -678,7 +690,7 @@ export class CrabEvoGame {
 
   private performRangedAttack(): void {
     if (this.enemies.length === 0) return;
-    const count = this.stats.attackCount + Math.max(0, this.stats.pathLevels.agility - 1);
+    const count = Math.min(5, this.stats.attackCount + Math.floor(this.stats.pathLevels.agility / 2));
     const sorted = [...this.enemies]
       .sort(
         (a, b) =>
@@ -700,7 +712,7 @@ export class CrabEvoGame {
         vx: Math.cos(ang) * 390,
         vy: Math.sin(ang) * 390,
         radius: 5,
-        damage: Math.round(this.stats.attack * 0.72),
+        damage: Math.round(this.stats.attack * 0.52),
         life: 1.25,
         pierce: this.stats.pathLevels.agility >= 3 ? 1 : 0,
         color: phantom ? '#a3e635' : '#2dd4bf',
@@ -749,10 +761,10 @@ export class CrabEvoGame {
         const thornBonus = hasThornSymbiosis ? Math.round(this.stats.defense * 0.9) : 0;
         this.damageEnemy(
           target,
-          Math.max(12, Math.round(this.stats.attack * 0.7) + thornBonus),
+          Math.max(10, Math.round(this.stats.attack * 0.42) + thornBonus),
           false,
         );
-        ally.attackCooldown = 0.55;
+        ally.attackCooldown = 0.68;
       }
     }
   }
@@ -1008,8 +1020,12 @@ export class CrabEvoGame {
 
     const thorns = computeThornsDamage(attacker.damage, this.stats, this.fortressTimer > 0);
     if (thorns > 0) {
-      this.damageEnemy(attacker, thorns, false);
-      this.particles.emitBurst(this.playerX, this.playerY, '#f59e0b', 10, 60, 170, 2, 4, 0.3);
+      for (const e of this.enemies) {
+        if (Math.hypot(e.x - this.playerX, e.y - this.playerY) <= 78 + e.radius) {
+          this.damageEnemy(e, thorns, false);
+        }
+      }
+      this.particles.emitBurst(this.playerX, this.playerY, '#f59e0b', 12, 60, 180, 2, 4.5, 0.32);
       this.spawnFloat(attacker.x, attacker.y - 20, `THORN ${thorns}`, '#fbbf24');
     }
   }

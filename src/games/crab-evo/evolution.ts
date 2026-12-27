@@ -172,18 +172,18 @@ export function applyEvolutionCard(stats: CrabStats, cardId: string): boolean {
     // Slot 1: Path Upgrades
     case 'path-offense':
       stats.pathLevels.offense += 1;
-      stats.attack = Math.round(stats.attack + 8);
-      stats.attackRange = Math.min(145, stats.attackRange + 8);
+      stats.attack = Math.round(stats.attack + 9);
+      stats.attackRange = Math.min(150, stats.attackRange + 8);
       break;
     case 'path-defense':
       stats.pathLevels.defense += 1;
-      stats.maxHp += 32;
-      stats.hp = Math.min(stats.maxHp, stats.hp + 32);
-      stats.defense += 5;
+      stats.maxHp += 34;
+      stats.hp = Math.min(stats.maxHp, stats.hp + 34);
+      stats.defense += 6;
       break;
     case 'path-agility':
       stats.pathLevels.agility += 1;
-      stats.moveSpeed = Math.min(340, stats.moveSpeed + 14);
+      stats.moveSpeed = Math.min(340, stats.moveSpeed + 15);
       stats.attackSpeed = Number((stats.attackSpeed + 0.14).toFixed(2));
       break;
     case 'path-forest':
@@ -276,9 +276,9 @@ export function computeThornsDamage(
   stats: CrabStats,
   fortressActive: boolean,
 ): number {
-  const baseRatio = stats.pathLevels.defense * 0.4 + (fortressActive ? 1.15 : 0);
+  const baseRatio = stats.pathLevels.defense * 0.55 + (fortressActive ? 1.25 : 0);
   if (baseRatio <= 0) return 0;
-  return Math.round(incomingDamage * baseRatio + stats.defense * 0.8);
+  return Math.round(incomingDamage * baseRatio + stats.defense * 1.0);
 }
 
 /**
@@ -288,4 +288,42 @@ export function computeMantisMeleeBonus(stats: CrabStats): number {
   if (!hasSynergy(stats, 'mantis-raid')) return 1;
   const speedRatio = Math.max(0, (stats.moveSpeed - 150) / 100);
   return Number((1 + speedRatio * 0.35).toFixed(2));
+}
+
+/**
+ * Computes permanent Forest Friend beetle cap (balanced so late-game doesn't trivialize Boss).
+ */
+export function computePermanentAllyCap(stats: CrabStats): number {
+  if (stats.pathLevels.forest <= 0) return 0;
+  return Math.min(5, 1 + stats.pathLevels.forest);
+}
+
+/**
+ * Estimates sustained single-target DPS & Effective HP for automated balance testing.
+ */
+export function estimateBuildBalance(stats: CrabStats): { dps: number; ehp: number } {
+  const offenseBonus = 1 + stats.pathLevels.offense * 0.1;
+  const multiStrike = 1 + Math.max(0, stats.attackCount - 1) * 0.35;
+  const meleeDps =
+    stats.attack * offenseBonus * multiStrike * computeMantisMeleeBonus(stats) * stats.attackSpeed;
+
+  let rangedDps = 0;
+  if (stats.pathLevels.agility > 0) {
+    const count = Math.min(5, stats.attackCount + Math.floor(stats.pathLevels.agility / 2));
+    const cadence = 1 / Math.max(0.32, 0.96 / Math.sqrt(stats.attackSpeed));
+    rangedDps = count * (stats.attack * 0.52) * cadence;
+  }
+
+  const allies = computePermanentAllyCap(stats);
+  const allyDps = allies * ((stats.attack * 0.42) / 0.68);
+  const thornsDps =
+    stats.pathLevels.defense > 0 ? computeThornsDamage(20, stats, false) / 0.85 : 0;
+
+  const armorMit = stats.defense / (stats.defense + 40);
+  const ehp = Math.round(stats.maxHp / (1 - armorMit));
+
+  return {
+    dps: Math.round(meleeDps + rangedDps + allyDps + thornsDps),
+    ehp,
+  };
 }
