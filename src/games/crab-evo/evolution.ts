@@ -1,4 +1,7 @@
-import type { CoreStatId, CrabStats, EvoCard, EvoPath, SynergyId } from './types';
+import type { CoreStatId, CrabStats, CreatureForm, EvoCard, EvoPath, SynergyId } from './types';
+
+export const FUSION_COMBINED_THRESHOLD = 40;
+export const CREATURE_MORPH_THRESHOLD = 10;
 
 export const PATH_COLORS: Record<EvoPath, string> = {
   offense: '#e05a47', // 攻
@@ -127,6 +130,7 @@ export function createBaseCrabStats(): CrabStats {
     primaryPath: null,
     secondaryPath: null,
     activeSynergy: null,
+    fusionSkill: null,
     isApexSkill: false,
     overdriveStacks: 0,
   };
@@ -198,6 +202,42 @@ export function computeActiveSynergy(
   return match ? match.id : null;
 }
 
+/**
+ * Upgrades the Primary Active Skill into a Fusion Skill once a valid resonance is active
+ * AND the combined points of Primary + Secondary paths reach FUSION_COMBINED_THRESHOLD (40).
+ */
+export function computeFusionSkill(
+  primary: EvoPath | null,
+  secondary: EvoPath | null,
+  pathPoints: Record<EvoPath, number>,
+  activeSynergy: SynergyId | null,
+): SynergyId | null {
+  if (!primary || !secondary || !activeSynergy) return null;
+  return pathPoints[primary] + pathPoints[secondary] >= FUSION_COMBINED_THRESHOLD
+    ? activeSynergy
+    : null;
+}
+
+/**
+ * Returns the player's current physical creature form:
+ * - 'proto': Undefined pulsing proto-organism before any path reaches 10 pts
+ * - Evolves into a distinct forest species once the primary path reaches >= 10 pts
+ */
+export function getCreatureForm(stats: CrabStats): CreatureForm {
+  const p = stats.primaryPath;
+  if (!p || stats.pathPoints[p] < CREATURE_MORPH_THRESHOLD) return 'proto';
+  switch (p) {
+    case 'offense':
+      return 'stag-crab';
+    case 'defense':
+      return 'armored-beetle';
+    case 'agility':
+      return 'swift-mantis';
+    case 'forest':
+      return 'forest-spirit';
+  }
+}
+
 export function hasSynergy(stats: CrabStats, id: SynergyId): boolean {
   return stats.activeSynergy === id;
 }
@@ -233,6 +273,12 @@ function recomputeDerivedProgression(stats: CrabStats): void {
     stats.primaryPath,
     stats.secondaryPath,
     stats.pathPoints,
+  );
+  stats.fusionSkill = computeFusionSkill(
+    stats.primaryPath,
+    stats.secondaryPath,
+    stats.pathPoints,
+    stats.activeSynergy,
   );
 }
 

@@ -13,6 +13,7 @@ import {
   computePermanentAllyCap,
   computeThornsDamage,
   createBaseCrabStats,
+  getCreatureForm,
   getDominantPath,
   getDominantStatInPath,
   getSecondaryPath,
@@ -45,6 +46,7 @@ import type {
   PathChest,
   Projectile,
   SlashEffect,
+  SynergyId,
   XpGem,
 } from './types';
 import { computeEdgeArrow, generateForestWorld } from './world';
@@ -284,6 +286,8 @@ export class CrabEvoGame {
   pickEvolution(cardId: string): void {
     if (this.phase !== 'levelup') return;
     const prevSynergy = this.stats.activeSynergy;
+    const prevFusion = this.stats.fusionSkill;
+    const prevForm = getCreatureForm(this.stats);
     const prevApex = this.stats.isApexSkill;
     const prevPoints = { ...this.stats.statPoints };
 
@@ -313,7 +317,16 @@ export class CrabEvoGame {
       }
     }
 
-    if (!prevApex && this.stats.isApexSkill) {
+    const nextForm = getCreatureForm(this.stats);
+    if (prevForm === 'proto' && nextForm !== 'proto') {
+      this.spawnFloat(this.playerX, this.playerY - 48, '生物型態進化！', '#a5f3fc');
+      this.audio.playLevelUp();
+    }
+
+    if (this.stats.fusionSkill && this.stats.fusionSkill !== prevFusion) {
+      this.spawnFloat(this.playerX, this.playerY - 58, '✦ 融合技能解鎖！', '#f472b6');
+      this.audio.playVictory();
+    } else if (!prevApex && this.stats.isApexSkill) {
       this.spawnFloat(this.playerX, this.playerY - 52, 'APEX 主動技解鎖！', '#fbbf24');
     } else if (this.stats.activeSynergy && this.stats.activeSynergy !== prevSynergy) {
       this.spawnFloat(this.playerX, this.playerY - 46, '共鳴啟動！', '#fde047');
@@ -332,7 +345,241 @@ export class CrabEvoGame {
     const primary = getDominantPath(this.stats);
     const statId = getDominantStatInPath(this.stats, primary);
     this.skillCooldown = computeActiveSkillCooldown(this.stats, 6.5);
+    if (this.stats.fusionSkill) {
+      const power = computeOrganSkillPower(this.stats, statId, this.stats.isApexSkill);
+      this.executeFusionSkill(this.stats.fusionSkill, power);
+      return;
+    }
     this.executeOrganSkill(statId, this.stats.isApexSkill);
+  }
+
+  /**
+   * Upgraded Fusion Skill triggered when Primary + Secondary path totals >= 40
+   * on a valid non-mutually-exclusive resonance pair.
+   */
+  private executeFusionSkill(fusionId: SynergyId, power: number): void {
+    this.audio.playVictory();
+    this.shakeTimer = 0.3;
+
+    switch (fusionId) {
+      case 'heavy-beetle': {
+        // 攻 + 防：重裝震甲裂 (Titan Juggernaut Slam)
+        const radius = this.stats.attackRange * 2.4 + 55;
+        const dmg = Math.round((this.stats.attack * 2.7 + this.stats.maxHp * 0.35) * power);
+        this.fortressTimer = Math.max(this.fortressTimer, 4.2);
+        this.barrierShield = Math.max(this.barrierShield, Math.round(this.stats.maxHp * 0.45));
+        this.slashes.push({
+          x: this.playerX,
+          y: this.playerY,
+          angle: 0,
+          radius,
+          life: 0.42,
+          maxLife: 0.42,
+          color: '#f59e0b',
+          fullCircle: true,
+        });
+        this.particles.emitBurst(this.playerX, this.playerY, '#f59e0b', 36, 100, 320, 3.5, 6.5, 0.55);
+        for (const e of this.enemies) {
+          if (Math.hypot(e.x - this.playerX, e.y - this.playerY) <= radius + e.radius) {
+            this.damageEnemy(e, dmg, true);
+            const ang = Math.atan2(e.y - this.playerY, e.x - this.playerX);
+            const push = e.kind === 'boss' ? 24 : 95;
+            e.x += Math.cos(ang) * push;
+            e.y += Math.sin(ang) * push;
+          }
+        }
+        this.spawnFloat(this.playerX, this.playerY - 34, '✦ 重裝震甲裂！', '#fbbf24');
+        break;
+      }
+      case 'mantis-raid': {
+        // 攻 + 敏：緋刃螳螂瞬斬 (Crimson Mantis Flash)
+        this.dashTimer = Math.max(this.dashTimer, 0.28);
+        this.dashVx = Math.cos(this.facingAngle) * 620;
+        this.dashVy = Math.sin(this.facingAngle) * 620;
+        this.mirageFrenzyTimer = Math.max(this.mirageFrenzyTimer, 3.8);
+        const dmg = Math.round(this.stats.attack * 2.35 * power * computeMantisMeleeBonus(this.stats));
+        for (let k = -1; k <= 1; k++) {
+          const ang = this.facingAngle + k * 0.48;
+          this.slashes.push({
+            x: this.playerX + Math.cos(ang) * 28,
+            y: this.playerY + Math.sin(ang) * 28,
+            angle: ang,
+            radius: this.stats.attackRange * 1.9,
+            life: 0.3,
+            maxLife: 0.3,
+            color: '#fb7185',
+          });
+        }
+        for (const e of this.enemies) {
+          if (Math.hypot(e.x - this.playerX, e.y - this.playerY) <= this.stats.attackRange * 2.2 + e.radius) {
+            e.vulnerableTimer = Math.max(e.vulnerableTimer, 3.5);
+            this.damageEnemy(e, dmg, true);
+          }
+        }
+        for (let i = 0; i < 6; i++) {
+          const a = this.facingAngle + ((i - 2.5) * Math.PI) / 5;
+          this.projectiles.push({
+            id: this.nextId++,
+            x: this.playerX,
+            y: this.playerY,
+            vx: Math.cos(a) * 440,
+            vy: Math.sin(a) * 440,
+            radius: 5.5,
+            damage: Math.round(this.stats.attack * 1.15 * power),
+            life: 1.6,
+            pierce: 2,
+            color: '#fb7185',
+            homing: true,
+          });
+        }
+        this.particles.emitBurst(this.playerX, this.playerY, '#fb7185', 30, 90, 280, 3, 5.5, 0.45);
+        this.spawnFloat(this.playerX, this.playerY - 34, '✦ 緋刃螳螂瞬斬！', '#fb7185');
+        break;
+      }
+      case 'thorn-symbiosis': {
+        // 防 + 森：荊棘古樹堡壘 (Thorn Grove Bastion)
+        const heal = Math.round(this.stats.maxHp * 0.35);
+        this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
+        this.fortressTimer = Math.max(this.fortressTimer, 3.8);
+        this.barrierShield = Math.max(this.barrierShield, Math.round(this.stats.maxHp * 0.3));
+        const radius = 240;
+        this.slashes.push({
+          x: this.playerX,
+          y: this.playerY,
+          angle: 0,
+          radius,
+          life: 0.45,
+          maxLife: 0.45,
+          color: '#a3e635',
+          fullCircle: true,
+        });
+        this.particles.emitBurst(this.playerX, this.playerY, '#a3e635', 34, 80, 260, 3, 6, 0.55);
+
+        const candidates = this.enemies
+          .filter(
+            (e) =>
+              e.kind !== 'boss' &&
+              e.kind !== 'elite-venom' &&
+              Math.hypot(e.x - this.playerX, e.y - this.playerY) <= radius + e.radius,
+          )
+          .slice(0, 4);
+        const converted = new Set<number>();
+        for (const e of candidates) {
+          converted.add(e.id);
+          this.kills += 1;
+          this.gems.push({ id: this.nextId++, x: e.x, y: e.y, value: e.xpValue, magnetized: false });
+          this.allies.push({
+            id: this.nextId++,
+            x: e.x,
+            y: e.y,
+            radius: Math.max(10, Math.min(16, e.radius)),
+            damage: Math.round(this.stats.attack * 0.95 * power),
+            orbitAngle: Math.atan2(e.y - this.playerY, e.x - this.playerX),
+            attackCooldown: 0,
+            life: 16,
+            tint: '#84cc16',
+            elite: true,
+          });
+        }
+        if (converted.size > 0) {
+          this.enemies = this.enemies.filter((e) => !converted.has(e.id));
+        }
+        for (const e of this.enemies) {
+          if (Math.hypot(e.x - this.playerX, e.y - this.playerY) <= radius + e.radius) {
+            this.damageEnemy(e, Math.round(this.stats.attack * 1.85 * power), false);
+          }
+        }
+        for (let i = 0; i < Math.max(0, 2 - converted.size); i++) {
+          this.allies.push({
+            id: this.nextId++,
+            x: this.playerX + Math.cos(i * Math.PI) * 36,
+            y: this.playerY + Math.sin(i * Math.PI) * 36,
+            radius: 12,
+            damage: Math.round(this.stats.attack * 0.85 * power),
+            orbitAngle: i * Math.PI,
+            attackCooldown: 0,
+            life: 14,
+            tint: '#a3e635',
+            elite: true,
+          });
+        }
+        this.spawnFloat(this.playerX, this.playerY - 34, `✦ 荊棘古樹堡壘 +${heal}`, '#a3e635');
+        break;
+      }
+      case 'phantom-swarm':
+      default: {
+        // 敏 + 森：幽影毒針蜂暴 (Phantom Swarm Volley)
+        this.stealthTimer = Math.max(this.stealthTimer, 3.5);
+        this.mossDecoys.push({ x: this.playerX, y: this.playerY, life: 3.5, maxLife: 3.5 });
+        this.particles.emitBurst(this.playerX, this.playerY, '#2dd4bf', 32, 90, 270, 3, 5.5, 0.5);
+        const spikes = 14;
+        for (let i = 0; i < spikes; i++) {
+          const a = (i * Math.PI * 2) / spikes;
+          this.projectiles.push({
+            id: this.nextId++,
+            x: this.playerX,
+            y: this.playerY,
+            vx: Math.cos(a) * 430,
+            vy: Math.sin(a) * 430,
+            radius: 5.5,
+            damage: Math.round(this.stats.attack * 1.3 * power),
+            life: 1.9,
+            pierce: 2,
+            color: '#2dd4bf',
+            pollenTrail: true,
+            marksTarget: true,
+            canSplit: true,
+            homing: true,
+          });
+        }
+        const charmTargets = this.enemies
+          .filter(
+            (e) =>
+              e.kind !== 'boss' &&
+              e.kind !== 'elite-venom' &&
+              Math.hypot(e.x - this.playerX, e.y - this.playerY) <= 230 + e.radius,
+          )
+          .slice(0, 3);
+        const charmedIds = new Set<number>();
+        for (const e of charmTargets) {
+          charmedIds.add(e.id);
+          this.kills += 1;
+          this.gems.push({ id: this.nextId++, x: e.x, y: e.y, value: e.xpValue, magnetized: false });
+          this.allies.push({
+            id: this.nextId++,
+            x: e.x,
+            y: e.y,
+            radius: Math.max(10, Math.min(15, e.radius)),
+            damage: Math.round(this.stats.attack * 0.9 * power),
+            orbitAngle: Math.atan2(e.y - this.playerY, e.x - this.playerX),
+            attackCooldown: 0,
+            life: 14,
+            tint: '#2dd4bf',
+            elite: true,
+          });
+        }
+        if (charmedIds.size > 0) {
+          this.enemies = this.enemies.filter((e) => !charmedIds.has(e.id));
+        }
+        for (let i = 0; i < Math.max(0, 3 - charmedIds.size); i++) {
+          const a = (i * Math.PI * 2) / 3;
+          this.allies.push({
+            id: this.nextId++,
+            x: this.playerX + Math.cos(a) * 34,
+            y: this.playerY + Math.sin(a) * 34,
+            radius: 10,
+            damage: Math.round(this.stats.attack * 0.8 * power),
+            orbitAngle: a,
+            attackCooldown: 0,
+            life: 12,
+            tint: '#2dd4bf',
+            elite: true,
+          });
+        }
+        this.spawnFloat(this.playerX, this.playerY - 34, '✦ 幽影毒針蜂暴！', '#2dd4bf');
+        break;
+      }
+    }
   }
 
   /**
@@ -796,6 +1043,8 @@ export class CrabEvoGame {
       dominantPath: primary,
       secondaryPath: secondary,
       activeSynergy: this.stats.activeSynergy,
+      fusionSkill: this.stats.fusionSkill,
+      creatureForm: getCreatureForm(this.stats),
       isApexSkill: this.stats.isApexSkill,
       overdriveStacks: this.stats.overdriveStacks,
       bossDefeated: this.bossDefeated,
@@ -2621,32 +2870,39 @@ export class CrabEvoGame {
       ctx.fill();
       ctx.stroke();
     }
+    if (this.stats.fusionSkill) {
+      // Subtle prismatic fusion aura around evolved creature
+      ctx.strokeStyle = 'rgba(244, 114, 182, 0.5)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 31 + Math.sin(this.survivalTime * 6) * 1.5, this.survivalTime, this.survivalTime + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     if (this.stealthTimer > 0) ctx.globalAlpha = 0.42;
     else if (this.hitInvuln > 0 && Math.floor(this.hitInvuln * 16) % 2 === 0) ctx.globalAlpha = 0.55;
 
+    const form = getCreatureForm(this.stats);
     const dominant = getDominantPath(this.stats);
-    const shellColor = PATH_COLORS[dominant];
+    const shellColor = this.stats.primaryPath ? PATH_COLORS[dominant] : '#a7f3d0';
     const defTier = getStatTier(this.stats, 'defense');
     const atkTier = getStatTier(this.stats, 'attack');
     const isHeavyBeetle = hasSynergy(this.stats, 'heavy-beetle');
     const isMantis = hasSynergy(this.stats, 'mantis-raid');
-    const isAmbushJaws = hasSynergy(this.stats, 'ambush-jaws');
-    const isVenomStorm = hasSynergy(this.stats, 'venom-storm');
+    const t = this.survivalTime;
 
-    // Leather / Gold-Spiked Thorn Ring (Defense >= 15pt / 30pt or Fortress)
+    // Cross-path Organ 1: Leather / Gold-Spiked Thorn Ring (Defense >= 15pt / 30pt or Fortress)
     if (defTier >= 1 || this.fortressTimer > 0) {
       ctx.save();
-      ctx.strokeStyle = isVenomStorm
-        ? '#34d399'
-        : defTier >= 2 || isHeavyBeetle || this.fortressTimer > 0
-          ? '#fbbf24'
-          : '#b45309'; // Leather armor amber-brown at 15pt
+      ctx.strokeStyle =
+        defTier >= 2 || isHeavyBeetle || this.fortressTimer > 0 ? '#fbbf24' : '#b45309';
       ctx.lineWidth = defTier >= 2 || this.fortressTimer > 0 ? 3.2 : 2.2;
       const spikes = defTier >= 2 ? 14 : 10;
       const r = 24;
       ctx.beginPath();
       for (let i = 0; i < spikes * 2; i++) {
-        const a = (i * Math.PI) / spikes + this.survivalTime * 1.6;
+        const a = (i * Math.PI) / spikes + t * 1.6;
         const rad = i % 2 === 0 ? r + (defTier >= 2 ? 8 : 5) : r - 1;
         if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
         else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
@@ -2656,10 +2912,10 @@ export class CrabEvoGame {
       ctx.restore();
     }
 
-    // Translucent Insect Wings (MoveSpeed >= 15pt) -> Golden-Teal Apex Wings (>= 30pt)
+    // Cross-path Organ 2: Translucent Insect Wings (MoveSpeed >= 15pt) -> Golden-Teal Apex Wings (>= 30pt)
     if (hasInsectWings(this.stats)) {
       const apexWings = hasApexWings(this.stats);
-      const flap = Math.sin(this.survivalTime * (apexWings ? 28 : 22)) * 0.24;
+      const flap = Math.sin(t * (apexWings ? 28 : 22)) * 0.24;
       ctx.save();
       ctx.fillStyle = apexWings ? 'rgba(56, 189, 248, 0.42)' : 'rgba(217, 249, 157, 0.34)';
       ctx.strokeStyle = apexWings ? '#fde047' : 'rgba(236, 253, 245, 0.65)';
@@ -2668,7 +2924,15 @@ export class CrabEvoGame {
         ctx.save();
         ctx.rotate(side * (0.45 + flap));
         ctx.beginPath();
-        ctx.ellipse(side * (apexWings ? 19 : 16), 4, apexWings ? 19 : 15, apexWings ? 9 : 7, side * 0.2, 0, Math.PI * 2);
+        ctx.ellipse(
+          side * (apexWings ? 19 : 16),
+          4,
+          apexWings ? 19 : 15,
+          apexWings ? 9 : 7,
+          side * 0.2,
+          0,
+          Math.PI * 2,
+        );
         ctx.fill();
         ctx.stroke();
         ctx.restore();
@@ -2676,53 +2940,273 @@ export class CrabEvoGame {
       ctx.restore();
     }
 
-    // 6 Scuttling Legs
-    ctx.strokeStyle = '#9a3412';
-    ctx.lineWidth = 3;
-    ctx.lineCap = 'round';
-    const legStretch = 1 + Math.min(0.4, this.stats.statPoints.moveSpeed * 0.012);
-    for (const side of [-1, 1]) {
-      for (let i = -1; i <= 1; i++) {
-        const swing = Math.sin(this.walkCycle + i * 1.3 + side) * 4;
-        ctx.beginPath();
-        ctx.moveTo(side * 12, i * 6);
-        ctx.lineTo(side * (23 * legStretch), i * 8 + swing);
-        ctx.stroke();
-      }
-    }
-
-    // Pincers (grow larger at Attack >= 15pt / 30pt Emperor Claws)
-    const clawScale = atkTier >= 2 ? 1.48 : atkTier >= 1 ? 1.26 : 1.05;
-    const clawLenY = isMantis ? 1.5 : 1;
-    ctx.fillStyle = atkTier >= 2 ? '#b91c1c' : atkTier >= 1 || isHeavyBeetle ? '#dc2626' : '#ea580c';
-    for (const side of [-1, 1]) {
-      ctx.save();
-      ctx.translate(side * 15, -13);
-      ctx.scale(clawScale, clawScale * clawLenY);
+    if (form === 'proto') {
+      // === 初始型態：特徵不明的原始脈動團塊 (Undefined Proto-Organism) ===
+      const hasFirstTrait = this.stats.primaryPath !== null;
+      const pts = 24;
+      ctx.fillStyle = hasFirstTrait ? shellColor : '#94d2bd';
+      ctx.strokeStyle = 'rgba(236, 253, 245, 0.85)';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(0, 0, 7.5, 0.35, Math.PI * 1.85);
-      ctx.lineTo(0, 0);
+      for (let i = 0; i <= pts; i++) {
+        const a = (i / pts) * Math.PI * 2;
+        const wobble =
+          Math.sin(a * 3 + t * 4.2) * 2.4 +
+          Math.cos(a * 5 - t * 3.1) * 1.4 +
+          (hasFirstTrait ? Math.sin(a * 2 + this.walkCycle) * 1.8 : 0);
+        const r = 15 + wobble;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
       ctx.closePath();
       ctx.fill();
-      if (isAmbushJaws || atkTier >= 2) {
-        ctx.strokeStyle = isAmbushJaws ? '#84cc16' : '#fde047';
-        ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // Soft translucent glowing nucleus
+      ctx.fillStyle = 'rgba(236, 253, 245, 0.32)';
+      ctx.beginPath();
+      ctx.ellipse(-2, 1, 7.5 + Math.sin(t * 5) * 1, 6, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tiny curious proto-eyespots
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(-4.5, -4, 2.1, 0, Math.PI * 2);
+      ctx.arc(4.5, -4, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(-5, -4.6, 0.8, 0, Math.PI * 2);
+      ctx.arc(4, -4.6, 0.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (form === 'stag-crab') {
+      // === 攻路線演化：巨顎赤鉗獸 (Crimson Stag-Behemoth) ===
+      ctx.strokeStyle = '#9a3412';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      const legStretch = 1 + Math.min(0.35, this.stats.statPoints.moveSpeed * 0.012);
+      for (const side of [-1, 1]) {
+        for (let i = -1; i <= 1; i++) {
+          const swing = Math.sin(this.walkCycle + i * 1.3 + side) * 4;
+          ctx.beginPath();
+          ctx.moveTo(side * 12, i * 6);
+          ctx.lineTo(side * (23 * legStretch), i * 8 + swing);
+          ctx.stroke();
+        }
+      }
+      // Curved Stag Mandibles / Pincers
+      const clawScale = atkTier >= 2 ? 1.48 : atkTier >= 1 ? 1.26 : 1.08;
+      const clawLenY = isMantis ? 1.5 : 1;
+      ctx.fillStyle = atkTier >= 2 ? '#b91c1c' : atkTier >= 1 || isHeavyBeetle ? '#dc2626' : '#ea580c';
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(side * 14, -13);
+        ctx.scale(clawScale, clawScale * clawLenY);
+        ctx.beginPath();
+        ctx.arc(0, 0, 7.5, 0.35, Math.PI * 1.85);
+        ctx.lineTo(0, 0);
+        ctx.closePath();
+        ctx.fill();
+        if (atkTier >= 2) {
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      // Angular Crimson Exoskeleton
+      ctx.fillStyle = shellColor;
+      ctx.strokeStyle = defTier >= 1 ? '#fde68a' : '#fecaca';
+      ctx.lineWidth = defTier >= 1 ? 3 : 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -16);
+      ctx.lineTo(17, -6);
+      ctx.lineTo(14, 12);
+      ctx.lineTo(0, 16);
+      ctx.lineTo(-14, 12);
+      ctx.lineTo(-17, -6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Fierce eyes
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(-6, -9, 3, 0, Math.PI * 2);
+      ctx.arc(6, -9, 3, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (form === 'armored-beetle') {
+      // === 防路線演化：重裝甲蟲 (Bastion Rhino-Beetle) ===
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
+      for (const side of [-1, 1]) {
+        for (let i = -1; i <= 1; i++) {
+          const swing = Math.sin(this.walkCycle + i * 1.1 + side) * 3;
+          ctx.beginPath();
+          ctx.moveTo(side * 14, i * 6);
+          ctx.lineTo(side * 22, i * 8 + swing);
+          ctx.stroke();
+        }
+      }
+      // Forward Rhino Horn
+      ctx.fillStyle = '#fbbf24';
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-5, -14);
+      ctx.lineTo(0, -28);
+      ctx.lineTo(5, -14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Wide Domed Hexagonal Carapace
+      ctx.fillStyle = shellColor;
+      ctx.strokeStyle = '#fef3c7';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(0, 1, 20, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Overlapping dorsal armor seam
+      ctx.strokeStyle = 'rgba(120, 53, 15, 0.7)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -14);
+      ctx.lineTo(0, 16);
+      ctx.moveTo(-16, -2);
+      ctx.quadraticCurveTo(0, 4, 16, -2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(-7, -10, 3, 0, Math.PI * 2);
+      ctx.arc(7, -10, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(-7, -10.5, 1.5, 0, Math.PI * 2);
+      ctx.arc(7, -10.5, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (form === 'swift-mantis') {
+      // === 敏路線演化：疾風螳螂蜂 (Swift Mantis-Wasp) ===
+      // Agile swept legs
+      ctx.strokeStyle = '#115e59';
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 2; i++) {
+          const swing = Math.sin(this.walkCycle * 1.4 + i * 1.6 + side) * 5;
+          ctx.beginPath();
+          ctx.moveTo(side * 9, i * 6);
+          ctx.lineTo(side * 22, 6 + i * 7 + swing);
+          ctx.stroke();
+        }
+      }
+      // Razor Fore-Scythes
+      ctx.strokeStyle = isMantis ? '#fb7185' : '#5eead4';
+      ctx.lineWidth = 3.2;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(side * 9, -8);
+        ctx.lineTo(side * 19, -15);
+        ctx.lineTo(side * 12, -24);
         ctx.stroke();
       }
-      ctx.restore();
+      // Sleek tapered wasp/mantis body
+      ctx.fillStyle = shellColor;
+      ctx.strokeStyle = '#ccfbf1';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -17);
+      ctx.quadraticCurveTo(13, -6, 9, 6);
+      ctx.lineTo(0, 21); // Stinger tail
+      ctx.lineTo(-9, 6);
+      ctx.quadraticCurveTo(-13, -6, 0, -17);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Antennae
+      ctx.strokeStyle = '#99f6e4';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-4, -15);
+      ctx.quadraticCurveTo(-10, -24, -14, -22);
+      ctx.moveTo(4, -15);
+      ctx.quadraticCurveTo(10, -24, 14, -22);
+      ctx.stroke();
+      // Compound eyes
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.ellipse(-6, -11, 3.2, 4.2, -0.3, 0, Math.PI * 2);
+      ctx.ellipse(6, -11, 3.2, 4.2, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // === 森路線演化：苔蘚森靈 (Mossy Forest Dryad-Sprite) ===
+      // Orbiting forest pollen motes
+      for (let i = 0; i < 3; i++) {
+        const a = t * 2.6 + (i * Math.PI * 2) / 3;
+        ctx.fillStyle = '#bef264';
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 22, Math.sin(a) * 18, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Branching Antler-Twigs
+      ctx.strokeStyle = '#a3e635';
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(side * 6, -13);
+        ctx.lineTo(side * 14, -24);
+        ctx.moveTo(side * 10, -18);
+        ctx.lineTo(side * 17, -18);
+        ctx.stroke();
+      }
+      // Leaf-shaped graceful body
+      ctx.fillStyle = shellColor;
+      ctx.strokeStyle = '#dcfce7';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -16);
+      ctx.bezierCurveTo(17, -10, 15, 10, 0, 18);
+      ctx.bezierCurveTo(-15, 10, -17, -10, 0, -16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Glowing forest core rune
+      ctx.fillStyle = 'rgba(190, 242, 100, 0.55)';
+      ctx.beginPath();
+      ctx.arc(0, 2, 5.5 + Math.sin(t * 4) * 1, 0, Math.PI * 2);
+      ctx.fill();
+      // Gentle glowing eyes
+      ctx.fillStyle = '#fef9c3';
+      ctx.beginPath();
+      ctx.arc(-5.5, -7, 2.8, 0, Math.PI * 2);
+      ctx.arc(5.5, -7, 2.8, 0, Math.PI * 2);
+      ctx.fill();
     }
 
-    // Carapace (with thicker leather rim if Defense >= 15)
-    ctx.fillStyle = shellColor;
-    ctx.strokeStyle = defTier >= 1 ? '#fde68a' : '#fef3c7';
-    ctx.lineWidth = defTier >= 1 ? 3 : 2;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 18, 14, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    // Cross-path Organ 3: Awakened Crimson Claws (Attack >= 15pt on non-stag-crab forms)
+    if (form !== 'stag-crab' && atkTier >= 1) {
+      ctx.fillStyle = atkTier >= 2 ? '#b91c1c' : '#dc2626';
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(side * 15, -12);
+        ctx.scale(atkTier >= 2 ? 1.25 : 1.0, atkTier >= 2 ? 1.25 : 1.0);
+        ctx.beginPath();
+        ctx.arc(0, 0, 6.5, 0.35, Math.PI * 1.85);
+        ctx.lineTo(0, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
 
-    // Mossy leaf crown when Regen >= 15pt or Forest dominant
-    if (getStatTier(this.stats, 'regen') >= 1 || this.stats.pathPoints.forest >= 15) {
+    // Cross-path Organ 4: Mossy Leaf Crown (Regen >= 15pt on non-forest-spirit forms)
+    if (form !== 'forest-spirit' && getStatTier(this.stats, 'regen') >= 1) {
       ctx.fillStyle = '#84cc16';
       ctx.beginPath();
       ctx.ellipse(-5, 2, 6, 3.5, -0.5, 0, Math.PI * 2);
@@ -2730,16 +3214,6 @@ export class CrabEvoGame {
       ctx.fill();
     }
 
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(-6, -11, 3.6, 0, Math.PI * 2);
-    ctx.arc(6, -11, 3.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#0f172a';
-    ctx.beginPath();
-    ctx.arc(-6, -11.5, 1.8, 0, Math.PI * 2);
-    ctx.arc(6, -11.5, 1.8, 0, Math.PI * 2);
-    ctx.fill();
     ctx.restore();
   }
 

@@ -47,6 +47,15 @@ export type CrabTextKey =
   | 'syn_venom-storm'
   | 'syn_thorn-symbiosis'
   | 'syn_phantom-swarm'
+  | 'fusion_heavy-beetle'
+  | 'fusion_mantis-raid'
+  | 'fusion_thorn-symbiosis'
+  | 'fusion_phantom-swarm'
+  | 'form_proto'
+  | 'form_stag-crab'
+  | 'form_armored-beetle'
+  | 'form_swift-mantis'
+  | 'form_forest-spirit'
   | 'card_stat-attack_name'
   | 'card_stat-attack_desc'
   | 'card_stat-lifesteal_name'
@@ -126,6 +135,15 @@ export const CRAB_LOCALES: Record<HubLocale, Record<CrabTextKey, string>> = {
     'syn_venom-storm': '毒刺風暴',
     'syn_thorn-symbiosis': '荊棘共生',
     'syn_phantom-swarm': '幽影蜂群',
+    'fusion_heavy-beetle': '重裝震甲裂',
+    'fusion_mantis-raid': '緋刃螳螂瞬斬',
+    'fusion_thorn-symbiosis': '荊棘古樹堡壘',
+    'fusion_phantom-swarm': '幽影毒針蜂暴',
+    form_proto: '原始生物',
+    'form_stag-crab': '巨顎赤鉗獸',
+    'form_armored-beetle': '重裝甲蟲',
+    'form_swift-mantis': '疾風螳螂蜂',
+    'form_forest-spirit': '苔蘚森靈',
     'card_stat-attack_name': '攻擊力 (+5 攻)',
     'card_stat-attack_desc': '攻擊力 +7｜15 點：每 3 擊破甲追擊｜30 點：普攻震波劍氣',
     'card_stat-lifesteal_name': '攻擊吸血 (+5 攻)',
@@ -204,6 +222,15 @@ export const CRAB_LOCALES: Record<HubLocale, Record<CrabTextKey, string>> = {
     'syn_venom-storm': 'Venom Storm',
     'syn_thorn-symbiosis': 'Thorn Symbiosis',
     'syn_phantom-swarm': 'Phantom Swarm',
+    'fusion_heavy-beetle': 'Titan Juggernaut',
+    'fusion_mantis-raid': 'Mantis Flash',
+    'fusion_thorn-symbiosis': 'Thorn Bastion',
+    'fusion_phantom-swarm': 'Swarm Volley',
+    form_proto: 'Proto-Blob',
+    'form_stag-crab': 'Crimson Stag',
+    'form_armored-beetle': 'Rhino-Beetle',
+    'form_swift-mantis': 'Swift Mantis',
+    'form_forest-spirit': 'Forest Sprite',
     'card_stat-attack_name': 'Attack (+5 Off)',
     'card_stat-attack_desc': '+7 ATK | 15: 3rd-hit Rending | 30: Emperor Shockwave',
     'card_stat-lifesteal_name': 'Lifesteal (+5 Off)',

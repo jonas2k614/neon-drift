@@ -148,11 +148,12 @@ describe('Forest King World & Game Guide', () => {
   it('renders bilingual Game Guide documenting 15/30/45+ evolution tiers', () => {
     const zh = renderForestKingGuideHtml('zh-TW');
     const en = renderForestKingGuideHtml('en');
-    expect(zh).toContain('無路線卡');
+    expect(zh).toContain('原始生物');
+    expect(zh).toContain('融合技能');
     expect(zh).toContain('血顎噬咬');
     expect(zh).toContain('狂爪連斬');
     expect(zh).toContain('基因躍遷箱');
-    expect(en).toContain('No Path Cards');
+    expect(en).toContain('Fusion Skill');
     expect(en).toContain('Apex Metamorphosis');
   });
 
@@ -222,5 +223,38 @@ describe('Forest King World & Game Guide', () => {
     addStatPoints(afStats, 'moveSpeed', 20);
     addStatPoints(afStats, 'friendship', 15);
     expect(afStats.activeSynergy).toBe('phantom-swarm');
+    expect(afStats.fusionSkill).toBeNull(); // 20 + 15 = 35 < 40
+
+    // Push combined Primary + Secondary to 40 -> Fusion Skill unlocks!
+    addStatPoints(afStats, 'attackSpeed', 5);
+    expect(afStats.fusionSkill).toBe('phantom-swarm');
+
+    // Mutually exclusive pair NEVER unlocks Fusion Skill even at 50 combined pts
+    addStatPoints(ofStats, 'attack', 15); // Offense 35 + Forest 15 = 50
+    expect(ofStats.fusionSkill).toBeNull();
+  });
+
+  it('starts as undefined proto-organism and evolves into path-specific species at 10 pts', async () => {
+    const { getCreatureForm } = await import('../src/games/crab-evo/evolution');
+    const s = createBaseCrabStats();
+    expect(getCreatureForm(s)).toBe('proto');
+
+    addStatPoints(s, 'stealth', 5);
+    expect(getCreatureForm(s)).toBe('proto'); // still < 10 pts
+
+    addStatPoints(s, 'friendship', 5); // Forest reaches 10 pts
+    expect(getCreatureForm(s)).toBe('forest-spirit');
+
+    const off = createBaseCrabStats();
+    addStatPoints(off, 'attack', 10);
+    expect(getCreatureForm(off)).toBe('stag-crab');
+
+    const def = createBaseCrabStats();
+    addStatPoints(def, 'defense', 10);
+    expect(getCreatureForm(def)).toBe('armored-beetle');
+
+    const agi = createBaseCrabStats();
+    addStatPoints(agi, 'moveSpeed', 10);
+    expect(getCreatureForm(agi)).toBe('swift-mantis');
   });
 });

@@ -68,9 +68,13 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     const xpPct = Math.min(100, Math.round((s.xp / Math.max(1, s.xpNeeded)) * 100));
     const hpPct = Math.min(100, Math.round((s.hp / Math.max(1, s.maxHp)) * 100));
     const skillReady = s.skillCooldown <= 0.05;
-    const skillName = i18n.t(`skill_${s.primarySkillStat}` as CrabTextKey);
-    const pathColor = PATH_COLORS[s.dominantPath];
+    const isFusion = s.fusionSkill !== null;
+    const skillName = isFusion
+      ? i18n.t(`fusion_${s.fusionSkill}` as CrabTextKey)
+      : i18n.t(`skill_${s.primarySkillStat}` as CrabTextKey);
+    const pathColor = s.creatureForm === 'proto' ? '#94d2bd' : PATH_COLORS[s.dominantPath];
     const primaryPts = s.pathPoints[s.dominantPath];
+    const formName = i18n.t(`form_${s.creatureForm}` as CrabTextKey);
 
     const secReady = s.secondarySkillCooldown <= 0.05;
     const secColor = s.secondaryPath ? PATH_COLORS[s.secondaryPath] : '#fde047';
@@ -85,9 +89,11 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
         </button>`
       : '';
 
-    const synBadge = s.activeSynergy
-      ? `<span class="badge" style="color:#fde047;border-color:#fde047;font-size:10px;">★ ${i18n.t(`syn_${s.activeSynergy}` as CrabTextKey)}</span>`
-      : '';
+    const synBadge = s.fusionSkill
+      ? `<span class="badge" style="color:#f472b6;border-color:#f472b6;font-size:10px;">✦ ${i18n.t(`fusion_${s.fusionSkill}` as CrabTextKey)}</span>`
+      : s.activeSynergy
+        ? `<span class="badge" style="color:#fde047;border-color:#fde047;font-size:10px;">★ ${i18n.t(`syn_${s.activeSynergy}` as CrabTextKey)}</span>`
+        : '';
 
     const statusBadges = [
       s.overdriveStacks > 0 ? `<span class="badge" style="color:#f43f5e;border-color:#f43f5e;">超限 x${s.overdriveStacks}</span>` : '',
@@ -104,7 +110,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
           <div class="hud-sub">${i18n.t('level')} ${s.level} · ${i18n.t('kills')} ${s.kills}</div>
         </div>
         <div class="hud-badges">
-          <span class="badge" style="color:${pathColor};border-color:${pathColor};">${i18n.t(`path_${s.dominantPath}` as CrabTextKey)} ${primaryPts}</span>
+          <span class="badge" style="color:${pathColor};border-color:${pathColor};">${formName}${primaryPts > 0 ? ` ${primaryPts}` : ''}</span>
           <button class="hud-pause-btn" id="btn-pause" aria-label="Pause">II</button>
         </div>
       </div>
@@ -130,10 +136,10 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       <button
         class="skill-fab ${skillReady ? 'ready' : 'cooling'}"
         id="btn-active-skill"
-        style="--skill-color: ${s.isApexSkill ? '#fbbf24' : pathColor};"
+        style="--skill-color: ${isFusion ? '#f472b6' : s.isApexSkill ? '#fbbf24' : pathColor};"
       >
-        <span class="skill-fab-label">${s.isApexSkill ? `★ ${skillName}` : skillName}</span>
-        <span class="skill-fab-cd">${skillReady ? (s.isApexSkill ? 'APEX' : 'READY') : `${s.skillCooldown.toFixed(1)}s`}</span>
+        <span class="skill-fab-label">${isFusion ? `✦ ${skillName}` : s.isApexSkill ? `★ ${skillName}` : skillName}</span>
+        <span class="skill-fab-cd">${skillReady ? (isFusion ? '融合' : s.isApexSkill ? 'APEX' : 'READY') : `${s.skillCooldown.toFixed(1)}s`}</span>
       </button>
     `;
 

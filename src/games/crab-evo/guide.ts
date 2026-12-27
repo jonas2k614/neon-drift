@@ -30,7 +30,8 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
             <ul>
               <li><strong>APEX Active Skill</strong>: Primary path total ≥ 30 pts unlocks golden APEX skill (-20% CD, bigger blast).</li>
               <li><strong>Endless Overdrive</strong>: Every +15 pts past 30 (45/60/75...) stacks +12% all damage &amp; -5% skill CD.</li>
-              <li><strong>Single Active Synergy (Mutual Exclusion)</strong>: Primary ≥ 15 &amp; Secondary ≥ 10 activates 1 synergy &amp; a 2nd Active Skill button. <strong>Offense ✕ Forest</strong> and <strong>Defense ✕ Agility</strong> are mutually exclusive (4 valid pairs: Heavy Beetle, Mantis Raid, Thorn Symbiosis, Phantom Swarm).</li>
+              <li><strong>Single Active Synergy &amp; 40pt Fusion Skill</strong>: Primary ≥ 15 &amp; Secondary ≥ 10 activates 1 synergy &amp; a 2nd Active Skill button (<strong>Offense ✕ Forest</strong> and <strong>Defense ✕ Agility</strong> are mutually exclusive). When <strong>Primary + Secondary ≥ 40 pts</strong>, your Primary Active Skill upgrades into a <strong>Fusion Skill</strong> (Titan Juggernaut Slam, Crimson Mantis Flash, Thorn Grove Bastion, or Phantom Swarm Volley)!</li>
+              <li><strong>Organic Morphing Body</strong>: You start as an undefined pulsing proto-organism and evolve into a distinct species (Crimson Stag, Rhino-Beetle, Swift Mantis, or Forest Sprite) once a path reaches 10 pts!</li>
               <li><strong>Swarm Call (Friendship)</strong>: Forest spirit casts a charm ring converting nearby wild enemies into loyal soldiers!</li>
             </ul>
           </section>
@@ -62,8 +63,8 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
 
       <div class="guide-scroll">
         <section class="guide-sec">
-          <h3>一、無路線卡！數值驅動自然演化</h3>
-          <p>升級抽卡只會出現<strong>12 項基本數值（每張 +5 點）</strong>與<strong>環境生態卡</strong>。總點數最高的路線決定你的<strong>主武器與右下角主動技</strong>；其他三線只要任一單項數值達 <strong>15 點</strong> 就會自然長出器官特徵，達 <strong>30 點</strong> 觸發二階極限蛻變！</p>
+          <h3>一、原始生物演化！數值決定你的型態</h3>
+          <p>開局為一團<strong>特徵不明的原始生物</strong>，升級抽卡只會出現<strong>12 項基本數值（每張 +5 點）</strong>與<strong>環境生態卡</strong>。任一路線達 <strong>10 點</strong> 即逐步演化為專屬生物（巨顎赤鉗獸／重裝甲蟲／疾風螳螂蜂／苔蘚森靈）；任一單項數值達 <strong>15 點</strong> 長出跨線器官特徵，達 <strong>30 點</strong> 觸發二階極限蛻變！</p>
         </section>
 
         <section class="guide-sec">
@@ -77,7 +78,7 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
         </section>
 
         <section class="guide-sec">
-          <h3>三、12 種器官主動技、APEX 超階與共鳴雙技能</h3>
+          <h3>三、12 種器官主動技、共鳴互斥與 40 點融合技能</h3>
           <ul>
             <li><strong>依最高特質動態變換主動技（路線總分＋該特質分數雙重強化）</strong>：
               <br/>攻：攻擊力「<strong>巨鉗裂地</strong>」／吸血「<strong>血顎噬咬</strong>」／爆擊「<strong>狂爪連斬</strong>」
@@ -85,7 +86,8 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
               <br/>敏：攻速「<strong>疾影閃襲</strong>」／移速「<strong>皇翼升空</strong>」／距離「<strong>萬針齊射（遠程追蹤）</strong>」
               <br/>森：隱匿「<strong>幽影幻分</strong>」／友好「<strong>森靈呼喚（精靈施法收編小怪）</strong>」／回血「<strong>古樹綻放</strong>」
             </li>
-            <li><strong>共鳴解鎖第二顆主動技鈕（路線互斥規則）</strong>：主路線 ≥ 15 且次高路線 ≥ 10 啟動共鳴與共鳴主動技鈕；<strong>「攻與森互斥」、「防與敏互斥」</strong>，互斥組合無法成立共鳴（共 4 種有效共鳴：重裝甲蟲、螳螂突襲、荊棘共生、幽影蜂群）。</li>
+            <li><strong>共鳴與互斥規則</strong>：主路線 ≥ 15 且次高路線 ≥ 10 啟動共鳴與共鳴主動技鈕；<strong>「攻與森互斥」、「防與敏互斥」</strong>，僅 4 組有效共鳴（重裝甲蟲、螳螂突襲、荊棘共生、幽影蜂群）。</li>
+            <li><strong>✦ 融合技能升級（主＋副總點 ≥ 40）</strong>：有效共鳴下，主副路線總點合計達 <strong>40 點</strong>，主技能自動升級為專屬融合大招：<strong>重裝震甲裂（攻＋防）</strong>、<strong>緋刃螳螂瞬斬（攻＋敏）</strong>、<strong>荊棘古樹堡壘（防＋森）</strong>、<strong>幽影毒針蜂暴（敏＋森）</strong>！</li>
             <li><strong>APEX（30）＆ 超限（45+）</strong>：主線總點達 30 升級金色 APEX 主動技；達 45/60/75... 疊加無盡超限（每層 +12% 傷害、-5% CD）。</li>
           </ul>
         </section>

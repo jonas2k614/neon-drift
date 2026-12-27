@@ -16,6 +16,13 @@ export type CoreStatId =
 
 export type CardSlot = 'primary-stat' | 'cross-stat' | 'eco';
 
+export type CreatureForm =
+  | 'proto'
+  | 'stag-crab'
+  | 'armored-beetle'
+  | 'swift-mantis'
+  | 'forest-spirit';
+
 export type SynergyId =
   | 'heavy-beetle'
   | 'mantis-raid'
@@ -74,6 +81,7 @@ export interface CrabStats {
   primaryPath: EvoPath | null;
   secondaryPath: EvoPath | null;
   activeSynergy: SynergyId | null;
+  fusionSkill: SynergyId | null;
   isApexSkill: boolean;
   overdriveStacks: number;
 }
@@ -220,6 +228,8 @@ export interface CrabRunSummary {
   dominantPath: EvoPath;
   secondaryPath: EvoPath | null;
   activeSynergy: SynergyId | null;
+  fusionSkill: SynergyId | null;
+  creatureForm: CreatureForm;
   isApexSkill: boolean;
   overdriveStacks: number;
   bossDefeated: boolean;
