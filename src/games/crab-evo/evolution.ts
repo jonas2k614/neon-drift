@@ -1,10 +1,32 @@
-import type { CrabStats, EvoCard, EvoPath, SynergyId } from './types';
+import type { CoreStatId, CrabStats, EvoCard, EvoPath, SynergyId } from './types';
 
 export const PATH_COLORS: Record<EvoPath, string> = {
-  offense: '#e05a47', // 巨鉗猛攻 crimson
-  defense: '#d99b26', // 棘甲壁壘 amber gold
-  agility: '#2aa198', // 疾行遠程 teal
-  forest: '#5da649', // 森林之友 moss emerald
+  offense: '#e05a47', // 攻
+  defense: '#d99b26', // 防
+  agility: '#2aa198', // 敏
+  forest: '#5da649', // 森
+};
+
+export const STAT_TO_PATH: Record<CoreStatId, EvoPath> = {
+  attack: 'offense',
+  lifesteal: 'offense',
+  crit: 'offense',
+  hp: 'defense',
+  defense: 'defense',
+  shieldRate: 'defense',
+  attackSpeed: 'agility',
+  moveSpeed: 'agility',
+  attackRange: 'agility',
+  stealth: 'forest',
+  friendship: 'forest',
+  regen: 'forest',
+};
+
+export const PATH_STATS: Record<EvoPath, CoreStatId[]> = {
+  offense: ['attack', 'lifesteal', 'crit'],
+  defense: ['hp', 'defense', 'shieldRate'],
+  agility: ['attackSpeed', 'moveSpeed', 'attackRange'],
+  forest: ['stealth', 'friendship', 'regen'],
 };
 
 export interface SynergyDefinition {
@@ -22,50 +44,68 @@ export const SYNERGIES: SynergyDefinition[] = [
   { id: 'phantom-swarm', paths: ['agility', 'forest'], color: '#2dd4bf' },
 ];
 
-// Slot 1: 4 Evolution Paths
-export const PATH_CARDS: EvoCard[] = [
-  { id: 'path-offense', slot: 'path', path: 'offense', maxStacks: 6, icon: '🦀' },
-  { id: 'path-defense', slot: 'path', path: 'defense', maxStacks: 6, icon: '🛡️' },
-  { id: 'path-agility', slot: 'path', path: 'agility', maxStacks: 6, icon: '🏹' },
-  { id: 'path-forest', slot: 'path', path: 'forest', maxStacks: 6, icon: '🌿' },
+// 12 Core Basic Stat Cards (NO Path Cards in draft!)
+export const STAT_CARDS: EvoCard[] = [
+  // Offense
+  { id: 'stat-attack', slot: 'primary-stat', statId: 'attack', path: 'offense', maxStacks: 10, icon: '⚔️' },
+  { id: 'stat-lifesteal', slot: 'primary-stat', statId: 'lifesteal', path: 'offense', maxStacks: 8, icon: '🩸' },
+  { id: 'stat-crit', slot: 'primary-stat', statId: 'crit', path: 'offense', maxStacks: 8, icon: '💥' },
+  // Defense
+  { id: 'stat-hp', slot: 'primary-stat', statId: 'hp', path: 'defense', maxStacks: 10, icon: '❤️' },
+  { id: 'stat-defense', slot: 'primary-stat', statId: 'defense', path: 'defense', maxStacks: 10, icon: '🛡️' },
+  { id: 'stat-shieldRate', slot: 'primary-stat', statId: 'shieldRate', path: 'defense', maxStacks: 8, icon: '🔶' },
+  // Agility
+  { id: 'stat-attackSpeed', slot: 'primary-stat', statId: 'attackSpeed', path: 'agility', maxStacks: 10, icon: '⚡' },
+  { id: 'stat-moveSpeed', slot: 'primary-stat', statId: 'moveSpeed', path: 'agility', maxStacks: 8, icon: '🪽' },
+  { id: 'stat-attackRange', slot: 'primary-stat', statId: 'attackRange', path: 'agility', maxStacks: 8, icon: '🏹' },
+  // Forest
+  { id: 'stat-stealth', slot: 'primary-stat', statId: 'stealth', path: 'forest', maxStacks: 8, icon: '🍃' },
+  { id: 'stat-friendship', slot: 'primary-stat', statId: 'friendship', path: 'forest', maxStacks: 8, icon: '🪲' },
+  { id: 'stat-regen', slot: 'primary-stat', statId: 'regen', path: 'forest', maxStacks: 8, icon: '🌿' },
 ];
 
-// Slot 2: 7 Core Combat Stats
-export const COMBAT_CARDS: EvoCard[] = [
-  { id: 'stat-attack', slot: 'combat', maxStacks: 8, icon: '⚔️' },
-  { id: 'stat-attackSpeed', slot: 'combat', maxStacks: 8, icon: '⚡' },
-  { id: 'stat-attackCount', slot: 'combat', maxStacks: 5, icon: '🔱' },
-  { id: 'stat-attackRange', slot: 'combat', maxStacks: 6, icon: '🎯' },
-  { id: 'stat-lifesteal', slot: 'combat', maxStacks: 5, icon: '🩸' },
-  { id: 'stat-hp', slot: 'combat', maxStacks: 8, icon: '❤️' },
-  { id: 'stat-defense', slot: 'combat', maxStacks: 8, icon: '🪨' },
-];
-
-// Slot 3: 4 Eco & Mobility Stats
+// 3 Environment / Eco Cards
 export const ECO_CARDS: EvoCard[] = [
-  { id: 'eco-moveSpeed', slot: 'eco', maxStacks: 6, icon: '💨' },
-  { id: 'eco-stealth', slot: 'eco', maxStacks: 6, icon: '🍃' },
-  { id: 'eco-xpBonus', slot: 'eco', maxStacks: 5, icon: '✨' },
-  { id: 'eco-worldRate', slot: 'eco', maxStacks: 5, icon: '🦉' },
+  { id: 'eco-xpBonus', slot: 'eco', maxStacks: 6, icon: '✨' },
+  { id: 'eco-worldRate', slot: 'eco', maxStacks: 6, icon: '🦉' },
+  { id: 'eco-magnet', slot: 'eco', maxStacks: 5, icon: '🧲' },
 ];
 
-export const ALL_CARDS: EvoCard[] = [...PATH_CARDS, ...COMBAT_CARDS, ...ECO_CARDS];
+export const ALL_CARDS: EvoCard[] = [...STAT_CARDS, ...ECO_CARDS];
 
 export function createBaseCrabStats(): CrabStats {
   return {
+    statPoints: {
+      attack: 0,
+      lifesteal: 0,
+      crit: 0,
+      hp: 0,
+      defense: 0,
+      shieldRate: 0,
+      attackSpeed: 0,
+      moveSpeed: 0,
+      attackRange: 0,
+      stealth: 0,
+      friendship: 0,
+      regen: 0,
+    },
     attack: 24,
-    attackSpeed: 1.35,
-    attackCount: 1,
-    attackRange: 76,
     lifesteal: 0,
+    critChance: 0.08,
     hp: 115,
     maxHp: 115,
     defense: 6,
-    moveSpeed: 176,
-    stealth: 10,
+    shieldCooldownBase: 11,
+    attackSpeed: 1.35,
+    moveSpeed: 175,
+    attackRange: 76,
+    stealth: 5,
+    friendship: 0,
+    hpRegen: 0.4,
     xpBonus: 1.0,
     ecoSpawnBonus: 1.0,
-    pathLevels: {
+    pickupRadius: 72,
+    pathPoints: {
       offense: 0,
       defense: 0,
       agility: 0,
@@ -75,12 +115,32 @@ export function createBaseCrabStats(): CrabStats {
     primaryPath: null,
     secondaryPath: null,
     activeSynergy: null,
+    isApexSkill: false,
+    overdriveStacks: 0,
   };
 }
 
 /**
- * Low early XP curve (0:00-1:00 foundation phase) so players pick primary/secondary paths quickly.
+ * Returns the organ awakening tier for a given core stat:
+ * - 0: below 15 pts
+ * - 1: 15..29 pts (Tier 1 Organ Awakening)
+ * - 2: 30+ pts (Tier 2 Apex Metamorphosis)
  */
+export function getStatTier(stats: CrabStats, statId: CoreStatId): 0 | 1 | 2 {
+  const pts = stats.statPoints[statId];
+  if (pts >= 30) return 2;
+  if (pts >= 15) return 1;
+  return 0;
+}
+
+export function hasInsectWings(stats: CrabStats): boolean {
+  return stats.statPoints.moveSpeed >= 15;
+}
+
+export function hasApexWings(stats: CrabStats): boolean {
+  return stats.statPoints.moveSpeed >= 30;
+}
+
 export function xpForNextLevel(level: number): number {
   if (level <= 4) {
     return 8 + level * 6;
@@ -89,70 +149,34 @@ export function xpForNextLevel(level: number): number {
 }
 
 /**
- * Stealth reduces enemy detection radius (higher stealth -> smaller radius).
+ * Stealth slows enemy tracking speed & shrinks detection radius.
  */
 export function computeEnemyDetectRadius(stealth: number): number {
   const clamped = Math.max(0, Math.min(100, stealth));
-  return Math.round(420 - clamped * 2.5); // 420px down to 170px
+  return Math.round(420 - clamped * 2.4);
 }
 
-/**
- * Stealth accelerates de-aggro duration when breaking line of sight / entering bushes.
- */
+export function computeEnemyTrackingSpeedFactor(stealth: number): number {
+  const clamped = Math.max(0, Math.min(100, stealth));
+  // Higher stealth slows enemy pursuit speed (1.0 down to 0.65)
+  return Number((1 - clamped * 0.0035).toFixed(3));
+}
+
 export function computeDeaggroDuration(stealth: number): number {
   const clamped = Math.max(0, Math.min(100, stealth));
-  return Number((1.4 + clamped * 0.032).toFixed(2)); // 1.4s up to 4.6s
-}
-
-function pickRandomEligible(pool: EvoCard[], stats: CrabStats, rng: () => number): EvoCard | null {
-  const eligible = pool.filter((c) => (stats.cardStacks[c.id] ?? 0) < c.maxStacks);
-  if (eligible.length === 0) return null;
-  return eligible[Math.floor(rng() * eligible.length)];
+  return Number((1.4 + clamped * 0.032).toFixed(2));
 }
 
 /**
- * Structured 3-slot draft (anti-brick guarantee):
- * - Slot 1: 1 Evolution Path card
- * - Slot 2: 1 Core Combat Stat card
- * - Slot 3: 1 Eco & Mobility card
- */
-export function rollEvolutionChoices(
-  stats: CrabStats,
-  rng: () => number = Math.random,
-): EvoCard[] {
-  const choices: EvoCard[] = [];
-  const slot1 = pickRandomEligible(PATH_CARDS, stats, rng);
-  const slot2 = pickRandomEligible(COMBAT_CARDS, stats, rng);
-  const slot3 = pickRandomEligible(ECO_CARDS, stats, rng);
-
-  if (slot1) choices.push(slot1);
-  if (slot2) choices.push(slot2);
-  if (slot3) choices.push(slot3);
-
-  // Fallback fill if any pool is completely maxed
-  if (choices.length < 3) {
-    const remaining = ALL_CARDS.filter(
-      (c) => (stats.cardStacks[c.id] ?? 0) < c.maxStacks && !choices.includes(c),
-    );
-    while (choices.length < 3 && remaining.length > 0) {
-      const idx = Math.floor(rng() * remaining.length);
-      choices.push(remaining.splice(idx, 1)[0]);
-    }
-  }
-  return choices;
-}
-
-/**
- * Computes the SINGLE active synergy determined strictly by (primaryPath + secondaryPath),
- * active only when both reach >= Lv.2. Even if 3 or 4 paths are >= Lv.2, only this one applies.
+ * Single active synergy: requires Primary path >= 15 pts AND Secondary path >= 10 pts.
  */
 export function computeActiveSynergy(
   primary: EvoPath | null,
   secondary: EvoPath | null,
-  pathLevels: Record<EvoPath, number>,
+  pathPoints: Record<EvoPath, number>,
 ): SynergyId | null {
   if (!primary || !secondary || primary === secondary) return null;
-  if (pathLevels[primary] < 2 || pathLevels[secondary] < 2) return null;
+  if (pathPoints[primary] < 15 || pathPoints[secondary] < 10) return null;
   const match = SYNERGIES.find(
     (s) =>
       (s.paths[0] === primary && s.paths[1] === secondary) ||
@@ -165,45 +189,179 @@ export function hasSynergy(stats: CrabStats, id: SynergyId): boolean {
   return stats.activeSynergy === id;
 }
 
-export function hasInsectWings(stats: CrabStats): boolean {
-  return stats.pathLevels.agility >= 2 || stats.pathLevels.forest >= 2;
-}
-
-/**
- * Updates primaryPath & secondaryPath using "first-reached tie-breaking":
- * a challenger only overtakes primary or secondary when its level is STRICTLY higher.
- */
-function updatePathRanking(stats: CrabStats, upgradedPath: EvoPath): void {
-  const lv = stats.pathLevels[upgradedPath];
+function updatePathRanking(stats: CrabStats, touchedPath: EvoPath): void {
+  const pts = stats.pathPoints[touchedPath];
   if (stats.primaryPath === null) {
-    stats.primaryPath = upgradedPath;
+    stats.primaryPath = touchedPath;
     return;
   }
-  if (upgradedPath === stats.primaryPath) {
-    return;
-  }
-  const primaryLv = stats.pathLevels[stats.primaryPath];
-  if (lv > primaryLv) {
+  if (touchedPath === stats.primaryPath) return;
+  if (pts > stats.pathPoints[stats.primaryPath]) {
     stats.secondaryPath = stats.primaryPath;
-    stats.primaryPath = upgradedPath;
+    stats.primaryPath = touchedPath;
     return;
   }
   if (stats.secondaryPath === null) {
-    stats.secondaryPath = upgradedPath;
+    stats.secondaryPath = touchedPath;
     return;
   }
-  if (upgradedPath === stats.secondaryPath) {
-    return;
-  }
-  const secondaryLv = stats.pathLevels[stats.secondaryPath];
-  if (lv > secondaryLv) {
-    stats.secondaryPath = upgradedPath;
+  if (touchedPath === stats.secondaryPath) return;
+  if (pts > stats.pathPoints[stats.secondaryPath]) {
+    stats.secondaryPath = touchedPath;
   }
 }
 
+function recomputeDerivedProgression(stats: CrabStats): void {
+  const p = stats.primaryPath;
+  const primaryPts = p ? stats.pathPoints[p] : 0;
+  stats.isApexSkill = primaryPts >= 30;
+  stats.overdriveStacks = primaryPts >= 45 ? Math.floor((primaryPts - 30) / 15) : 0;
+  stats.activeSynergy = computeActiveSynergy(
+    stats.primaryPath,
+    stats.secondaryPath,
+    stats.pathPoints,
+  );
+}
+
 /**
- * Applies a card from any of the 3 slots and updates primary/secondary paths & single synergy.
+ * Adds `points` (default +5 per card, or +10 for Gene Leap Chest) to one of the 12 core stats.
  */
+export function addStatPoints(stats: CrabStats, statId: CoreStatId, points = 5): void {
+  stats.statPoints[statId] += points;
+  const path = STAT_TO_PATH[statId];
+  stats.pathPoints[path] += points;
+
+  const mult = points / 5;
+  switch (statId) {
+    case 'attack':
+      stats.attack = Math.round(stats.attack + 7 * mult);
+      break;
+    case 'lifesteal':
+      stats.lifesteal = Number(Math.min(0.4, stats.lifesteal + 0.05 * mult).toFixed(2));
+      break;
+    case 'crit':
+      stats.critChance = Number(Math.min(0.75, stats.critChance + 0.1 * mult).toFixed(2));
+      break;
+    case 'hp':
+      stats.maxHp += Math.round(36 * mult);
+      stats.hp = Math.min(stats.maxHp, stats.hp + Math.round(36 * mult));
+      break;
+    case 'defense':
+      stats.defense += Math.round(5 * mult);
+      break;
+    case 'shieldRate':
+      stats.shieldCooldownBase = Number(
+        Math.max(4.5, stats.shieldCooldownBase - 1.1 * mult).toFixed(2),
+      );
+      break;
+    case 'attackSpeed':
+      stats.attackSpeed = Number((stats.attackSpeed + 0.18 * mult).toFixed(2));
+      break;
+    case 'moveSpeed':
+      stats.moveSpeed = Math.min(350, Math.round(stats.moveSpeed + 18 * mult));
+      break;
+    case 'attackRange':
+      stats.attackRange = Math.min(165, Math.round(stats.attackRange + 12 * mult));
+      break;
+    case 'stealth':
+      stats.stealth = Math.min(100, Math.round(stats.stealth + 14 * mult));
+      break;
+    case 'friendship':
+      stats.friendship = Math.min(100, Math.round(stats.friendship + 14 * mult));
+      break;
+    case 'regen':
+      stats.hpRegen = Number((stats.hpRegen + 1.8 * mult).toFixed(2));
+      break;
+  }
+
+  updatePathRanking(stats, path);
+  recomputeDerivedProgression(stats);
+}
+
+/**
+ * Picks the stat closest to reaching its next 15 or 30 awakening threshold (for 1:30 Gene Leap Chest).
+ */
+export function pickGeneLeapStat(stats: CrabStats): CoreStatId {
+  const allStats = Object.keys(stats.statPoints) as CoreStatId[];
+  let best: CoreStatId = stats.primaryPath ? PATH_STATS[stats.primaryPath][0] : 'attack';
+  let bestGap = Infinity;
+
+  for (const id of allStats) {
+    const pts = stats.statPoints[id];
+    if (pts <= 0) continue;
+    const nextMilestone = pts < 15 ? 15 : pts < 30 ? 30 : 45;
+    const gap = nextMilestone - pts;
+    if (gap > 0 && gap < bestGap) {
+      bestGap = gap;
+      best = id;
+    }
+  }
+  return best;
+}
+
+function pickRandomEligible(
+  pool: EvoCard[],
+  stats: CrabStats,
+  excludeIds: Set<string>,
+  rng: () => number,
+): EvoCard | null {
+  const eligible = pool.filter(
+    (c) => (stats.cardStacks[c.id] ?? 0) < c.maxStacks && !excludeIds.has(c.id),
+  );
+  if (eligible.length === 0) return null;
+  return eligible[Math.floor(rng() * eligible.length)];
+}
+
+/**
+ * Anti-brick 3-slot draft (NO Path Cards — only Basic Stats & Environment Cards):
+ * - Slot 1: Stat card favoring current Primary/Secondary path (or any stat if fresh)
+ * - Slot 2: Cross-path Stat card (to build leather armor, wings, ranged spines, etc.)
+ * - Slot 3: Environment / Eco card (or fallback stat card)
+ */
+export function rollEvolutionChoices(
+  stats: CrabStats,
+  rng: () => number = Math.random,
+): EvoCard[] {
+  const chosen: EvoCard[] = [];
+  const used = new Set<string>();
+
+  const favoredPaths = new Set<EvoPath>();
+  if (stats.primaryPath) favoredPaths.add(stats.primaryPath);
+  if (stats.secondaryPath) favoredPaths.add(stats.secondaryPath);
+
+  const primaryPool =
+    favoredPaths.size > 0
+      ? STAT_CARDS.filter((c) => c.path && favoredPaths.has(c.path))
+      : STAT_CARDS;
+  const s1 = pickRandomEligible(primaryPool, stats, used, rng);
+  if (s1) {
+    chosen.push({ ...s1, slot: 'primary-stat' });
+    used.add(s1.id);
+  }
+
+  const crossPool =
+    favoredPaths.size > 0
+      ? STAT_CARDS.filter((c) => !c.path || !favoredPaths.has(c.path))
+      : STAT_CARDS;
+  const s2 =
+    pickRandomEligible(crossPool, stats, used, rng) ??
+    pickRandomEligible(STAT_CARDS, stats, used, rng);
+  if (s2) {
+    chosen.push({ ...s2, slot: 'cross-stat' });
+    used.add(s2.id);
+  }
+
+  const s3 =
+    pickRandomEligible(ECO_CARDS, stats, used, rng) ??
+    pickRandomEligible(STAT_CARDS, stats, used, rng);
+  if (s3) {
+    chosen.push({ ...s3, slot: s3.slot === 'eco' ? 'eco' : 'cross-stat' });
+    used.add(s3.id);
+  }
+
+  return chosen;
+}
+
 export function applyEvolutionCard(stats: CrabStats, cardId: string): boolean {
   const card = ALL_CARDS.find((c) => c.id === cardId);
   if (!card) return false;
@@ -212,110 +370,63 @@ export function applyEvolutionCard(stats: CrabStats, cardId: string): boolean {
 
   stats.cardStacks[card.id] = current + 1;
 
+  if (card.statId) {
+    addStatPoints(stats, card.statId, 5);
+    return true;
+  }
+
   switch (card.id) {
-    // Slot 1: Path Upgrades
-    case 'path-offense':
-      stats.pathLevels.offense += 1;
-      stats.attack = Math.round(stats.attack + 9);
-      stats.attackRange = Math.min(150, stats.attackRange + 8);
-      updatePathRanking(stats, 'offense');
-      break;
-    case 'path-defense':
-      stats.pathLevels.defense += 1;
-      stats.maxHp += 34;
-      stats.hp = Math.min(stats.maxHp, stats.hp + 34);
-      stats.defense += 6;
-      updatePathRanking(stats, 'defense');
-      break;
-    case 'path-agility':
-      stats.pathLevels.agility += 1;
-      stats.moveSpeed = Math.min(340, stats.moveSpeed + 15);
-      stats.attackSpeed = Number((stats.attackSpeed + 0.14).toFixed(2));
-      updatePathRanking(stats, 'agility');
-      break;
-    case 'path-forest':
-      stats.pathLevels.forest += 1;
-      stats.stealth = Math.min(100, stats.stealth + 14);
-      updatePathRanking(stats, 'forest');
-      break;
-
-    // Slot 2: 7 Core Combat Stats
-    case 'stat-attack':
-      stats.attack = Math.round(stats.attack * 1.2 + 4);
-      break;
-    case 'stat-attackSpeed':
-      stats.attackSpeed = Number((stats.attackSpeed * 1.18).toFixed(2));
-      break;
-    case 'stat-attackCount':
-      stats.attackCount = Math.min(6, stats.attackCount + 1);
-      break;
-    case 'stat-attackRange':
-      stats.attackRange = Math.min(155, stats.attackRange + 14);
-      break;
-    case 'stat-lifesteal':
-      stats.lifesteal = Number(Math.min(0.35, stats.lifesteal + 0.06).toFixed(2));
-      break;
-    case 'stat-hp':
-      stats.maxHp += 40;
-      stats.hp = Math.min(stats.maxHp, stats.hp + 40);
-      break;
-    case 'stat-defense':
-      stats.defense += 7;
-      break;
-
-    // Slot 3: 4 Eco & Mobility Stats
-    case 'eco-moveSpeed':
-      stats.moveSpeed = Math.min(340, stats.moveSpeed + 22);
-      break;
-    case 'eco-stealth':
-      stats.stealth = Math.min(100, stats.stealth + 18);
-      break;
     case 'eco-xpBonus':
       stats.xpBonus = Number((stats.xpBonus + 0.25).toFixed(2));
       break;
     case 'eco-worldRate':
       stats.ecoSpawnBonus = Number((stats.ecoSpawnBonus + 0.3).toFixed(2));
       break;
+    case 'eco-magnet':
+      stats.pickupRadius = Math.min(220, stats.pickupRadius + 28);
+      break;
   }
-
-  stats.activeSynergy = computeActiveSynergy(
-    stats.primaryPath,
-    stats.secondaryPath,
-    stats.pathLevels,
-  );
   return true;
 }
 
-/**
- * Primary path (first-reached highest level) decides active skill & main body appearance.
- */
 export function getDominantPath(stats: CrabStats): EvoPath {
   return stats.primaryPath ?? 'agility';
 }
 
-/**
- * Secondary path (first-reached second-highest level >= 1) decides secondary skill & accent visuals.
- */
 export function getSecondaryPath(stats: CrabStats): EvoPath | null {
   return stats.secondaryPath;
 }
 
 /**
- * Computes thorns reflection damage from Defense path + defense stat + active fortress shield.
+ * Overdrive damage multiplier (+12% per stack at 45/60/75... primary path points).
+ */
+export function computeOverdriveDamageMult(stats: CrabStats): number {
+  return Number((1 + stats.overdriveStacks * 0.12).toFixed(2));
+}
+
+/**
+ * Active skill cooldown accounting for Apex (-20%) & Overdrive (-5% per stack).
+ */
+export function computeActiveSkillCooldown(stats: CrabStats, base = 6.5): number {
+  const apexMult = stats.isApexSkill ? 0.8 : 1;
+  const odMult = Math.max(0.55, 1 - stats.overdriveStacks * 0.05);
+  return Number((base * apexMult * odMult).toFixed(2));
+}
+
+/**
+ * Thorns reflection damage (activates at Defense >= 15 pts or during Thorn Fortress).
  */
 export function computeThornsDamage(
   incomingDamage: number,
   stats: CrabStats,
   fortressActive: boolean,
 ): number {
-  const baseRatio = stats.pathLevels.defense * 0.55 + (fortressActive ? 1.25 : 0);
-  if (baseRatio <= 0) return 0;
-  return Math.round(incomingDamage * baseRatio + stats.defense * 1.0);
+  const defTier = getStatTier(stats, 'defense');
+  const ratio = (defTier === 2 ? 1.0 : defTier === 1 ? 0.6 : 0) + (fortressActive ? 1.2 : 0);
+  if (ratio <= 0) return 0;
+  return Math.round(incomingDamage * ratio + stats.defense * 1.1);
 }
 
-/**
- * Computes melee damage bonus from Mantis Raid synergy (speed -> melee damage).
- */
 export function computeMantisMeleeBonus(stats: CrabStats): number {
   if (!hasSynergy(stats, 'mantis-raid')) return 1;
   const speedRatio = Math.max(0, (stats.moveSpeed - 150) / 100);
@@ -323,43 +434,46 @@ export function computeMantisMeleeBonus(stats: CrabStats): number {
 }
 
 /**
- * Computes permanent Forest Friend beetle cap:
- * - Primary Forest: full pack (2..5)
- * - Secondary Forest (森靈庇護): 1..2 helper beetles
- * - Otherwise: 0
+ * Permanent beetle guards unlocked via Friendship >= 15 (2 guards) or >= 30 (4 elite guards).
  */
 export function computePermanentAllyCap(stats: CrabStats): number {
-  if (stats.primaryPath === 'forest') {
-    return Math.min(5, 1 + stats.pathLevels.forest);
-  }
-  if (stats.secondaryPath === 'forest' && stats.pathLevels.forest > 0) {
-    return Math.min(2, stats.pathLevels.forest);
-  }
-  return 0;
+  const tier = getStatTier(stats, 'friendship');
+  if (tier >= 2) return 4;
+  if (tier >= 1) return 2;
+  return stats.primaryPath === 'forest' && stats.pathPoints.forest >= 10 ? 1 : 0;
 }
 
 /**
  * Estimates sustained single-target DPS & Effective HP for automated balance testing.
  */
 export function estimateBuildBalance(stats: CrabStats): { dps: number; ehp: number } {
-  const offenseBonus = 1 + stats.pathLevels.offense * 0.1;
-  const multiStrike = 1 + Math.max(0, stats.attackCount - 1) * 0.35;
+  const od = computeOverdriveDamageMult(stats);
+  const critMult = 1 + stats.critChance * (getStatTier(stats, 'crit') >= 2 ? 1.5 : 1.1);
+  const rendingMult = getStatTier(stats, 'attack') >= 1 ? 1.18 : 1;
   const meleeDps =
-    stats.attack * offenseBonus * multiStrike * computeMantisMeleeBonus(stats) * stats.attackSpeed;
+    stats.attack *
+    od *
+    critMult *
+    rendingMult *
+    computeMantisMeleeBonus(stats) *
+    stats.attackSpeed;
 
   let rangedDps = 0;
-  if (stats.pathLevels.agility > 0) {
-    const count = Math.min(5, stats.attackCount + Math.floor(stats.pathLevels.agility / 2));
-    const cadence = 1 / Math.max(0.32, 0.96 / Math.sqrt(stats.attackSpeed));
-    rangedDps = count * (stats.attack * 0.52) * cadence;
+  const rangeTier = getStatTier(stats, 'attackRange');
+  if (rangeTier >= 1) {
+    const count = rangeTier >= 2 ? 3 : 2;
+    const cadence = 1 / Math.max(0.32, 0.94 / Math.sqrt(stats.attackSpeed));
+    rangedDps = count * (stats.attack * 0.5 * od) * cadence;
   }
 
   const allies = computePermanentAllyCap(stats);
-  const allyDps = allies * ((stats.attack * 0.42) / 0.68);
+  const allyHit = stats.attack * (getStatTier(stats, 'friendship') >= 2 ? 0.52 : 0.42) * od;
+  const allyDps = allies * (allyHit / 0.68);
   const thornsDps =
-    stats.pathLevels.defense > 0 ? computeThornsDamage(20, stats, false) / 0.85 : 0;
+    getStatTier(stats, 'defense') >= 1 ? computeThornsDamage(20, stats, false) / 0.85 : 0;
 
-  const armorMit = stats.defense / (stats.defense + 40);
+  const hpTierDR = getStatTier(stats, 'hp') >= 2 ? 0.16 : getStatTier(stats, 'hp') >= 1 ? 0.08 : 0;
+  const armorMit = Math.min(0.75, stats.defense / (stats.defense + 40) + hpTierDR);
   const ehp = Math.round(stats.maxHp / (1 - armorMit));
 
   return {

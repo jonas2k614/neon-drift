@@ -1,17 +1,24 @@
 import { GameLoop, ParticleSystem, SynthAudio, VirtualJoystick } from '../../engine';
 import {
   PATH_COLORS,
+  addStatPoints,
   applyEvolutionCard,
+  computeActiveSkillCooldown,
   computeDeaggroDuration,
   computeEnemyDetectRadius,
+  computeEnemyTrackingSpeedFactor,
   computeMantisMeleeBonus,
+  computeOverdriveDamageMult,
   computePermanentAllyCap,
   computeThornsDamage,
   createBaseCrabStats,
   getDominantPath,
   getSecondaryPath,
+  getStatTier,
+  hasApexWings,
   hasInsectWings,
   hasSynergy,
+  pickGeneLeapStat,
   rollEvolutionChoices,
   xpForNextLevel,
 } from './evolution';
@@ -30,6 +37,7 @@ import type {
   MapFruit,
   MapGreatTree,
   MapOwl,
+  MossDecoy,
   PathChest,
   Projectile,
   SlashEffect,
@@ -101,18 +109,18 @@ export class CrabEvoGame {
   private flightTimer = 0;
   private ambushStacks = 0;
   private skillCooldown = 0;
-  private skillMaxCooldown = 6.5;
 
-  // Synergy & Secondary Skill trackers
+  // Organ / Synergy trackers
   private venomStormDist = 0;
   private afterimageTimer = 0;
-  private secondaryAttackCounter = 0;
+  private attackComboCounter = 0;
   private barrierShield = 0;
   private barrierCooldown = 3;
-  private skitterDist = 0;
-  private skitterSpeedTimer = 0;
+  private flightBladeTimer = 0;
+  private regenPulseTimer = 6;
+  private guardianSaveCooldown = 0;
 
-  // Phase 2: Forest World & Flight Camera
+  // Forest World & Flight Camera
   private bushes: MapBush[] = [];
   private greatTrees: MapGreatTree[] = [];
   private fruits: MapFruit[] = [];
@@ -125,6 +133,7 @@ export class CrabEvoGame {
 
   private enemies: Enemy[] = [];
   private allies: ForestAlly[] = [];
+  private mossDecoys: MossDecoy[] = [];
   private projectiles: Projectile[] = [];
   private gems: XpGem[] = [];
   private pathChests: PathChest[] = [];
@@ -144,7 +153,7 @@ export class CrabEvoGame {
     this.ctx = ctx;
     this.audio = audio;
     this.callbacks = callbacks;
-    this.particles = new ParticleSystem(240, 12);
+    this.particles = new ParticleSystem(260, 12);
 
     this.resize();
     window.addEventListener('resize', this.resize);
@@ -194,11 +203,13 @@ export class CrabEvoGame {
     this.dashTimer = 0;
     this.venomStormDist = 0;
     this.afterimageTimer = 0;
-    this.secondaryAttackCounter = 0;
+    this.attackComboCounter = 0;
     this.barrierShield = 0;
     this.barrierCooldown = 3;
-    this.skitterDist = 0;
-    this.skitterSpeedTimer = 0;
+    this.flightBladeTimer = 0;
+    this.regenPulseTimer = 6;
+    this.guardianSaveCooldown = 0;
+
     const world = generateForestWorld();
     this.bushes = world.bushes;
     this.greatTrees = world.greatTrees;
@@ -209,8 +220,10 @@ export class CrabEvoGame {
     this.bushAmbushGranted = false;
     this.flightCooldown = 0;
     this.cameraZoom = 1;
+
     this.enemies = [];
     this.allies = [];
+    this.mossDecoys = [];
     this.projectiles = [];
     this.gems = [];
     this.pathChests = [];
@@ -258,12 +271,39 @@ export class CrabEvoGame {
   pickEvolution(cardId: string): void {
     if (this.phase !== 'levelup') return;
     const prevSynergy = this.stats.activeSynergy;
+    const prevApex = this.stats.isApexSkill;
+    const prevPoints = { ...this.stats.statPoints };
+
     applyEvolutionCard(this.stats, cardId);
     this.audio.playClick();
     this.syncPermanentAllies();
 
-    if (this.stats.activeSynergy && this.stats.activeSynergy !== prevSynergy) {
-      this.spawnFloat(this.playerX, this.playerY - 38, '共鳴啟動！', '#fde047');
+    // Magnet eco card immediately pulls nearby gems
+    if (cardId === 'eco-magnet') {
+      for (const g of this.gems) {
+        if (Math.hypot(g.x - this.playerX, g.y - this.playerY) <= 280) {
+          g.magnetized = true;
+        }
+      }
+    }
+
+    // Check 15 / 30 threshold crossings for celebratory popup
+    for (const key of Object.keys(this.stats.statPoints) as Array<keyof CrabStats['statPoints']>) {
+      const before = prevPoints[key];
+      const after = this.stats.statPoints[key];
+      if (before < 30 && after >= 30) {
+        this.spawnFloat(this.playerX, this.playerY - 42, '極限蛻變 30！', '#fde047');
+        this.audio.playVictory();
+      } else if (before < 15 && after >= 15) {
+        this.spawnFloat(this.playerX, this.playerY - 36, '器官覺醒 15！', '#86efac');
+        this.audio.playLevelUp();
+      }
+    }
+
+    if (!prevApex && this.stats.isApexSkill) {
+      this.spawnFloat(this.playerX, this.playerY - 52, 'APEX 主動技解鎖！', '#fbbf24');
+    } else if (this.stats.activeSynergy && this.stats.activeSynergy !== prevSynergy) {
+      this.spawnFloat(this.playerX, this.playerY - 46, '共鳴啟動！', '#fde047');
       this.audio.playVictory();
     }
 
@@ -277,10 +317,11 @@ export class CrabEvoGame {
   triggerActiveSkill(): void {
     if (this.phase !== 'playing' || this.skillCooldown > 0) return;
     const path = getDominantPath(this.stats);
+    const isApex = this.stats.isApexSkill;
+    const od = computeOverdriveDamageMult(this.stats);
     this.audio.playSkill();
-    this.skillCooldown = this.skillMaxCooldown;
+    this.skillCooldown = computeActiveSkillCooldown(this.stats);
 
-    // Mantis Raid synergy: active skill always grants a forward lunge dash
     if (hasSynergy(this.stats, 'mantis-raid')) {
       this.dashTimer = Math.max(this.dashTimer, 0.22);
       this.dashVx = Math.cos(this.facingAngle) * 520;
@@ -288,87 +329,92 @@ export class CrabEvoGame {
     }
 
     if (path === 'offense') {
-      const radius = this.stats.attackRange * 1.95;
-      const dmg = Math.round(this.stats.attack * 2.8 * computeMantisMeleeBonus(this.stats));
+      const radius = this.stats.attackRange * (isApex ? 2.4 : 1.95);
+      const dmg = Math.round(
+        this.stats.attack * (isApex ? 3.5 : 2.8) * od * computeMantisMeleeBonus(this.stats),
+      );
       this.slashes.push({
         x: this.playerX,
         y: this.playerY,
         angle: 0,
         radius,
-        life: 0.32,
-        maxLife: 0.32,
-        color: PATH_COLORS.offense,
+        life: 0.34,
+        maxLife: 0.34,
+        color: isApex ? '#fbbf24' : PATH_COLORS.offense,
         fullCircle: true,
       });
-      this.particles.emitBurst(this.playerX, this.playerY, '#e05a47', 24, 90, 280, 3, 6, 0.45);
-      this.shakeTimer = 0.22;
+      this.particles.emitBurst(this.playerX, this.playerY, '#e05a47', isApex ? 34 : 24, 90, 290, 3, 6, 0.45);
+      this.shakeTimer = 0.24;
       for (const e of this.enemies) {
         const dist = Math.hypot(e.x - this.playerX, e.y - this.playerY);
         if (dist <= radius + e.radius) {
           this.damageEnemy(e, dmg, true);
           const ang = Math.atan2(e.y - this.playerY, e.x - this.playerX);
-          const push = e.kind === 'boss' ? 18 : 65;
+          const push = e.kind === 'boss' ? 20 : 72;
           e.x += Math.cos(ang) * push;
           e.y += Math.sin(ang) * push;
         }
       }
-      // Heavy Beetle synergy: 3s thorn shield after Crusher Slam
       if (hasSynergy(this.stats, 'heavy-beetle')) {
         this.fortressTimer = Math.max(this.fortressTimer, 3.0);
-        this.spawnFloat(this.playerX, this.playerY - 30, 'THORN SHIELD 3s', '#fbbf24');
+        this.spawnFloat(this.playerX, this.playerY - 30, '反傷護盾 3s', '#fbbf24');
       }
     } else if (path === 'defense') {
-      this.fortressTimer = 3.5;
-      const heal = Math.round(this.stats.maxHp * 0.16);
+      this.fortressTimer = isApex ? 4.5 : 3.5;
+      const heal = Math.round(this.stats.maxHp * (isApex ? 0.24 : 0.16));
       this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
       this.spawnFloat(this.playerX, this.playerY - 26, `+${heal} HP`, '#86efac');
-      this.particles.emitBurst(this.playerX, this.playerY, '#d99b26', 22, 60, 200, 3, 5, 0.5);
+      this.particles.emitBurst(this.playerX, this.playerY, '#d99b26', 24, 60, 210, 3, 5, 0.5);
+      const r = isApex ? 175 : 135;
       for (const e of this.enemies) {
-        if (Math.hypot(e.x - this.playerX, e.y - this.playerY) <= 135) {
-          this.damageEnemy(e, Math.round(this.stats.attack * 1.6), false);
+        if (Math.hypot(e.x - this.playerX, e.y - this.playerY) <= r) {
+          this.damageEnemy(e, Math.round(this.stats.attack * (isApex ? 2.1 : 1.6) * od), false);
         }
       }
     } else if (path === 'forest') {
-      const dur = computeDeaggroDuration(this.stats.stealth) + 1.5;
+      const dur = computeDeaggroDuration(this.stats.stealth) + (isApex ? 2.2 : 1.5);
       this.stealthTimer = Math.max(this.stealthTimer, dur);
-      this.particles.emitBurst(this.playerX, this.playerY, '#5da649', 22, 50, 180, 3, 6, 0.55);
-      for (let i = 0; i < 3; i++) {
+      this.particles.emitBurst(this.playerX, this.playerY, '#5da649', 24, 50, 190, 3, 6, 0.55);
+      const count = isApex ? 5 : 3;
+      for (let i = 0; i < count; i++) {
         this.allies.push({
           id: this.nextId++,
-          x: this.playerX + Math.cos((i * Math.PI * 2) / 3) * 34,
-          y: this.playerY + Math.sin((i * Math.PI * 2) / 3) * 34,
+          x: this.playerX + Math.cos((i * Math.PI * 2) / count) * 34,
+          y: this.playerY + Math.sin((i * Math.PI * 2) / count) * 34,
           radius: 9,
-          damage: Math.round(this.stats.attack * 0.72),
-          orbitAngle: (i * Math.PI * 2) / 3,
+          damage: Math.round(this.stats.attack * 0.65 * od),
+          orbitAngle: (i * Math.PI * 2) / count,
           attackCooldown: 0,
           life: 10,
           tint: '#84cc16',
+          elite: isApex,
         });
       }
     } else {
-      // Agility: Gale Volley + dash
       this.dashTimer = 0.24;
-      this.hitInvuln = Math.max(this.hitInvuln, 0.38);
-      this.dashVx = Math.cos(this.facingAngle) * 520;
-      this.dashVy = Math.sin(this.facingAngle) * 520;
-      this.particles.emitBurst(this.playerX, this.playerY, '#2aa198', 18, 80, 220, 2.5, 5, 0.4);
-      const spikes = 8 + this.stats.attackCount * 2;
+      this.hitInvuln = Math.max(this.hitInvuln, 0.4);
+      this.dashVx = Math.cos(this.facingAngle) * 530;
+      this.dashVy = Math.sin(this.facingAngle) * 530;
+      this.particles.emitBurst(this.playerX, this.playerY, '#2aa198', 20, 80, 230, 2.5, 5, 0.4);
+      const spikes = isApex ? 14 : 10;
       const phantom = hasSynergy(this.stats, 'phantom-swarm');
+      const canSplit = getStatTier(this.stats, 'attackRange') >= 2;
       for (let i = 0; i < spikes; i++) {
         const a = (i * Math.PI * 2) / spikes;
         this.projectiles.push({
           id: this.nextId++,
           x: this.playerX,
           y: this.playerY,
-          vx: Math.cos(a) * 360,
-          vy: Math.sin(a) * 360,
+          vx: Math.cos(a) * 370,
+          vy: Math.sin(a) * 370,
           radius: 5,
-          damage: Math.round(this.stats.attack * 0.85),
-          life: 1.1,
-          pierce: 1,
+          damage: Math.round(this.stats.attack * (isApex ? 0.95 : 0.78) * od),
+          life: 1.15,
+          pierce: isApex ? 2 : 1,
           color: phantom ? '#a3e635' : '#2dd4bf',
           pollenTrail: phantom,
           marksTarget: phantom,
+          canSplit,
         });
       }
     }
@@ -410,6 +456,8 @@ export class CrabEvoGame {
       dominantPath: getDominantPath(this.stats),
       secondaryPath: getSecondaryPath(this.stats),
       activeSynergy: this.stats.activeSynergy,
+      isApexSkill: this.stats.isApexSkill,
+      overdriveStacks: this.stats.overdriveStacks,
       bossDefeated: this.bossDefeated,
       endlessMode: this.endlessMode,
       hp: Math.ceil(this.stats.hp),
@@ -418,7 +466,7 @@ export class CrabEvoGame {
       xp: this.xp,
       xpNeeded: xpForNextLevel(this.level),
       skillCooldown: this.skillCooldown,
-      skillMaxCooldown: this.skillMaxCooldown,
+      skillMaxCooldown: computeActiveSkillCooldown(this.stats),
       stealthTimer: this.stealthTimer,
       fortressTimer: this.fortressTimer,
       frenzyTimer: this.frenzyTimer,
@@ -426,7 +474,8 @@ export class CrabEvoGame {
       ambushStacks: this.ambushStacks,
       hasWings: hasInsectWings(this.stats),
       bossHpRatio: boss ? Math.max(0, boss.hp / boss.maxHp) : null,
-      pathLevels: { ...this.stats.pathLevels },
+      pathPoints: { ...this.stats.pathPoints },
+      statPoints: { ...this.stats.statPoints },
     };
   }
 
@@ -457,25 +506,29 @@ export class CrabEvoGame {
 
   private syncPermanentAllies(): void {
     const cap = computePermanentAllyCap(this.stats);
+    const isElite = getStatTier(this.stats, 'friendship') >= 2;
     let permCount = this.allies.filter((a) => a.life < 0).length;
-    // Trim excess permanent beetles if secondary/primary shifted away from Forest
     while (permCount > cap) {
       const idx = this.allies.findIndex((a) => a.life < 0);
       if (idx === -1) break;
       this.allies.splice(idx, 1);
       permCount -= 1;
     }
+    for (const a of this.allies) {
+      if (a.life < 0) a.elite = isElite;
+    }
     for (let i = permCount; i < cap; i++) {
       this.allies.push({
         id: this.nextId++,
         x: this.playerX + 36,
         y: this.playerY,
-        radius: 9,
-        damage: Math.round(this.stats.attack * 0.42),
+        radius: isElite ? 11 : 9,
+        damage: Math.round(this.stats.attack * (isElite ? 0.52 : 0.42)),
         orbitAngle: (i * Math.PI * 2) / Math.max(1, cap),
         attackCooldown: 0,
         life: -1,
-        tint: '#65a30d',
+        tint: isElite ? '#a3e635' : '#65a30d',
+        elite: isElite,
       });
     }
   }
@@ -499,34 +552,68 @@ export class CrabEvoGame {
     if (this.frenzyTimer > 0) this.frenzyTimer = Math.max(0, this.frenzyTimer - dt);
     if (this.flightTimer > 0) this.flightTimer = Math.max(0, this.flightTimer - dt);
     if (this.flightCooldown > 0) this.flightCooldown = Math.max(0, this.flightCooldown - dt);
-    if (this.skitterSpeedTimer > 0) this.skitterSpeedTimer = Math.max(0, this.skitterSpeedTimer - dt);
+    if (this.guardianSaveCooldown > 0) {
+      this.guardianSaveCooldown = Math.max(0, this.guardianSaveCooldown - dt);
+    }
 
-    // Secondary Skill (Defense — 自動護甲): every 10s generate Shell Barrier
-    if (this.stats.secondaryPath === 'defense') {
+    // Shield Rate Tier 1 (15pt) / Tier 2 (30pt): Auto Amber Shell Barrier
+    const shieldTier = getStatTier(this.stats, 'shieldRate');
+    if (shieldTier >= 1) {
       if (this.barrierShield <= 0) {
         this.barrierCooldown -= dt;
         if (this.barrierCooldown <= 0) {
-          const lv = Math.max(1, this.stats.pathLevels.defense);
-          const ratio = Math.min(0.32, 0.15 + (lv - 1) * 0.03);
+          const ratio = shieldTier >= 2 ? 0.24 : 0.16;
           this.barrierShield = Math.round(this.stats.maxHp * ratio);
-          this.barrierCooldown = 10;
+          this.barrierCooldown = this.stats.shieldCooldownBase;
           this.particles.emitBurst(this.playerX, this.playerY, '#fbbf24', 10, 40, 120, 2, 4, 0.35);
-          this.spawnFloat(this.playerX, this.playerY - 26, `自動護甲 +${this.barrierShield}`, '#fbbf24');
+          this.spawnFloat(this.playerX, this.playerY - 26, `琥珀護盾 +${this.barrierShield}`, '#fbbf24');
         }
       }
-    } else {
-      this.barrierShield = 0;
     }
 
-    // Passive sustain: Defense carapace regen + Forest stealth recovery
-    const passiveRegen =
-      this.stats.pathLevels.defense * 1.4 + (this.stealthTimer > 0 ? 3.0 : 0);
-    if (passiveRegen > 0 && this.stats.hp < this.stats.maxHp) {
-      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + passiveRegen * dt);
+    // HP Regen (base + regen stat + stealth bonus + 30pt Ancient Tree healing pulse)
+    const totalRegen = this.stats.hpRegen + (this.stealthTimer > 0 ? 2.5 : 0);
+    if (totalRegen > 0 && this.stats.hp < this.stats.maxHp) {
+      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + totalRegen * dt);
+    }
+    if (getStatTier(this.stats, 'regen') >= 2) {
+      this.regenPulseTimer -= dt;
+      if (this.regenPulseTimer <= 0) {
+        this.regenPulseTimer = 6;
+        const pulseHeal = Math.round(this.stats.maxHp * 0.1);
+        this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + pulseHeal);
+        this.particles.emitBurst(this.playerX, this.playerY, '#4ade80', 14, 50, 150, 2, 4.5, 0.4);
+        this.spawnFloat(this.playerX, this.playerY - 26, `古樹生機 +${pulseHeal}`, '#4ade80');
+      }
     }
 
+    // Smooth Flight Camera Zoom (0.75 while airborne)
     const targetZoom = this.flightTimer > 0 ? 0.75 : 1.0;
     this.cameraZoom += (targetZoom - this.cameraZoom) * Math.min(1, rawDt * 6.5);
+
+    // 30pt Move Speed Apex Wings: drop Wind Blades while flying!
+    if (this.flightTimer > 0 && hasApexWings(this.stats)) {
+      this.flightBladeTimer -= dt;
+      if (this.flightBladeTimer <= 0) {
+        this.flightBladeTimer = 0.45;
+        const target = this.findNearestEnemy(340);
+        const ang = target
+          ? Math.atan2(target.y - this.playerY, target.x - this.playerX)
+          : this.facingAngle;
+        this.projectiles.push({
+          id: this.nextId++,
+          x: this.playerX,
+          y: this.playerY,
+          vx: Math.cos(ang) * 420,
+          vy: Math.sin(ang) * 420,
+          radius: 6,
+          damage: Math.round(this.stats.attack * 0.75 * computeOverdriveDamageMult(this.stats)),
+          life: 1.0,
+          pierce: 2,
+          color: '#38bdf8',
+        });
+      }
+    }
 
     this.updateWorldInteractions(dt);
 
@@ -539,11 +626,10 @@ export class CrabEvoGame {
       this.playerY += this.dashVy * dt;
     } else {
       const vec = this.joystick.getVector();
-      const stealthBoost = this.stealthTimer > 0 ? 1.22 : 1;
-      const skitterBoost = this.skitterSpeedTimer > 0 ? 1.1 : 1;
+      const stealthBoost = this.stealthTimer > 0 ? 1.2 : 1;
       if (vec.magnitude > 0.01) {
-        this.playerX += vec.x * this.stats.moveSpeed * stealthBoost * skitterBoost * dt;
-        this.playerY += vec.y * this.stats.moveSpeed * stealthBoost * skitterBoost * dt;
+        this.playerX += vec.x * this.stats.moveSpeed * stealthBoost * dt;
+        this.playerY += vec.y * this.stats.moveSpeed * stealthBoost * dt;
         this.facingAngle = vec.angle;
         this.walkCycle += dt * 11 * vec.magnitude;
       }
@@ -551,47 +637,11 @@ export class CrabEvoGame {
 
     const movedDist = Math.hypot(this.playerX - prevX, this.playerY - prevY);
 
-    // Secondary Skill (Agility — 滑步毒針): every 130px moved fires auto spines + brief speed boost
-    if (this.stats.secondaryPath === 'agility' && movedDist > 0.5) {
-      this.skitterDist += movedDist;
-      if (this.skitterDist >= 130) {
-        this.skitterDist = 0;
-        this.skitterSpeedTimer = 1.0;
-        const lv = Math.max(1, this.stats.pathLevels.agility);
-        const count = Math.min(4, 1 + lv);
-        const sorted = [...this.enemies]
-          .sort(
-            (a, b) =>
-              Math.hypot(a.x - this.playerX, a.y - this.playerY) -
-              Math.hypot(b.x - this.playerX, b.y - this.playerY),
-          )
-          .slice(0, count);
-        const phantom = hasSynergy(this.stats, 'phantom-swarm');
-        for (let i = 0; i < count; i++) {
-          const t = sorted[i % Math.max(1, sorted.length)];
-          const ang = t
-            ? Math.atan2(t.y - this.playerY, t.x - this.playerX)
-            : this.facingAngle + Math.PI + (i - 0.5) * 0.25;
-          this.projectiles.push({
-            id: this.nextId++,
-            x: this.playerX,
-            y: this.playerY,
-            vx: Math.cos(ang) * 380,
-            vy: Math.sin(ang) * 380,
-            radius: 4.5,
-            damage: Math.round(this.stats.attack * 0.45),
-            life: 1.0,
-            pierce: 0,
-            color: phantom ? '#a3e635' : '#2dd4bf',
-            pollenTrail: phantom,
-            marksTarget: phantom,
-          });
-        }
-      }
-    }
-
-    // Mantis Raid visual: afterimages while moving
-    if (hasSynergy(this.stats, 'mantis-raid') && movedDist > 1.2) {
+    // Afterimages for Mantis Raid or 30pt Attack Speed Apex
+    if (
+      (hasSynergy(this.stats, 'mantis-raid') || getStatTier(this.stats, 'attackSpeed') >= 2) &&
+      movedDist > 1.2
+    ) {
       this.afterimageTimer -= dt;
       if (this.afterimageTimer <= 0) {
         this.afterimageTimer = 0.07;
@@ -600,12 +650,12 @@ export class CrabEvoGame {
           y: prevY,
           life: 0.24,
           maxLife: 0.24,
-          color: '#fb7185',
+          color: hasSynergy(this.stats, 'mantis-raid') ? '#fb7185' : '#2dd4bf',
         });
       }
     }
 
-    // Venom Storm synergy: during Thorn Fortress, moving sprays poison needles around
+    // Venom Storm synergy: during Thorn Fortress, moving sprays poison needles
     if (hasSynergy(this.stats, 'venom-storm') && this.fortressTimer > 0) {
       this.venomStormDist += movedDist;
       if (this.venomStormDist >= 42) {
@@ -619,7 +669,7 @@ export class CrabEvoGame {
             vx: Math.cos(a) * 320,
             vy: Math.sin(a) * 320,
             radius: 4.5,
-            damage: Math.round(this.stats.attack * 0.65),
+            damage: Math.round(this.stats.attack * 0.65 * computeOverdriveDamageMult(this.stats)),
             life: 0.9,
             pierce: 0,
             color: '#34d399',
@@ -628,7 +678,7 @@ export class CrabEvoGame {
       }
     }
 
-    // Phase 3: 1:30 Elite Venom Beetle, 3:00 Boss & Endless Bosses
+    // 1:30 Elite Venom Beetle, 3:00 Boss & Endless Bosses
     if (!this.eliteSpawned && this.survivalTime >= 90) {
       this.eliteSpawned = true;
       this.spawnEliteVenomBeetle();
@@ -644,16 +694,13 @@ export class CrabEvoGame {
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0 && this.enemies.length < 84) {
       this.spawnEnemyWave();
-      if (this.survivalTime < 60) {
-        this.spawnTimer = 1.25; // 0:00-1:00 築基期
-      } else if (this.survivalTime < 120) {
-        this.spawnTimer = 0.85; // 1:00-2:00 成型期
-      } else {
-        this.spawnTimer = 0.42; // 2:00-3:00 狂潮期 & 無盡
-      }
+      this.spawnTimer =
+        this.survivalTime < 60 ? 1.25 : this.survivalTime < 120 ? 0.85 : 0.42;
     }
 
-    const effectiveRate = this.stats.attackSpeed * (this.frenzyTimer > 0 ? 1.3 : 1);
+    const speedTierBonus = getStatTier(this.stats, 'attackSpeed') >= 1 ? 1.15 : 1;
+    const effectiveRate =
+      this.stats.attackSpeed * speedTierBonus * (this.frenzyTimer > 0 ? 1.3 : 1);
 
     // Auto Melee Claw Attack
     this.meleeTimer -= dt;
@@ -662,13 +709,19 @@ export class CrabEvoGame {
       this.meleeTimer = 1 / effectiveRate;
     }
 
-    // Auto Ranged Spine Attack (Agility path >= 1)
-    if (this.stats.pathLevels.agility > 0) {
+    // Auto Ranged Spine Attack (unlocked at Attack Range >= 15 pts!)
+    if (getStatTier(this.stats, 'attackRange') >= 1) {
       this.rangedTimer -= dt;
       if (this.rangedTimer <= 0) {
         this.performRangedAttack();
-        this.rangedTimer = Math.max(0.28, 0.92 / Math.sqrt(effectiveRate));
+        this.rangedTimer = Math.max(0.28, 0.94 / Math.sqrt(effectiveRate));
       }
+    }
+
+    // Update Moss Decoys
+    for (let i = this.mossDecoys.length - 1; i >= 0; i--) {
+      this.mossDecoys[i].life -= dt;
+      if (this.mossDecoys[i].life <= 0) this.mossDecoys.splice(i, 1);
     }
 
     this.updateAllies(dt);
@@ -709,46 +762,52 @@ export class CrabEvoGame {
       : this.facingAngle;
 
     this.audio.playAttack();
-    const strikeCount = Math.min(3, this.stats.attackCount);
-    for (let s = 0; s < strikeCount; s++) {
-      const spread = strikeCount > 1 ? (s - (strikeCount - 1) * 0.5) * 0.55 : 0;
-      this.slashes.push({
+    const atkTier = getStatTier(this.stats, 'attack');
+    const critTier = getStatTier(this.stats, 'crit');
+    const od = computeOverdriveDamageMult(this.stats);
+
+    // 15pt Attack: 3rd hit Rending Cleave
+    let triggerRending = false;
+    if (atkTier >= 1) {
+      this.attackComboCounter += 1;
+      if (this.attackComboCounter >= 3) {
+        this.attackComboCounter = 0;
+        triggerRending = true;
+      }
+    }
+
+    // 30pt Attack: Emperor Claw sends a forward shockwave projectile!
+    if (atkTier >= 2) {
+      this.projectiles.push({
+        id: this.nextId++,
         x: this.playerX,
         y: this.playerY,
-        angle: angle + spread,
-        radius: range,
-        life: 0.18,
-        maxLife: 0.18,
-        color: this.stats.pathLevels.offense > 0 ? '#f87171' : '#fcd34d',
+        vx: Math.cos(angle) * 340,
+        vy: Math.sin(angle) * 340,
+        radius: 9,
+        damage: Math.round(this.stats.attack * 0.7 * od),
+        life: 0.7,
+        pierce: 3,
+        color: '#f87171',
       });
     }
 
-    // Ambush Jaws synergy: breaking stealth or bush ambush guarantees 250% crit
+    this.slashes.push({
+      x: this.playerX,
+      y: this.playerY,
+      angle,
+      radius: triggerRending ? range * 1.15 : range,
+      life: 0.18,
+      maxLife: 0.18,
+      color: triggerRending ? '#ef4444' : atkTier >= 1 ? '#f87171' : '#fcd34d',
+    });
+
     const breakingStealth = this.stealthTimer > 0 || this.ambushStacks > 0;
     const isAmbushJawsCrit = breakingStealth && hasSynergy(this.stats, 'ambush-jaws');
     const ambushMult = isAmbushJawsCrit ? 2.5 : this.ambushStacks > 0 ? 1.5 : 1;
     const mantisMult = computeMantisMeleeBonus(this.stats);
-    const offenseBonus = 1 + this.stats.pathLevels.offense * 0.1;
-    const multiStrike = 1 + Math.max(0, this.stats.attackCount - 1) * 0.35;
-
-    // Secondary Skill (Offense — 裂甲追擊): every 3rd attack triggers crimson follow-up + armor break
-    let triggerRending = false;
-    if (this.stats.secondaryPath === 'offense') {
-      this.secondaryAttackCounter += 1;
-      if (this.secondaryAttackCounter >= 3) {
-        this.secondaryAttackCounter = 0;
-        triggerRending = true;
-        this.slashes.push({
-          x: this.playerX,
-          y: this.playerY,
-          angle,
-          radius: range * 1.15,
-          life: 0.22,
-          maxLife: 0.22,
-          color: '#ef4444',
-        });
-      }
-    }
+    const doubleStrike =
+      getStatTier(this.stats, 'attackSpeed') >= 2 && Math.random() < 0.35 ? 1.5 : 1;
 
     let hitAny = false;
     for (const e of this.enemies) {
@@ -759,22 +818,17 @@ export class CrabEvoGame {
       const eAng = Math.atan2(dy, dx);
       let diff = Math.abs(eAng - angle);
       if (diff > Math.PI) diff = Math.PI * 2 - diff;
-      if (diff <= 1.15 + (strikeCount - 1) * 0.25) {
-        const rendingRatio = triggerRending
-          ? 0.45 + 0.08 * Math.max(0, this.stats.pathLevels.offense - 1)
-          : 0;
+      if (diff <= 1.2) {
+        const isNaturalCrit = !isAmbushJawsCrit && Math.random() < this.stats.critChance;
+        const critMult = isNaturalCrit ? (critTier >= 2 ? 2.5 : critTier >= 1 ? 2.1 : 1.75) : 1;
+        const rendingMult = triggerRending ? 1.45 : 1;
         const dmg = Math.round(
-          this.stats.attack *
-            offenseBonus *
-            multiStrike *
-            mantisMult *
-            ambushMult *
-            (1 + rendingRatio),
+          this.stats.attack * od * mantisMult * ambushMult * critMult * rendingMult * doubleStrike,
         );
-        if (triggerRending) {
-          e.vulnerableTimer = 3.0;
+        if (triggerRending || (isNaturalCrit && critTier >= 1)) {
+          e.vulnerableTimer = Math.max(e.vulnerableTimer, 2.5);
         }
-        this.damageEnemy(e, dmg, isAmbushJawsCrit || triggerRending);
+        this.damageEnemy(e, dmg, isAmbushJawsCrit || isNaturalCrit || triggerRending);
         hitAny = true;
         const knock = e.kind === 'boss' ? 4 : 18;
         e.x += Math.cos(eAng) * knock;
@@ -784,16 +838,24 @@ export class CrabEvoGame {
 
     if (hitAny) {
       if (this.ambushStacks > 0) this.ambushStacks = 0;
-      if (this.stealthTimer > 0 && isAmbushJawsCrit) {
-        this.stealthTimer = 0;
-        this.spawnFloat(this.playerX, this.playerY - 30, 'AMBUSH 250%!', '#84cc16');
+      if (this.stealthTimer > 0 && (isAmbushJawsCrit || getStatTier(this.stats, 'stealth') >= 2)) {
+        // 30pt Stealth Apex: drop a 2.5s Moss Decoy when breaking stealth!
+        if (getStatTier(this.stats, 'stealth') >= 2) {
+          this.mossDecoys.push({ x: this.playerX, y: this.playerY, life: 2.5, maxLife: 2.5 });
+          this.spawnFloat(this.playerX, this.playerY - 34, '林間幻影誘餌!', '#86efac');
+        }
+        if (isAmbushJawsCrit) {
+          this.stealthTimer = 0;
+          this.spawnFloat(this.playerX, this.playerY - 26, 'AMBUSH 250%!', '#84cc16');
+        }
       }
     }
   }
 
   private performRangedAttack(): void {
     if (this.enemies.length === 0) return;
-    const count = Math.min(5, this.stats.attackCount + Math.floor(this.stats.pathLevels.agility / 2));
+    const rangeTier = getStatTier(this.stats, 'attackRange');
+    const count = rangeTier >= 2 ? 3 : 2;
     const sorted = [...this.enemies]
       .sort(
         (a, b) =>
@@ -803,6 +865,7 @@ export class CrabEvoGame {
       .slice(0, count);
 
     const phantom = hasSynergy(this.stats, 'phantom-swarm');
+    const od = computeOverdriveDamageMult(this.stats);
     for (let i = 0; i < count; i++) {
       const target = sorted[i % sorted.length];
       const baseAngle = Math.atan2(target.y - this.playerY, target.x - this.playerX);
@@ -812,15 +875,16 @@ export class CrabEvoGame {
         id: this.nextId++,
         x: this.playerX,
         y: this.playerY,
-        vx: Math.cos(ang) * 390,
-        vy: Math.sin(ang) * 390,
+        vx: Math.cos(ang) * 395,
+        vy: Math.sin(ang) * 395,
         radius: 5,
-        damage: Math.round(this.stats.attack * 0.52),
+        damage: Math.round(this.stats.attack * 0.5 * od),
         life: 1.25,
-        pierce: this.stats.pathLevels.agility >= 3 ? 1 : 0,
+        pierce: rangeTier >= 2 ? 1 : 0,
         color: phantom ? '#a3e635' : '#2dd4bf',
         pollenTrail: phantom,
         marksTarget: phantom,
+        canSplit: rangeTier >= 2,
       });
     }
   }
@@ -828,6 +892,7 @@ export class CrabEvoGame {
   private updateAllies(dt: number): void {
     const hasThornSymbiosis = hasSynergy(this.stats, 'thorn-symbiosis');
     const hasPhantomSwarm = hasSynergy(this.stats, 'phantom-swarm');
+    const od = computeOverdriveDamageMult(this.stats);
 
     for (let i = this.allies.length - 1; i >= 0; i--) {
       const ally = this.allies[i];
@@ -841,13 +906,12 @@ export class CrabEvoGame {
       ally.orbitAngle += dt * 2.6;
       if (ally.attackCooldown > 0) ally.attackCooldown -= dt;
 
-      // Phantom Swarm synergy: allies prioritize marked targets
       let target: Enemy | null = null;
       if (hasPhantomSwarm) {
         target = this.enemies.find((e) => e.markedTimer > 0) ?? null;
       }
       if (!target) {
-        target = this.findNearestEnemy(195, ally.x, ally.y);
+        target = this.findNearestEnemy(200, ally.x, ally.y);
       }
 
       const goalX = target ? target.x : this.playerX + Math.cos(ally.orbitAngle) * 52;
@@ -856,15 +920,16 @@ export class CrabEvoGame {
       const dx = goalX - ally.x;
       const dy = goalY - ally.y;
       const dist = Math.hypot(dx, dy) || 1;
-      const speed = target ? 255 : 210;
+      const speed = target ? 260 : 210;
       ally.x += (dx / dist) * Math.min(dist, speed * dt);
       ally.y += (dy / dist) * Math.min(dist, speed * dt);
 
       if (target && dist <= target.radius + ally.radius + 5 && ally.attackCooldown <= 0) {
         const thornBonus = hasThornSymbiosis ? Math.round(this.stats.defense * 0.9) : 0;
+        const ratio = ally.elite ? 0.52 : 0.42;
         this.damageEnemy(
           target,
-          Math.max(10, Math.round(this.stats.attack * 0.42) + thornBonus),
+          Math.max(10, Math.round(this.stats.attack * ratio * od) + thornBonus),
           false,
         );
         ally.attackCooldown = 0.68;
@@ -895,8 +960,25 @@ export class CrabEvoGame {
       for (const e of this.enemies) {
         if (Math.hypot(e.x - p.x, e.y - p.y) <= e.radius + p.radius) {
           this.damageEnemy(e, p.damage, false);
-          if (p.marksTarget) {
-            e.markedTimer = 4.0;
+          if (p.marksTarget) e.markedTimer = 4.0;
+          // 30pt Attack Range Apex: split into 2 mini needles on hit
+          if (p.canSplit) {
+            p.canSplit = false;
+            const baseAng = Math.atan2(p.vy, p.vx);
+            for (const offset of [-0.55, 0.55]) {
+              this.projectiles.push({
+                id: this.nextId++,
+                x: p.x,
+                y: p.y,
+                vx: Math.cos(baseAng + offset) * 340,
+                vy: Math.sin(baseAng + offset) * 340,
+                radius: 3.5,
+                damage: Math.round(p.damage * 0.55),
+                life: 0.55,
+                pierce: 0,
+                color: '#5eead4',
+              });
+            }
           }
           p.pierce -= 1;
           if (p.pierce < 0) {
@@ -910,6 +992,9 @@ export class CrabEvoGame {
 
   private updateEnemies(dt: number): void {
     const detectRadius = computeEnemyDetectRadius(this.stats.stealth);
+    const trackingSpeedFactor = computeEnemyTrackingSpeedFactor(this.stats.stealth);
+    const decoy = this.mossDecoys[0] ?? null;
+
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       if (e.hp <= 0) {
@@ -923,28 +1008,32 @@ export class CrabEvoGame {
       if (e.vulnerableTimer > 0) e.vulnerableTimer = Math.max(0, e.vulnerableTimer - dt);
       if (e.aggroLostTimer > 0) e.aggroLostTimer = Math.max(0, e.aggroLostTimer - dt);
 
-      const dx = this.playerX - e.x;
-      const dy = this.playerY - e.y;
+      const targetX = decoy && e.kind !== 'boss' ? decoy.x : this.playerX;
+      const targetY = decoy && e.kind !== 'boss' ? decoy.y : this.playerY;
+      const dx = targetX - e.x;
+      const dy = targetY - e.y;
       const dist = Math.hypot(dx, dy) || 1;
+      const playerDist = Math.hypot(this.playerX - e.x, this.playerY - e.y) || 1;
 
       const lostAggro =
+        !decoy &&
         e.kind !== 'boss' &&
-        (this.stealthTimer > 0 || e.aggroLostTimer > 0 || dist > detectRadius + 160);
+        (this.stealthTimer > 0 || e.aggroLostTimer > 0 || playerDist > detectRadius + 160);
 
       if (lostAggro) {
         const wander = Math.sin(e.wobble * 0.4 + e.id) * 1.4;
         e.x += Math.cos(wander) * e.speed * 0.42 * dt;
         e.y += Math.sin(wander) * e.speed * 0.42 * dt;
       } else {
-        e.x += (dx / dist) * e.speed * dt;
-        e.y += (dy / dist) * e.speed * dt;
+        const chaseFactor = e.kind === 'boss' ? 1 : trackingSpeedFactor;
+        e.x += (dx / dist) * e.speed * chaseFactor * dt;
+        e.y += (dy / dist) * e.speed * chaseFactor * dt;
 
-        // Hornets fire ranged stingers (can hit airborne players!)
-        if (e.kind === 'hornet' && dist < 290) {
+        if (e.kind === 'hornet' && playerDist < 290) {
           e.shootTimer -= dt;
           if (e.shootTimer <= 0) {
             e.shootTimer = 3.2;
-            const ang = Math.atan2(dy, dx);
+            const ang = Math.atan2(this.playerY - e.y, this.playerX - e.x);
             this.projectiles.push({
               id: this.nextId++,
               x: e.x,
@@ -961,12 +1050,11 @@ export class CrabEvoGame {
           }
         }
 
-        // Boss alternates Linear Charge & Cone Ground Slam red telegraphs
         if (e.kind === 'boss') {
           this.bossSkillTimer -= dt;
           if (this.bossSkillTimer <= 0 && this.bossTelegraphs.length === 0) {
             this.bossSkillTimer = 3.6;
-            const ang = Math.atan2(dy, dx);
+            const ang = Math.atan2(this.playerY - e.y, this.playerX - e.x);
             if (this.bossNextSkill === 'charge') {
               this.bossTelegraphs.push({
                 kind: 'charge',
@@ -996,7 +1084,6 @@ export class CrabEvoGame {
         }
       }
 
-      // Soft separation
       for (let j = i - 1; j >= Math.max(0, i - 8); j--) {
         const other = this.enemies[j];
         const sdx = e.x - other.x;
@@ -1010,23 +1097,22 @@ export class CrabEvoGame {
         }
       }
 
-      if (dist <= e.radius + 17) {
+      if (playerDist <= e.radius + 17) {
         this.handlePlayerHit(e);
       }
     }
   }
 
   private updateGems(dt: number): void {
-    const pickupRadius = 72;
     for (let i = this.gems.length - 1; i >= 0; i--) {
       const g = this.gems[i];
       const dx = this.playerX - g.x;
       const dy = this.playerY - g.y;
       const dist = Math.hypot(dx, dy);
-      if (dist <= pickupRadius) g.magnetized = true;
+      if (dist <= this.stats.pickupRadius) g.magnetized = true;
       if (g.magnetized && dist > 1) {
-        g.x += (dx / dist) * 360 * dt;
-        g.y += (dy / dist) * 360 * dt;
+        g.x += (dx / dist) * 370 * dt;
+        g.y += (dy / dist) * 370 * dt;
       }
       if (dist <= 22) {
         this.xp += Math.round(g.value * this.stats.xpBonus);
@@ -1038,17 +1124,24 @@ export class CrabEvoGame {
   }
 
   private damageEnemy(enemy: Enemy, amount: number, isCrit: boolean): void {
-    const vulnMult =
-      enemy.vulnerableTimer > 0
-        ? 1.15 + 0.03 * Math.max(0, this.stats.pathLevels.offense - 1)
-        : 1;
+    const vulnMult = enemy.vulnerableTimer > 0 ? 1.18 : 1;
     const finalAmt = Math.round(amount * vulnMult);
     enemy.hp -= finalAmt;
     enemy.hitFlash = 1;
-    if (this.stats.lifesteal > 0 && this.stats.hp < this.stats.maxHp) {
+
+    if (this.stats.lifesteal > 0) {
       const heal = finalAmt * this.stats.lifesteal;
-      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
+      const missing = this.stats.maxHp - this.stats.hp;
+      if (missing > 0) {
+        this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
+      } else if (getStatTier(this.stats, 'lifesteal') >= 1) {
+        // 15pt/30pt Lifesteal: overheal converts into temp shield!
+        const capRatio = getStatTier(this.stats, 'lifesteal') >= 2 ? 0.35 : 0.2;
+        const maxShield = Math.round(this.stats.maxHp * capRatio);
+        this.barrierShield = Math.min(maxShield, this.barrierShield + heal * 0.6);
+      }
     }
+
     this.spawnFloat(
       enemy.x + (Math.random() - 0.5) * 14,
       enemy.y - enemy.radius,
@@ -1059,11 +1152,30 @@ export class CrabEvoGame {
 
   private handleEnemyKilled(enemy: Enemy): void {
     this.kills += 1;
-    // Secondary Skill (Forest — 森靈庇護): 15% chance on kill to heal +4 HP
-    if (this.stats.secondaryPath === 'forest' && Math.random() < 0.15) {
-      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + 4);
-      this.spawnFloat(this.playerX, this.playerY - 22, '+4 露珠', '#86efac');
+
+    // Friendship charm chance: convert defeated small foes into temporary forest allies!
+    const charmChance = Math.min(0.42, this.stats.friendship * 0.004);
+    if (
+      enemy.kind !== 'boss' &&
+      charmChance > 0 &&
+      this.allies.length < 9 &&
+      Math.random() < charmChance
+    ) {
+      this.allies.push({
+        id: this.nextId++,
+        x: enemy.x,
+        y: enemy.y,
+        radius: 9,
+        damage: Math.round(this.stats.attack * 0.48),
+        orbitAngle: Math.random() * Math.PI * 2,
+        attackCooldown: 0,
+        life: 11,
+        tint: '#a3e635',
+        elite: getStatTier(this.stats, 'friendship') >= 2,
+      });
+      this.spawnFloat(enemy.x, enemy.y - 16, '感化護衛!', '#a3e635');
     }
+
     this.particles.emitBurst(
       enemy.x,
       enemy.y,
@@ -1085,7 +1197,7 @@ export class CrabEvoGame {
 
     if (enemy.kind === 'elite-venom') {
       this.pathChests.push({ id: this.nextId++, x: enemy.x, y: enemy.y, pulse: 0 });
-      this.spawnFloat(enemy.x, enemy.y - 24, '掉落：路線進化箱！', '#fde047');
+      this.spawnFloat(enemy.x, enemy.y - 24, '掉落：基因躍遷箱！', '#fde047');
     }
 
     if (enemy.kind === 'boss') {
@@ -1106,28 +1218,33 @@ export class CrabEvoGame {
   private applyDirectPlayerDamage(rawDamage: number): void {
     if (this.hitInvuln > 0) return;
     if (!this.debug.godMode) {
-      const fortressDR = this.fortressTimer > 0 ? 0.55 : 0;
+      const fortressDR = this.fortressTimer > 0 ? 0.52 : 0;
+      const hpTierDR =
+        getStatTier(this.stats, 'hp') >= 2 ? 0.16 : getStatTier(this.stats, 'hp') >= 1 ? 0.08 : 0;
       const armorMit = this.stats.defense / (this.stats.defense + 40);
-      const totalDR = Math.min(0.82, armorMit + fortressDR);
+      const totalDR = Math.min(0.84, armorMit + hpTierDR + fortressDR);
       let dmg = Math.max(2, Math.round(rawDamage * (1 - totalDR)));
 
-      // Secondary Skill (Defense — 自動護甲): absorb with Shell Barrier first
       if (this.barrierShield > 0) {
         const absorbed = Math.min(this.barrierShield, dmg);
         this.barrierShield -= absorbed;
         dmg -= absorbed;
         if (this.barrierShield <= 0) {
-          // Barrier shattered -> AoE thorn burst + knockback!
           this.audio.playShieldBreak();
           const burstDmg = Math.max(18, computeThornsDamage(rawDamage, this.stats, true));
           this.particles.emitBurst(this.playerX, this.playerY, '#fbbf24', 20, 80, 240, 2.5, 5, 0.4);
-          this.spawnFloat(this.playerX, this.playerY - 28, '護甲反震!', '#fbbf24');
+          this.spawnFloat(this.playerX, this.playerY - 28, '護盾反震!', '#fbbf24');
+          // 30pt Shield Rate Apex: heal 10% maxHp on shield break
+          if (getStatTier(this.stats, 'shieldRate') >= 2) {
+            const heal = Math.round(this.stats.maxHp * 0.1);
+            this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
+          }
           for (const e of this.enemies) {
             const dist = Math.hypot(e.x - this.playerX, e.y - this.playerY);
-            if (dist <= 90 + e.radius) {
+            if (dist <= 95 + e.radius) {
               this.damageEnemy(e, burstDmg, false);
               const ang = Math.atan2(e.y - this.playerY, e.x - this.playerX);
-              const push = e.kind === 'boss' ? 12 : 48;
+              const push = e.kind === 'boss' ? 12 : 52;
               e.x += Math.cos(ang) * push;
               e.y += Math.sin(ang) * push;
             }
@@ -1142,7 +1259,24 @@ export class CrabEvoGame {
         this.spawnFloat(this.playerX, this.playerY - 22, `-${dmg}`, '#fb7185');
       }
     }
+
     this.hitInvuln = 0.55;
+
+    // 30pt Friendship Apex: Elite Beetle Guardian Sacrifice saves from lethal hit once every 20s!
+    if (
+      this.stats.hp <= 0 &&
+      getStatTier(this.stats, 'friendship') >= 2 &&
+      this.guardianSaveCooldown <= 0
+    ) {
+      this.guardianSaveCooldown = 20;
+      this.stats.hp = Math.round(this.stats.maxHp * 0.28);
+      this.hitInvuln = 1.4;
+      this.audio.playVictory();
+      this.particles.emitBurst(this.playerX, this.playerY, '#a3e635', 28, 90, 260, 3, 6, 0.55);
+      this.spawnFloat(this.playerX, this.playerY - 36, '百蟲護主！免死一次', '#a3e635');
+      return;
+    }
+
     if (this.stats.hp <= 0) {
       this.phase = 'gameover';
       this.audio.playGameOver();
@@ -1154,35 +1288,35 @@ export class CrabEvoGame {
   }
 
   private handlePlayerHit(attacker: Enemy): void {
-    // Airborne immunity against ground enemy contact (ranged projectiles still hit)
     if (this.flightTimer > 0) return;
     if (this.hitInvuln > 0) return;
     this.applyDirectPlayerDamage(attacker.damage);
 
     const thorns = computeThornsDamage(attacker.damage, this.stats, this.fortressTimer > 0);
     if (thorns > 0) {
+      const defTier = getStatTier(this.stats, 'defense');
+      const radius = defTier >= 2 ? 125 : 78;
       for (const e of this.enemies) {
-        if (Math.hypot(e.x - this.playerX, e.y - this.playerY) <= 78 + e.radius) {
+        const dist = Math.hypot(e.x - this.playerX, e.y - this.playerY);
+        if (dist <= radius + e.radius) {
           this.damageEnemy(e, thorns, false);
+          if (defTier >= 2 && e.kind !== 'boss') {
+            const ang = Math.atan2(e.y - this.playerY, e.x - this.playerX);
+            e.x += Math.cos(ang) * 32;
+            e.y += Math.sin(ang) * 32;
+          }
         }
       }
-      this.particles.emitBurst(this.playerX, this.playerY, '#f59e0b', 12, 60, 180, 2, 4.5, 0.32);
+      this.particles.emitBurst(this.playerX, this.playerY, '#f59e0b', 14, 60, 190, 2, 4.5, 0.35);
       this.spawnFloat(attacker.x, attacker.y - 20, `THORN ${thorns}`, '#fbbf24');
     }
   }
 
-  /**
-   * Phase 2: Forest World Interactions
-   * - Fruits: heal if hurt, or 5s Sated Frenzy (+30% attack speed) when full HP
-   * - Owl: spawns every 40s on a Great Tree; startling drops XP & triggers full-map XP magnet
-   * - Bushes: 0.5s dwell drops enemy aggro & grants 1 Ambush Buff (+30% range, +50% dmg)
-   * - Great Trees: with insect wings (Agility/Forest Lv.2), auto-takeoff for 4s (zoom 0.75)
-   */
   private updateWorldInteractions(dt: number): void {
     const swarmEcoBoost = this.survivalTime >= 120 ? 1.45 : 1;
     const ecoRate = this.stats.ecoSpawnBonus * swarmEcoBoost;
 
-    // 1. Fruit trees
+    // 1. Fruits
     for (const fruit of this.fruits) {
       if (fruit.respawnTimer > 0) {
         fruit.respawnTimer = Math.max(0, fruit.respawnTimer - dt * ecoRate);
@@ -1204,7 +1338,7 @@ export class CrabEvoGame {
       }
     }
 
-    // 2. Owl (40s cycle on a Great Tree -> XP burst + Full-Map Magnet)
+    // 2. Owl (40s cycle -> XP burst + Full-Map Magnet)
     if (this.owl.active) {
       this.owl.bob += dt * 5;
       this.owl.life -= dt;
@@ -1225,10 +1359,7 @@ export class CrabEvoGame {
             magnetized: true,
           });
         }
-        // Full-map XP magnet!
-        for (const g of this.gems) {
-          g.magnetized = true;
-        }
+        for (const g of this.gems) g.magnetized = true;
       }
     } else {
       this.owlSpawnTimer -= dt * ecoRate;
@@ -1240,8 +1371,8 @@ export class CrabEvoGame {
       }
     }
 
-    // 3. Bushes (0.5s dwell -> 0.3s with Forest secondary skill)
-    const bushThreshold = this.stats.secondaryPath === 'forest' ? 0.3 : 0.5;
+    // 3. Bushes (0.5s dwell -> 0.3s at Stealth >= 15 pts)
+    const bushThreshold = getStatTier(this.stats, 'stealth') >= 1 ? 0.3 : 0.5;
     const inBush = this.bushes.some(
       (b) => Math.hypot(this.playerX - b.x, this.playerY - b.y) <= b.radius,
     );
@@ -1263,17 +1394,23 @@ export class CrabEvoGame {
       this.bushAmbushGranted = false;
     }
 
-    // 4. Great Trees + Insect Wings -> 4s Flight
+    // 4. Great Trees + Wings (MoveSpeed >= 15 -> 4s flight; >= 30 -> 6s Apex flight!)
     if (hasInsectWings(this.stats) && this.flightTimer <= 0 && this.flightCooldown <= 0) {
       const hitTree = this.greatTrees.find(
         (t) => Math.hypot(this.playerX - t.x, this.playerY - t.y) <= t.radius + 14,
       );
       if (hitTree) {
-        this.flightTimer = 4.0;
-        this.flightCooldown = 7.0;
+        const apexWings = hasApexWings(this.stats);
+        this.flightTimer = apexWings ? 6.0 : 4.0;
+        this.flightCooldown = apexWings ? 3.5 : 7.0;
         this.audio.playSkill();
         this.particles.emitBurst(this.playerX, this.playerY, '#bef264', 18, 60, 180, 2.5, 5, 0.45);
-        this.spawnFloat(this.playerX, this.playerY - 32, '展翅飛空 4s!', '#38bdf8');
+        this.spawnFloat(
+          this.playerX,
+          this.playerY - 32,
+          apexWings ? '疾風皇翼飛空 6s!' : '展翅飛空 4s!',
+          '#38bdf8',
+        );
       }
     }
   }
@@ -1305,7 +1442,6 @@ export class CrabEvoGame {
     const progress = Math.min(1, this.survivalTime / BOSS_TIME_SECONDS);
     const spawnDist = Math.max(this.width, this.height) * 0.62;
 
-    // 0:00-1:00 築基期 (soft mites) | 1:00-2:00 成型期 (hornets + brutes) | 2:00-3:00 狂潮期 (high density)
     const count =
       this.survivalTime < 60
         ? 2
@@ -1384,15 +1520,12 @@ export class CrabEvoGame {
       c.pulse += dt * 5;
       if (Math.hypot(this.playerX - c.x, this.playerY - c.y) <= 30) {
         this.pathChests.splice(i, 1);
-        const primary = getDominantPath(this.stats);
-        const secondary = getSecondaryPath(this.stats);
-        // Upgrade secondary if below Lv.2 to help unlock synergy, else upgrade primary
-        const targetPath = secondary && this.stats.pathLevels[secondary] < 2 ? secondary : primary;
-        applyEvolutionCard(this.stats, `path-${targetPath}`);
+        const statId = pickGeneLeapStat(this.stats);
+        addStatPoints(this.stats, statId, 10);
         this.syncPermanentAllies();
         this.audio.playVictory();
-        this.particles.emitBurst(c.x, c.y, '#fde047', 24, 70, 240, 3, 6, 0.55);
-        this.spawnFloat(c.x, c.y - 24, `路線進化箱 +1！`, '#fde047');
+        this.particles.emitBurst(c.x, c.y, '#fde047', 26, 70, 240, 3, 6, 0.55);
+        this.spawnFloat(c.x, c.y - 24, `基因躍遷 +10！`, '#fde047');
       }
     }
   }
@@ -1404,18 +1537,15 @@ export class CrabEvoGame {
       tg.timer -= dt;
       if (tg.timer > 0) continue;
 
-      // Execute telegraphed attack!
       this.bossTelegraphs.splice(i, 1);
       this.shakeTimer = 0.25;
       this.audio.playHit();
 
       if (tg.kind === 'charge') {
-        // Boss lunges along the red corridor
         if (boss) {
           boss.x = tg.x + Math.cos(tg.angle) * (tg.length * 0.72);
           boss.y = tg.y + Math.sin(tg.angle) * (tg.length * 0.72);
         }
-        // Check if player is inside corridor (airborne flight dodges ground charge!)
         if (this.flightTimer <= 0) {
           const rx = this.playerX - tg.x;
           const ry = this.playerY - tg.y;
@@ -1426,7 +1556,6 @@ export class CrabEvoGame {
           }
         }
       } else {
-        // Cone ground slam
         this.particles.emitBurst(
           tg.x + Math.cos(tg.angle) * 90,
           tg.y + Math.sin(tg.angle) * 90,
@@ -1496,7 +1625,7 @@ export class CrabEvoGame {
   }
 
   private spawnFloat(x: number, y: number, text: string, color: string): void {
-    this.floatingNums.push({ x, y, text, color, life: 0.65, maxLife: 0.65 });
+    this.floatingNums.push({ x, y, text, color, life: 0.7, maxLife: 0.7 });
   }
 
   private render(): void {
@@ -1524,6 +1653,19 @@ export class CrabEvoGame {
     this.renderForestLandmarks(ctx);
     this.renderBossTelegraphs(ctx);
     this.renderPathChests(ctx);
+
+    for (const decoy of this.mossDecoys) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.25, decoy.life / decoy.maxLife);
+      ctx.fillStyle = '#4ade80';
+      ctx.strokeStyle = '#ecfccb';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(decoy.x, decoy.y, 16, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
 
     for (const g of this.gems) {
       ctx.fillStyle = '#fde047';
@@ -1580,8 +1722,8 @@ export class CrabEvoGame {
       ctx.beginPath();
       ctx.arc(0, 0, ally.radius, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#ecfccb';
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = ally.elite ? '#fde047' : '#ecfccb';
+      ctx.lineWidth = ally.elite ? 2.2 : 1.4;
       ctx.stroke();
       ctx.restore();
     }
@@ -1615,7 +1757,6 @@ export class CrabEvoGame {
       ctx.beginPath();
       ctx.arc(this.playerX, this.playerY, 17, 0, Math.PI * 2);
       ctx.stroke();
-
       ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
@@ -1626,7 +1767,6 @@ export class CrabEvoGame {
 
     ctx.restore();
 
-    // Screen-edge directional arrow for Owl
     if (this.owl.active && this.phase === 'playing') {
       const arrow = computeEdgeArrow(
         this.owl.x,
@@ -1668,19 +1808,15 @@ export class CrabEvoGame {
       ctx.save();
       ctx.translate(tg.x, tg.y);
       ctx.rotate(tg.angle);
-
       if (tg.kind === 'charge') {
-        // Red corridor warning + filling charge bar
         ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
         ctx.strokeStyle = 'rgba(248, 113, 113, 0.9)';
         ctx.lineWidth = 2.5;
         ctx.fillRect(0, -tg.width * 0.5, tg.length, tg.width);
         ctx.strokeRect(0, -tg.width * 0.5, tg.length, tg.width);
-
         ctx.fillStyle = 'rgba(239, 68, 68, 0.45)';
         ctx.fillRect(0, -tg.width * 0.5, tg.length * progress, tg.width);
       } else {
-        // Red sector cone ground-slam warning + expanding fill
         ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
         ctx.strokeStyle = 'rgba(248, 113, 113, 0.92)';
         ctx.lineWidth = 2.5;
@@ -1690,7 +1826,6 @@ export class CrabEvoGame {
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-
         ctx.fillStyle = 'rgba(239, 68, 68, 0.48)';
         ctx.beginPath();
         ctx.moveTo(0, 0);
@@ -1728,7 +1863,6 @@ export class CrabEvoGame {
     const isFlying = this.flightTimer > 0;
     const pulse = 0.55 + Math.sin(this.survivalTime * 6) * 0.35;
 
-    // Bushes (leafy ambush cover)
     for (const b of this.bushes) {
       ctx.save();
       ctx.translate(b.x, b.y);
@@ -1746,7 +1880,6 @@ export class CrabEvoGame {
       ctx.restore();
     }
 
-    // Great Trees (take-off canopies)
     for (const t of this.greatTrees) {
       ctx.save();
       ctx.translate(t.x, t.y);
@@ -1764,7 +1897,6 @@ export class CrabEvoGame {
       ctx.restore();
     }
 
-    // Fruits (heal / full-HP frenzy; highlighted in flight!)
     for (const f of this.fruits) {
       if (f.respawnTimer > 0) continue;
       ctx.save();
@@ -1790,7 +1922,6 @@ export class CrabEvoGame {
       ctx.restore();
     }
 
-    // Owl perched on a Great Tree
     if (this.owl.active) {
       ctx.save();
       ctx.translate(this.owl.x, this.owl.y + Math.sin(this.owl.bob) * 4);
@@ -1896,7 +2027,6 @@ export class CrabEvoGame {
     ctx.save();
     ctx.translate(this.playerX, this.playerY);
     if (this.flightTimer > 0) {
-      // Soft ground shadow beneath flying crab
       ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
       ctx.beginPath();
       ctx.ellipse(0, 18, 16, 9, 0, 0, Math.PI * 2);
@@ -1925,26 +2055,28 @@ export class CrabEvoGame {
 
     const dominant = getDominantPath(this.stats);
     const shellColor = PATH_COLORS[dominant];
+    const defTier = getStatTier(this.stats, 'defense');
+    const atkTier = getStatTier(this.stats, 'attack');
     const isHeavyBeetle = hasSynergy(this.stats, 'heavy-beetle');
     const isMantis = hasSynergy(this.stats, 'mantis-raid');
     const isAmbushJaws = hasSynergy(this.stats, 'ambush-jaws');
     const isVenomStorm = hasSynergy(this.stats, 'venom-storm');
 
-    // Thorn ring (Defense path / Heavy Beetle gold / Venom Storm green glow)
-    if (this.stats.pathLevels.defense > 0 || this.fortressTimer > 0) {
+    // Leather / Gold-Spiked Thorn Ring (Defense >= 15pt / 30pt or Fortress)
+    if (defTier >= 1 || this.fortressTimer > 0) {
       ctx.save();
       ctx.strokeStyle = isVenomStorm
         ? '#34d399'
-        : isHeavyBeetle || this.fortressTimer > 0
+        : defTier >= 2 || isHeavyBeetle || this.fortressTimer > 0
           ? '#fbbf24'
-          : 'rgba(217, 155, 38, 0.65)';
-      ctx.lineWidth = this.fortressTimer > 0 || isVenomStorm ? 3.2 : 2;
-      const spikes = 8 + this.stats.pathLevels.defense * 2;
+          : '#b45309'; // Leather armor amber-brown at 15pt
+      ctx.lineWidth = defTier >= 2 || this.fortressTimer > 0 ? 3.2 : 2.2;
+      const spikes = defTier >= 2 ? 14 : 10;
       const r = 24;
       ctx.beginPath();
       for (let i = 0; i < spikes * 2; i++) {
         const a = (i * Math.PI) / spikes + this.survivalTime * 1.6;
-        const rad = i % 2 === 0 ? r + 6 : r - 1;
+        const rad = i % 2 === 0 ? r + (defTier >= 2 ? 8 : 5) : r - 1;
         if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
         else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
       }
@@ -1953,18 +2085,19 @@ export class CrabEvoGame {
       ctx.restore();
     }
 
-    // Translucent Insect Wings (unlocked at Agility Lv.2 or Forest Lv.2)
+    // Translucent Insect Wings (MoveSpeed >= 15pt) -> Golden-Teal Apex Wings (>= 30pt)
     if (hasInsectWings(this.stats)) {
-      const flap = Math.sin(this.survivalTime * 22) * 0.22;
+      const apexWings = hasApexWings(this.stats);
+      const flap = Math.sin(this.survivalTime * (apexWings ? 28 : 22)) * 0.24;
       ctx.save();
-      ctx.fillStyle = 'rgba(217, 249, 157, 0.34)';
-      ctx.strokeStyle = 'rgba(236, 253, 245, 0.65)';
-      ctx.lineWidth = 1.2;
+      ctx.fillStyle = apexWings ? 'rgba(56, 189, 248, 0.42)' : 'rgba(217, 249, 157, 0.34)';
+      ctx.strokeStyle = apexWings ? '#fde047' : 'rgba(236, 253, 245, 0.65)';
+      ctx.lineWidth = apexWings ? 1.8 : 1.2;
       for (const side of [-1, 1]) {
         ctx.save();
         ctx.rotate(side * (0.45 + flap));
         ctx.beginPath();
-        ctx.ellipse(side * 16, 4, 15, 7, side * 0.2, 0, Math.PI * 2);
+        ctx.ellipse(side * (apexWings ? 19 : 16), 4, apexWings ? 19 : 15, apexWings ? 9 : 7, side * 0.2, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.restore();
@@ -1976,7 +2109,7 @@ export class CrabEvoGame {
     ctx.strokeStyle = '#9a3412';
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
-    const legStretch = 1 + this.stats.pathLevels.agility * 0.08;
+    const legStretch = 1 + Math.min(0.4, this.stats.statPoints.moveSpeed * 0.012);
     for (const side of [-1, 1]) {
       for (let i = -1; i <= 1; i++) {
         const swing = Math.sin(this.walkCycle + i * 1.3 + side) * 4;
@@ -1987,10 +2120,10 @@ export class CrabEvoGame {
       }
     }
 
-    // Pincers (Crimson for Heavy Beetle / Elongated for Mantis / Moss-veined for Ambush Jaws)
-    const clawScale = 1 + this.stats.pathLevels.offense * 0.16;
-    const clawLenY = isMantis ? 1.55 : 1;
-    ctx.fillStyle = isHeavyBeetle || this.stats.pathLevels.offense > 0 ? '#dc2626' : '#ea580c';
+    // Pincers (grow larger at Attack >= 15pt / 30pt Emperor Claws)
+    const clawScale = atkTier >= 2 ? 1.48 : atkTier >= 1 ? 1.26 : 1.05;
+    const clawLenY = isMantis ? 1.5 : 1;
+    ctx.fillStyle = atkTier >= 2 ? '#b91c1c' : atkTier >= 1 || isHeavyBeetle ? '#dc2626' : '#ea580c';
     for (const side of [-1, 1]) {
       ctx.save();
       ctx.translate(side * 15, -13);
@@ -2000,24 +2133,25 @@ export class CrabEvoGame {
       ctx.lineTo(0, 0);
       ctx.closePath();
       ctx.fill();
-      if (isAmbushJaws) {
-        ctx.strokeStyle = '#84cc16';
-        ctx.lineWidth = 1.8;
+      if (isAmbushJaws || atkTier >= 2) {
+        ctx.strokeStyle = isAmbushJaws ? '#84cc16' : '#fde047';
+        ctx.lineWidth = 1.6;
         ctx.stroke();
       }
       ctx.restore();
     }
 
-    // Carapace
+    // Carapace (with thicker leather rim if Defense >= 15)
     ctx.fillStyle = shellColor;
-    ctx.strokeStyle = '#fef3c7';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = defTier >= 1 ? '#fde68a' : '#fef3c7';
+    ctx.lineWidth = defTier >= 1 ? 3 : 2;
     ctx.beginPath();
     ctx.ellipse(0, 0, 18, 14, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    if (this.stats.pathLevels.forest > 0) {
+    // Mossy leaf crown when Regen >= 15pt or Forest dominant
+    if (getStatTier(this.stats, 'regen') >= 1 || this.stats.pathPoints.forest >= 15) {
       ctx.fillStyle = '#84cc16';
       ctx.beginPath();
       ctx.ellipse(-5, 2, 6, 3.5, -0.5, 0, Math.PI * 2);
@@ -2056,8 +2190,15 @@ export class CrabEvoGame {
                 : '#4d7c0f';
 
     ctx.fillStyle = fill;
-    ctx.strokeStyle = e.markedTimer > 0 ? '#a3e635' : e.kind === 'boss' ? '#fbbf24' : '#142016';
-    ctx.lineWidth = e.markedTimer > 0 || e.kind === 'boss' ? 3 : 2;
+    ctx.strokeStyle =
+      e.markedTimer > 0
+        ? '#a3e635'
+        : e.vulnerableTimer > 0
+          ? '#ef4444'
+          : e.kind === 'boss'
+            ? '#fbbf24'
+            : '#142016';
+    ctx.lineWidth = e.markedTimer > 0 || e.vulnerableTimer > 0 || e.kind === 'boss' ? 3 : 2;
 
     const bob = Math.sin(e.wobble) * 1.5;
     ctx.beginPath();

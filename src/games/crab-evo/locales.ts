@@ -17,12 +17,11 @@ export type CrabTextKey =
   | 'kills'
   | 'level'
   | 'bossName'
-  | 'eliteName'
   | 'levelUpTitle'
   | 'levelUpHint'
   | 'hintControls'
-  | 'slot_path'
-  | 'slot_combat'
+  | 'slot_primary-stat'
+  | 'slot_cross-stat'
   | 'slot_eco'
   | 'path_offense'
   | 'path_defense'
@@ -32,51 +31,47 @@ export type CrabTextKey =
   | 'skill_defense'
   | 'skill_agility'
   | 'skill_forest'
-  | 'subskill_offense'
-  | 'subskill_defense'
-  | 'subskill_agility'
-  | 'subskill_forest'
   | 'syn_heavy-beetle'
   | 'syn_mantis-raid'
   | 'syn_ambush-jaws'
   | 'syn_venom-storm'
   | 'syn_thorn-symbiosis'
   | 'syn_phantom-swarm'
-  | 'card_path-offense_name'
-  | 'card_path-offense_desc'
-  | 'card_path-defense_name'
-  | 'card_path-defense_desc'
-  | 'card_path-agility_name'
-  | 'card_path-agility_desc'
-  | 'card_path-forest_name'
-  | 'card_path-forest_desc'
   | 'card_stat-attack_name'
   | 'card_stat-attack_desc'
-  | 'card_stat-attackSpeed_name'
-  | 'card_stat-attackSpeed_desc'
-  | 'card_stat-attackCount_name'
-  | 'card_stat-attackCount_desc'
-  | 'card_stat-attackRange_name'
-  | 'card_stat-attackRange_desc'
   | 'card_stat-lifesteal_name'
   | 'card_stat-lifesteal_desc'
+  | 'card_stat-crit_name'
+  | 'card_stat-crit_desc'
   | 'card_stat-hp_name'
   | 'card_stat-hp_desc'
   | 'card_stat-defense_name'
   | 'card_stat-defense_desc'
-  | 'card_eco-moveSpeed_name'
-  | 'card_eco-moveSpeed_desc'
-  | 'card_eco-stealth_name'
-  | 'card_eco-stealth_desc'
+  | 'card_stat-shieldRate_name'
+  | 'card_stat-shieldRate_desc'
+  | 'card_stat-attackSpeed_name'
+  | 'card_stat-attackSpeed_desc'
+  | 'card_stat-moveSpeed_name'
+  | 'card_stat-moveSpeed_desc'
+  | 'card_stat-attackRange_name'
+  | 'card_stat-attackRange_desc'
+  | 'card_stat-stealth_name'
+  | 'card_stat-stealth_desc'
+  | 'card_stat-friendship_name'
+  | 'card_stat-friendship_desc'
+  | 'card_stat-regen_name'
+  | 'card_stat-regen_desc'
   | 'card_eco-xpBonus_name'
   | 'card_eco-xpBonus_desc'
   | 'card_eco-worldRate_name'
-  | 'card_eco-worldRate_desc';
+  | 'card_eco-worldRate_desc'
+  | 'card_eco-magnet_name'
+  | 'card_eco-magnet_desc';
 
 export const CRAB_LOCALES: Record<HubLocale, Record<CrabTextKey, string>> = {
   'zh-TW': {
     title: '森林之王',
-    subtitle: '森海演化生存・雙路線共鳴・飛空探索與首領戰',
+    subtitle: '12 項數值驅動演化・15/30/45+ 進階蛻變・飛空與首領戰',
     play: '踏入森林',
     resume: '繼續生存',
     restart: '重新演化',
@@ -84,20 +79,19 @@ export const CRAB_LOCALES: Record<HubLocale, Record<CrabTextKey, string>> = {
     paused: '暫停中',
     gameOver: '演化終止',
     victoryTitle: '森林之王誕生！',
-    victoryDesc: '你擊敗了 3:00 森海巨顎領主！要繼續挑戰無盡演化嗎？',
-    enterEndless: '繼續進入無盡模式',
+    victoryDesc: '你擊敗了 3:00 森海巨顎領主！要繼續挑戰無盡超限演化嗎？',
+    enterEndless: '進入無盡超限模式',
     bestTime: '最長生存',
     clears: '通關次數',
     kills: '擊敗數',
     level: '等級',
     bossName: '森海巨顎領主',
-    eliteName: '菁英毒甲蟲',
-    levelUpTitle: '選擇演化卡片',
-    levelUpHint: '槽位固定：路線進化 / 核心戰鬥 / 生態機動（雙路線 Lv.2 解鎖共鳴）',
-    hintControls: '單指搖桿走位・自動攻擊・樹叢伏擊・有翼穿大樹起飛',
-    slot_path: '路線卡',
-    slot_combat: '核心戰鬥',
-    slot_eco: '生態機動',
+    levelUpTitle: '強化數值與環境',
+    levelUpHint: '無路線卡！單項達 15 點長出器官，達 30 點極限蛻變',
+    hintControls: '單指搖桿走位・自動攻擊・數值達標自動長出皮甲、翅膀與毒針',
+    'slot_primary-stat': '主線數值',
+    'slot_cross-stat': '跨線數值',
+    slot_eco: '環境生態',
     path_offense: '巨鉗猛攻',
     path_defense: '棘甲壁壘',
     path_agility: '疾行遠程',
@@ -106,50 +100,46 @@ export const CRAB_LOCALES: Record<HubLocale, Record<CrabTextKey, string>> = {
     skill_defense: '反甲堡壘',
     skill_agility: '疾風棘射',
     skill_forest: '森隱呼喚',
-    subskill_offense: '副：裂甲追擊',
-    subskill_defense: '副：自動護甲',
-    subskill_agility: '副：滑步毒針',
-    subskill_forest: '副：森靈庇護',
     'syn_heavy-beetle': '重裝甲蟲',
     'syn_mantis-raid': '螳螂突襲',
     'syn_ambush-jaws': '伏擊巨顎',
     'syn_venom-storm': '毒刺風暴',
     'syn_thorn-symbiosis': '荊棘共生',
     'syn_phantom-swarm': '幽影蜂群',
-    'card_path-offense_name': '巨鉗猛攻路線 +1',
-    'card_path-offense_desc': '強化近戰巨鉗威力與範圍，推進攻系外觀與共鳴',
-    'card_path-defense_name': '棘甲壁壘路線 +1',
-    'card_path-defense_desc': '提升血量、防禦與尖刺反傷，推進防系外觀與共鳴',
-    'card_path-agility_name': '疾行遠程路線 +1',
-    'card_path-agility_desc': '強化自動毒針與移速，Lv.2 解鎖飛空薄翅',
-    'card_path-forest_name': '森林之友路線 +1',
-    'card_path-forest_desc': '召喚森林甲蟲護衛與提升隱匿，Lv.2 解鎖飛空薄翅',
-    'card_stat-attack_name': '攻擊力強化',
-    'card_stat-attack_desc': '攻擊力 +20% 並額外 +4',
-    'card_stat-attackSpeed_name': '攻擊速度',
-    'card_stat-attackSpeed_desc': '自動普攻與遠程頻率 +18%',
-    'card_stat-attackCount_name': '攻擊數量 +1',
-    'card_stat-attackCount_desc': '增加額外揮擊／毒針發射數量',
-    'card_stat-attackRange_name': '攻擊範圍',
-    'card_stat-attackRange_desc': '巨鉗揮砍與鎖敵半徑 +14',
-    'card_stat-lifesteal_name': '攻擊吸血',
-    'card_stat-lifesteal_desc': '攻擊命中時回復造成傷害的 6% 血量',
-    'card_stat-hp_name': '生命強化',
-    'card_stat-hp_desc': '最大血量 +40 並立即回復 40 點',
-    'card_stat-defense_name': '甲殼防禦',
-    'card_stat-defense_desc': '防禦力 +7，減免傷害並提高反傷基數',
-    'card_eco-moveSpeed_name': '移動速度',
-    'card_eco-moveSpeed_desc': '移動速度 +22，更好拉扯與閃避紅圈',
-    'card_eco-stealth_name': '隱匿值強化',
-    'card_eco-stealth_desc': '隱匿值 +18，縮小怪物偵測半徑並加快脫戰',
-    'card_eco-xpBonus_name': '怪物經驗加成',
+    'card_stat-attack_name': '攻擊力 (+5 攻)',
+    'card_stat-attack_desc': '攻擊力 +7｜15 點：每 3 擊破甲追擊｜30 點：普攻震波劍氣',
+    'card_stat-lifesteal_name': '攻擊吸血 (+5 攻)',
+    'card_stat-lifesteal_desc': '吸血 +5%｜15 點：滿血溢流轉護盾｜30 點：高上限嗜血盾',
+    'card_stat-crit_name': '爆擊率 (+5 攻)',
+    'card_stat-crit_desc': '爆擊率 +10%｜15 點：210% 裂甲爆擊｜30 點：250% 處決巨顎',
+    'card_stat-hp_name': '血量強化 (+5 防)',
+    'card_stat-hp_desc': '血量 +36｜15 點：厚重背甲減傷｜30 點：不滅岩甲高減傷',
+    'card_stat-defense_name': '防禦力 (+5 防)',
+    'card_stat-defense_desc': '防禦 +5｜15 點：皮甲棘刺範圍反傷｜30 點：金刺重甲大範圍震退',
+    'card_stat-shieldRate_name': '護盾生成速度 (+5 防)',
+    'card_stat-shieldRate_desc': '護盾 CD 縮短｜15 點：自動琥珀盾｜30 點：破盾回血反震',
+    'card_stat-attackSpeed_name': '攻速強化 (+5 敏)',
+    'card_stat-attackSpeed_desc': '攻速提升｜15 點：疾風連擊加速｜30 點：35% 狂嵐雙重打擊',
+    'card_stat-moveSpeed_name': '移動速度 (+5 敏)',
+    'card_stat-moveSpeed_desc': '移速 +18｜15 點：長出昆蟲薄翅飛空 4s｜30 點：疾風皇翼 6s 灑風刃',
+    'card_stat-attackRange_name': '攻擊距離 (+5 敏)',
+    'card_stat-attackRange_desc': '距離 +12｜15 點：自動遠程毒針｜30 點：貫穿分裂毒刺',
+    'card_stat-stealth_name': '隱匿值 (+5 森)',
+    'card_stat-stealth_desc': '降低小怪追蹤速度｜15 點：0.3s 樹叢伏擊｜30 點：破隱留林間誘餌',
+    'card_stat-friendship_name': '友好值 (+5 森)',
+    'card_stat-friendship_desc': '提高感化小怪機率｜15 點：2 隻甲蟲護衛｜30 點：4 隻菁英甲蟲＋免死護主',
+    'card_stat-regen_name': '血量恢復力 (+5 森)',
+    'card_stat-regen_desc': '回血 +1.8/s｜15 點：苔蘚葉冠再生｜30 點：每 6 秒古樹生機脈衝',
+    'card_eco-xpBonus_name': '環境：豐饒經驗',
     'card_eco-xpBonus_desc': '所有經驗球獲取量 +25%',
-    'card_eco-worldRate_name': '生態豐饒',
-    'card_eco-worldRate_desc': '果實再生與貓頭鷹出現頻率 +30%',
+    'card_eco-worldRate_name': '環境：生態繁盛',
+    'card_eco-worldRate_desc': '樹木果實再生與貓頭鷹出現率 +30%',
+    'card_eco-magnet_name': '環境：森海磁場',
+    'card_eco-magnet_desc': '經驗拾取範圍 +28 並立即吸取周圍散落經驗',
   },
   en: {
     title: 'FOREST KING',
-    subtitle: 'Wild Evolution Survival · Dual Synergies · Flight & Bosses',
+    subtitle: '12-Stat Organic Evolution · 15/30/45+ Apex Tiers · Flight & Bosses',
     play: 'ENTER FOREST',
     resume: 'RESUME',
     restart: 'RETRY',
@@ -157,20 +147,19 @@ export const CRAB_LOCALES: Record<HubLocale, Record<CrabTextKey, string>> = {
     paused: 'PAUSED',
     gameOver: 'EXTINCT',
     victoryTitle: 'FOREST KING CROWNED!',
-    victoryDesc: 'You defeated the 3:00 Mire Leviathan! Enter Endless Mode?',
-    enterEndless: 'ENTER ENDLESS MODE',
+    victoryDesc: 'You defeated the 3:00 Mire Leviathan! Enter Endless Overdrive?',
+    enterEndless: 'ENDLESS OVERDRIVE',
     bestTime: 'BEST TIME',
     clears: 'CLEARS',
     kills: 'KILLS',
     level: 'LVL',
     bossName: 'MIRE LEVIATHAN',
-    eliteName: 'ELITE VENOM BEETLE',
-    levelUpTitle: 'CHOOSE EVOLUTION',
-    levelUpHint: 'Fixed slots: Path / Combat / Eco (Any two paths Lv.2 = Synergy)',
-    hintControls: 'Drag to move · Auto-attack · Bush ambush · Fly through Great Trees',
-    slot_path: 'PATH',
-    slot_combat: 'COMBAT',
-    slot_eco: 'ECO',
+    levelUpTitle: 'EVOLVE STATS & WORLD',
+    levelUpHint: 'No path cards! Reach 15 pts to awaken organs, 30 pts for Apex form',
+    hintControls: 'Drag to move · Auto-attack · Stats evolve armor, wings & spines',
+    'slot_primary-stat': 'PRIMARY',
+    'slot_cross-stat': 'CROSS-PATH',
+    slot_eco: 'WORLD',
     path_offense: 'Titan Claws',
     path_defense: 'Thorn Shell',
     path_agility: 'Swift Spines',
@@ -179,45 +168,41 @@ export const CRAB_LOCALES: Record<HubLocale, Record<CrabTextKey, string>> = {
     skill_defense: 'Thorn Fortress',
     skill_agility: 'Gale Volley',
     skill_forest: 'Forest Veil',
-    subskill_offense: 'Sub: Rending Cleave',
-    subskill_defense: 'Sub: Shell Barrier',
-    subskill_agility: 'Sub: Skitter Spines',
-    subskill_forest: 'Sub: Forest Wisp',
     'syn_heavy-beetle': 'Heavy Beetle',
     'syn_mantis-raid': 'Mantis Raid',
     'syn_ambush-jaws': 'Ambush Jaws',
     'syn_venom-storm': 'Venom Storm',
     'syn_thorn-symbiosis': 'Thorn Symbiosis',
     'syn_phantom-swarm': 'Phantom Swarm',
-    'card_path-offense_name': 'Titan Claws +1',
-    'card_path-offense_desc': 'Boosts melee claw damage & range toward offense synergies',
-    'card_path-defense_name': 'Thorn Shell +1',
-    'card_path-defense_desc': 'Boosts HP, defense & thorn reflection toward tank synergies',
-    'card_path-agility_name': 'Swift Spines +1',
-    'card_path-agility_desc': 'Boosts ranged spines & speed; unlocks insect wings at Lv.2',
-    'card_path-forest_name': 'Forest Friend +1',
-    'card_path-forest_desc': 'Summons beetle guards & stealth; unlocks insect wings at Lv.2',
-    'card_stat-attack_name': 'Attack Power',
-    'card_stat-attack_desc': '+20% Attack +4 flat damage',
-    'card_stat-attackSpeed_name': 'Attack Speed',
-    'card_stat-attackSpeed_desc': '+18% faster auto-attacks & ranged cadence',
-    'card_stat-attackCount_name': 'Attack Count +1',
-    'card_stat-attackCount_desc': 'Adds +1 extra strike or ranged needle per attack',
-    'card_stat-attackRange_name': 'Attack Range',
-    'card_stat-attackRange_desc': '+14 melee sweep & targeting radius',
-    'card_stat-lifesteal_name': 'Lifesteal',
-    'card_stat-lifesteal_desc': 'Heal for +6% of attack damage dealt',
-    'card_stat-hp_name': 'Max Health',
-    'card_stat-hp_desc': '+40 Max HP and heal 40 immediately',
-    'card_stat-defense_name': 'Carapace Defense',
-    'card_stat-defense_desc': '+7 Defense for damage mitigation & thorns',
-    'card_eco-moveSpeed_name': 'Move Speed',
-    'card_eco-moveSpeed_desc': '+22 Move Speed for kiting & dodging telegraphs',
-    'card_eco-stealth_name': 'Stealth',
-    'card_eco-stealth_desc': '+18 Stealth: shrinks enemy detection radius & faster de-aggro',
-    'card_eco-xpBonus_name': 'XP Multiplier',
+    'card_stat-attack_name': 'Attack (+5 Off)',
+    'card_stat-attack_desc': '+7 ATK | 15: 3rd-hit Rending | 30: Emperor Shockwave',
+    'card_stat-lifesteal_name': 'Lifesteal (+5 Off)',
+    'card_stat-lifesteal_desc': '+5% Leach | 15: Overheal Shield | 30: High-cap Blood Shield',
+    'card_stat-crit_name': 'Crit Rate (+5 Off)',
+    'card_stat-crit_desc': '+10% Crit | 15: 210% Armor-Break | 30: 250% Execution',
+    'card_stat-hp_name': 'Max HP (+5 Def)',
+    'card_stat-hp_desc': '+36 HP | 15: Heavy Carapace DR | 30: Immortal Rock Shell',
+    'card_stat-defense_name': 'Defense (+5 Def)',
+    'card_stat-defense_desc': '+5 DEF | 15: Leather Thorns AoE | 30: Gold-Spiked Knockback',
+    'card_stat-shieldRate_name': 'Shield Rate (+5 Def)',
+    'card_stat-shieldRate_desc': 'Faster Barrier | 15: Auto Amber Shield | 30: Shatter Heal',
+    'card_stat-attackSpeed_name': 'Attack Speed (+5 Agi)',
+    'card_stat-attackSpeed_desc': 'Faster Swings | 15: Gale Cadence | 30: 35% Double-Strike',
+    'card_stat-moveSpeed_name': 'Move Speed (+5 Agi)',
+    'card_stat-moveSpeed_desc': '+18 SPD | 15: Insect Wings (4s Flight) | 30: 6s Flight + Wind Blades',
+    'card_stat-attackRange_name': 'Attack Range (+5 Agi)',
+    'card_stat-attackRange_desc': '+12 RNG | 15: Auto Ranged Spines | 30: Piercing Split Spines',
+    'card_stat-stealth_name': 'Stealth (+5 For)',
+    'card_stat-stealth_desc': 'Slows foe pursuit | 15: 0.3s Bush Ambush | 30: 2.5s Taunt Decoy',
+    'card_stat-friendship_name': 'Friendship (+5 For)',
+    'card_stat-friendship_desc': 'Boosts charm rate | 15: 2 Beetle Guards | 30: 4 Elites + Lethal Save',
+    'card_stat-regen_name': 'HP Regen (+5 For)',
+    'card_stat-regen_desc': '+1.8 HP/s | 15: Moss Crown Regen | 30: 6s Ancient Heal Pulse',
+    'card_eco-xpBonus_name': 'World: Rich XP',
     'card_eco-xpBonus_desc': '+25% XP gained from all gems',
-    'card_eco-worldRate_name': 'Forest Bounty',
-    'card_eco-worldRate_desc': '+30% faster fruit regrowth & owl appearances',
+    'card_eco-worldRate_name': 'World: Lush Forest',
+    'card_eco-worldRate_desc': '+30% faster fruit regrowth & owl spawns',
+    'card_eco-magnet_name': 'World: Forest Magnet',
+    'card_eco-magnet_desc': '+28 gem pickup radius & pulls nearby gems now',
   },
 };

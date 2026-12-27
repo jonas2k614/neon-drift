@@ -70,16 +70,14 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     const skillReady = s.skillCooldown <= 0.05;
     const skillName = i18n.t(`skill_${s.dominantPath}` as CrabTextKey);
     const pathColor = PATH_COLORS[s.dominantPath];
-
-    const subBadge = s.secondaryPath
-      ? `<span class="badge" style="color:${PATH_COLORS[s.secondaryPath]};border-color:${PATH_COLORS[s.secondaryPath]};font-size:10px;">${i18n.t(`subskill_${s.secondaryPath}` as CrabTextKey)}</span>`
-      : '';
+    const primaryPts = s.pathPoints[s.dominantPath];
 
     const synBadge = s.activeSynergy
       ? `<span class="badge" style="color:#fde047;border-color:#fde047;font-size:10px;">★ ${i18n.t(`syn_${s.activeSynergy}` as CrabTextKey)}</span>`
       : '';
 
     const statusBadges = [
+      s.overdriveStacks > 0 ? `<span class="badge" style="color:#f43f5e;border-color:#f43f5e;">超限 x${s.overdriveStacks}</span>` : '',
       s.barrierShield > 0 ? `<span class="badge" style="color:#fbbf24;border-color:#fbbf24;">🛡️ ${s.barrierShield}</span>` : '',
       s.frenzyTimer > 0 ? `<span class="badge" style="color:#fb923c;border-color:#fb923c;">飽食+30%</span>` : '',
       s.flightTimer > 0 ? `<span class="badge" style="color:#38bdf8;border-color:#38bdf8;">飛空 ${s.flightTimer.toFixed(1)}s</span>` : '',
@@ -93,12 +91,12 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
           <div class="hud-sub">${i18n.t('level')} ${s.level} · ${i18n.t('kills')} ${s.kills}</div>
         </div>
         <div class="hud-badges">
-          <span class="badge" style="color:${pathColor};border-color:${pathColor};">${i18n.t(`path_${s.dominantPath}` as CrabTextKey)}</span>
+          <span class="badge" style="color:${pathColor};border-color:${pathColor};">${i18n.t(`path_${s.dominantPath}` as CrabTextKey)} ${primaryPts}</span>
           <button class="hud-pause-btn" id="btn-pause" aria-label="Pause">II</button>
         </div>
       </div>
 
-      ${subBadge || synBadge || statusBadges ? `<div class="hud-badges" style="flex-wrap:wrap;">${subBadge}${synBadge}${statusBadges}</div>` : ''}
+      ${synBadge || statusBadges ? `<div class="hud-badges" style="flex-wrap:wrap;">${synBadge}${statusBadges}</div>` : ''}
 
       <div class="crab-bars">
         <div class="bar-track"><div class="bar-fill-hp" style="width:${hpPct}%"></div></div>
@@ -117,10 +115,10 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       <button
         class="skill-fab ${skillReady ? 'ready' : 'cooling'}"
         id="btn-active-skill"
-        style="--skill-color: ${pathColor};"
+        style="--skill-color: ${s.isApexSkill ? '#fbbf24' : pathColor};"
       >
-        <span class="skill-fab-label">${skillName}</span>
-        <span class="skill-fab-cd">${skillReady ? 'READY' : `${s.skillCooldown.toFixed(1)}s`}</span>
+        <span class="skill-fab-label">${s.isApexSkill ? `★ ${skillName}` : skillName}</span>
+        <span class="skill-fab-cd">${skillReady ? (s.isApexSkill ? 'APEX' : 'READY') : `${s.skillCooldown.toFixed(1)}s`}</span>
       </button>
     `;
 
@@ -228,23 +226,33 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     }
 
     if (phase === 'levelup') {
+      const s = lastSummary ?? game.getSummary();
+      const isZh = ctx.getSharedSettings().locale === 'zh-TW';
       const cardsHtml = activeChoices
         .map((card) => {
-          const color = card.path
-            ? PATH_COLORS[card.path]
-            : card.slot === 'combat'
-              ? '#f59e0b'
-              : '#34d399';
+          const color = card.path ? PATH_COLORS[card.path] : '#fde047';
           const slotLabel = i18n.t(`slot_${card.slot}` as CrabTextKey);
           const name = i18n.t(`card_${card.id}_name` as CrabTextKey);
           const desc = i18n.t(`card_${card.id}_desc` as CrabTextKey);
+          let progressBadge = slotLabel;
+          if (card.statId) {
+            const cur = s.statPoints[card.statId];
+            const next = cur + 5;
+            if (cur < 15 && next >= 15) {
+              progressBadge = `${cur}→${next} ★${isZh ? '覺醒' : 'TIER 1'}`;
+            } else if (cur < 30 && next >= 30) {
+              progressBadge = `${cur}→${next} ★${isZh ? '極限' : 'APEX'}`;
+            } else {
+              progressBadge = `${cur}→${next}`;
+            }
+          }
           return `
             <button class="evo-card" data-card-id="${card.id}" style="--path-color:${color};">
               <div class="evo-card-icon">${card.icon}</div>
               <div class="evo-card-body">
                 <div class="evo-card-head">
                   <span class="evo-card-name">${name}</span>
-                  <span class="evo-card-path" style="color:${color};">${slotLabel}</span>
+                  <span class="evo-card-path" style="color:${color};">${progressBadge}</span>
                 </div>
                 <div class="evo-card-desc">${desc}</div>
               </div>
@@ -371,8 +379,8 @@ export const crabEvoEntry: MiniGameEntry = {
   badge: { 'zh-TW': '演化生存', en: 'FOREST KING' },
   title: { 'zh-TW': '森林之王', en: 'Forest King' },
   subtitle: {
-    'zh-TW': '雙路線共鳴・樹叢伏擊與飛空・3分鐘首領戰',
-    en: 'Dual-path synergies · Bush ambush & flight · 3-min boss',
+    'zh-TW': '12項數值驅動演化・15/30/45+蛻變・飛空與首領戰',
+    en: '12-stat organic evolution · 15/30/45+ tiers · flight & boss',
   },
   getRecordSummary: (locale: HubLocale) => {
     const data = loadCrabSave();

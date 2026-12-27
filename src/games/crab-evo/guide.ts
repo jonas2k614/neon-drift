@@ -6,61 +6,41 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
       <div class="card card-nature guide-card">
         <div class="title-block">
           <h2 class="crab-title" style="font-size:22px;">📖 Forest King — Game Guide</h2>
-          <p class="game-subtitle">Scroll to review controls, secondary skills &amp; single synergy</p>
+          <p class="game-subtitle">12-Stat Organic Evolution · 15 / 30 / 45+ Tiers</p>
         </div>
 
         <div class="guide-scroll">
           <section class="guide-sec">
-            <h3>1. Controls &amp; Primary / Secondary Rules</h3>
-            <p>Drag anywhere with one thumb for the floating joystick; attacks fire automatically. Your <strong>highest-level path (Primary)</strong> decides your bottom-right Active Skill &amp; main body. Your <strong>second-highest path (Secondary)</strong> activates a passive <strong>Secondary Skill</strong>. Ties stay with the path that reached the level first.</p>
+            <h3>1. Stat-Driven Evolution (No Path Cards!)</h3>
+            <p>Level-up drafts only offer <strong>12 Basic Stats (+5 pts each)</strong> and <strong>Environment Cards</strong>. Your <strong>highest-point path</strong> decides your main weapon &amp; bottom-right Active Skill, while any single stat reaching <strong>15 pts</strong> awakens its organ trait &amp; visuals, and <strong>30 pts</strong> triggers Apex Metamorphosis!</p>
           </section>
 
           <section class="guide-sec">
-            <h3>2. 9 Core Stats &amp; 3-Slot Draft</h3>
-            <p>Core 9: <strong>Attack, Attack Speed, Attack Count, Attack Range, Lifesteal, Max HP, Defense, Move Speed, Stealth</strong> (higher Stealth shrinks enemy detection radius &amp; speeds up de-aggro).</p>
-            <p>Every level-up offers 3 fixed slots: <strong>Path Card</strong> / <strong>Core Combat Stat</strong> / <strong>Eco &amp; Mobility</strong>.</p>
-          </section>
-
-          <section class="guide-sec">
-            <h3>3. Four Paths — Primary Active &amp; Secondary Passive</h3>
+            <h3>2. 12 Stats → 15pt Awakening &amp; 30pt Apex Form</h3>
             <ul>
-              <li><strong style="color:#e05a47;">Titan Claws (Offense)</strong>: Active <em>Crusher Slam</em> · Secondary <strong>Rending Cleave</strong> (every 3rd hit deals +45% follow-up &amp; +15% vuln for 3s).</li>
-              <li><strong style="color:#d99b26;">Thorn Shell (Defense)</strong>: Active <em>Thorn Fortress</em> · Secondary <strong>Shell Barrier</strong> (every 10s gains 15% HP shield; breaking bursts thorns &amp; knockback).</li>
-              <li><strong style="color:#2aa198;">Swift Spines (Agility)</strong>: Active <em>Gale Volley</em> · Secondary <strong>Skitter Spines</strong> (moving 130px fires homing spines + 10% speed). Lv.2 unlocks Wings.</li>
-              <li><strong style="color:#5da649;">Forest Friend</strong>: Active <em>Forest Veil</em> · Secondary <strong>Forest Wisp</strong> (1–2 beetle guards, kill heal chance, 0.3s faster bush ambush). Lv.2 unlocks Wings.</li>
+              <li><strong style="color:#e05a47;">Offense</strong>: <strong>Attack</strong> (15: 3rd-hit Rending / 30: Shockwave), <strong>Lifesteal</strong> (15/30: Overheal Shield), <strong>Crit</strong> (15: 210% Armor-Break / 30: 250% Execution).</li>
+              <li><strong style="color:#d99b26;">Defense</strong>: <strong>HP</strong> (15/30: Heavy/Immortal Shell DR), <strong>Defense</strong> (15: Leather Thorns AoE / 30: Gold-Spiked Knockback), <strong>Shield Rate</strong> (15: Auto Amber Shield / 30: Shatter Heal).</li>
+              <li><strong style="color:#2aa198;">Agility</strong>: <strong>Attack Speed</strong> (15: Gale Cadence / 30: 35% Double-Strike), <strong>Move Speed</strong> (15: Insect Wings 4s Flight / 30: 6s Flight + Wind Blades), <strong>Range</strong> (15: Auto Spines / 30: Piercing Split Spines).</li>
+              <li><strong style="color:#5da649;">Forest</strong>: <strong>Stealth</strong> (slows foe pursuit · 15: 0.3s Bush Ambush / 30: Taunt Decoy), <strong>Friendship</strong> (charm foes · 15: 2 Beetles / 30: 4 Elites + Lethal Save), <strong>Regen</strong> (15: Moss Crown / 30: 6s Heal Pulse).</li>
             </ul>
           </section>
 
           <section class="guide-sec">
-            <h3>4. Single Active Synergy (Primary + Secondary both Lv.2)</h3>
-            <p>Only <strong>1 synergy</strong> is active at a time (matching your current Primary + Secondary paths, even if all 4 paths are Lv.2+):</p>
+            <h3>3. Apex Skill (30pt), Overdrive (45+) &amp; Single Synergy</h3>
             <ul>
-              <li><strong>Heavy Beetle</strong> (Claws + Shell): Crusher Slam grants 3s Thorn Shield.</li>
-              <li><strong>Mantis Raid</strong> (Claws + Spines): Speed boosts melee damage + skill lunge &amp; afterimages.</li>
-              <li><strong>Ambush Jaws</strong> (Claws + Forest): First hit breaking bush/stealth deals guaranteed 250% Crit.</li>
-              <li><strong>Venom Storm</strong> (Shell + Spines): Moving during Thorn Fortress sprays poison needles.</li>
-              <li><strong>Thorn Symbiosis</strong> (Shell + Forest): Beetle guards gain spinning thorn rings.</li>
-              <li><strong>Phantom Swarm</strong> (Spines + Forest): Ranged needles mark foes for beetle focus-fire.</li>
+              <li><strong>APEX Active Skill</strong>: Primary path total ≥ 30 pts unlocks golden APEX skill (-20% CD, bigger blast).</li>
+              <li><strong>Endless Overdrive</strong>: Every +15 pts past 30 (45/60/75...) stacks +12% all damage &amp; -5% skill CD.</li>
+              <li><strong>Single Active Synergy</strong>: Primary ≥ 15 &amp; Secondary ≥ 10 activates 1 synergy (Heavy Beetle, Mantis Raid, Ambush Jaws, Venom Storm, Thorn Symbiosis, Phantom Swarm).</li>
             </ul>
           </section>
 
           <section class="guide-sec">
-            <h3>5. Forest Map &amp; Flight</h3>
+            <h3>4. Forest Map, 1:30 Gene Chest &amp; 3:00 Boss</h3>
             <ul>
-              <li><strong>Fruits</strong>: Heals 25% HP when hurt; eating at <strong>Full HP</strong> grants 5s <em>Sated Frenzy</em> (+30% Attack Speed).</li>
-              <li><strong>Owl (40s)</strong>: Follow the golden edge arrow; startling it drops XP &amp; triggers a <strong>Full-Map XP Magnet</strong>.</li>
-              <li><strong>Bushes</strong>: Dwell 0.5s (0.3s with Forest Secondary) to drop aggro &amp; gain <em>Ambush</em> (+30% range, +50% dmg).</li>
-              <li><strong>Great Trees &amp; Flight</strong>: With Wings (Agility/Forest Lv.2), passing a Great Tree launches 4s flight (<code>zoom: 0.75</code>, highlights fruits/owl, immune to ground collisions).</li>
-            </ul>
-          </section>
-
-          <section class="guide-sec">
-            <h3>6. 3-Minute Pacing &amp; Boss</h3>
-            <ul>
-              <li><strong>0:00–1:00</strong>: Soft mites &amp; fast early levels to pick primary/secondary paths.</li>
-              <li><strong>1:30 Elite Venom Beetle</strong>: Drops a guaranteed <strong>Path Evolution Chest</strong> (+1 path level).</li>
-              <li><strong>2:00–3:00</strong>: High-density swarm + boosted fruit/owl spawns.</li>
-              <li><strong>3:00 Mire Leviathan</strong>: Dodge red <em>Linear Charge</em> &amp; <em>Cone Slam</em> telegraphs; defeat to unlock Endless Mode!</li>
+              <li><strong>Fruits</strong>: Heals 25% HP; at <strong>Full HP</strong> grants 5s Sated Frenzy (+30% Attack Speed).</li>
+              <li><strong>Owl (40s)</strong>: Follow golden edge arrow for XP shower + <strong>Full-Map Magnet</strong>.</li>
+              <li><strong>1:30 Elite Venom Beetle</strong>: Drops a <strong>Gene Leap Chest</strong> (+10 pts to the stat closest to 15/30!).</li>
+              <li><strong>3:00 Mire Leviathan</strong>: Dodge red Linear Charge &amp; Cone Slam; defeat to unlock Endless Overdrive!</li>
             </ul>
           </section>
         </div>
@@ -74,61 +54,42 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
     <div class="card card-nature guide-card">
       <div class="title-block">
         <h2 class="crab-title" style="font-size:22px;">📖 森林之王・遊戲說明書</h2>
-        <p class="game-subtitle">上下滑動可隨時查閱主副技能、唯一共鳴與首領攻略</p>
+        <p class="game-subtitle">12 項數值驅動演化・15 一階覺醒・30 二階蛻變・45+ 超限</p>
       </div>
 
       <div class="guide-scroll">
         <section class="guide-sec">
-          <h3>一、基本操作與主／副路線規則</h3>
-          <p>單指按住螢幕任意處喚出浮動搖桿走位，武器皆<strong>自動攻擊</strong>。等級最高的<strong>主路線</strong>決定右下角主動技能與本體外觀；次高的<strong>副路線</strong>啟動專屬<strong>副技能（被動）</strong>。同級平手採「先達標優先」，被嚴格超越時才會切換。</p>
+          <h3>一、無路線卡！數值驅動自然演化</h3>
+          <p>升級抽卡只會出現<strong>12 項基本數值（每張 +5 點）</strong>與<strong>環境生態卡</strong>。總點數最高的路線決定你的<strong>主武器與右下角主動技</strong>；其他三線只要任一單項數值達 <strong>15 點</strong> 就會自然長出器官特徵，達 <strong>30 點</strong> 觸發二階極限蛻變！</p>
         </section>
 
         <section class="guide-sec">
-          <h3>二、9 大核心數值與三槽位抽卡</h3>
-          <p>基本數值收斂為：<strong>攻擊力、攻速、攻擊數量、攻擊範圍、攻擊吸血、血量、防禦、移動速度、隱匿值</strong>（隱匿值越高，小怪偵測半徑越小且脫戰越快）。</p>
-          <p>每次升級固定提供 3 個防卡手槽位：<strong>① 路線卡</strong> ／ <strong>② 核心戰鬥數值</strong> ／ <strong>③ 生態與機動</strong>。</p>
-        </section>
-
-        <section class="guide-sec">
-          <h3>三、四大路線：主技能 ＆ 副技能</h3>
+          <h3>二、12 項基本數值 → 15 點覺醒 ＆ 30 點極限蛻變</h3>
           <ul>
-            <li><strong style="color:#e05a47;">巨鉗猛攻（攻）</strong>：主「<strong>巨鉗裂地</strong>」｜副「<strong>裂甲追擊</strong>」（每第 3 擊追加 45% 赤紅剪擊，並使敵人 3 秒內受傷 +15%）。</li>
-            <li><strong style="color:#d99b26;">棘甲壁壘（防）</strong>：主「<strong>反甲堡壘</strong>」｜副「<strong>自動護甲</strong>」（每 10 秒生成 15% 血量護盾，破盾自動反傷並擊退貼身小怪）。</li>
-            <li><strong style="color:#2aa198;">疾行遠程（敏）</strong>：主「<strong>疾風棘射</strong>」｜副「<strong>滑步毒針</strong>」（每移動 130px 自動射出追蹤毒針並短暫加速；Lv.2 解鎖薄翅）。</li>
-            <li><strong style="color:#5da649;">森林之友（森）</strong>：主「<strong>森隱呼喚</strong>」｜副「<strong>森靈庇護</strong>」（常駐 1–2 隻甲蟲護衛、擊殺機率回血、樹叢伏擊縮短為 0.3 秒；Lv.2 解鎖薄翅）。</li>
+            <li><strong style="color:#e05a47;">攻（巨鉗）</strong>：<strong>攻擊力</strong>（15 破甲追擊／30 震波劍氣）、<strong>攻擊吸血</strong>（15/30 滿血溢流轉血盾）、<strong>爆擊率</strong>（15 裂甲 210%／30 處決 250%）。</li>
+            <li><strong style="color:#d99b26;">防（棘甲）</strong>：<strong>血量</strong>（15 厚重背甲／30 不滅岩甲）、<strong>防禦力</strong>（15 皮甲棘刺反傷／30 金刺重甲震退）、<strong>護盾生成速度</strong>（15 自動琥珀盾／30 破盾回血反震）。</li>
+            <li><strong style="color:#2aa198;">敏（疾行）</strong>：<strong>攻速</strong>（15 疾風連擊／30 狂嵐雙擊殘影）、<strong>移動速度</strong>（15 昆蟲薄翅飛空 4s／30 疾風皇翼 6s 灑風刃）、<strong>攻擊距離</strong>（15 自動遠程毒針／30 貫穿分裂毒刺）。</li>
+            <li><strong style="color:#5da649;">森（森友）</strong>：<strong>隱匿值</strong>（減緩小怪追蹤速度・15 樹叢 0.3s 伏擊／30 破隱留誘餌）、<strong>友好值</strong>（感化小怪・15 雙甲蟲／30 四菁英甲蟲＋免死護主）、<strong>血量恢復力</strong>（15 苔蘚葉冠／30 每 6 秒生機脈衝）。</li>
           </ul>
         </section>
 
         <section class="guide-sec">
-          <h3>四、唯一雙路線共鳴（主＋副皆達 Lv.2）</h3>
-          <p>即使 4 條路線皆達 Lv.2 以上，<strong>同時只會生效「主路線＋副路線」對應的那 1 種共鳴</strong>：</p>
+          <h3>三、超階主動技（30）、王者超限（45+）與唯一共鳴</h3>
           <ul>
-            <li><strong>重裝甲蟲</strong>（巨鉗＋棘甲）：巨鉗裂地後附帶 3 秒反傷護盾（金刺環外觀）。</li>
-            <li><strong>螳螂突襲</strong>（巨鉗＋疾行）：移速越高普攻越痛，主動技附帶突進與殘影。</li>
-            <li><strong>伏擊巨顎</strong>（巨鉗＋森隱）：樹叢或隱身破隱第一擊必為 250% 暴擊（苔蘚巨鉗）。</li>
-            <li><strong>毒刺風暴</strong>（棘甲＋疾行）：反甲堡壘期間移動自動向四周噴射毒針（翠綠毒光環）。</li>
-            <li><strong>荊棘共生</strong>（棘甲＋森隱）：甲蟲護衛自帶小型反傷棘刺環。</li>
-            <li><strong>幽影蜂群</strong>（疾行＋森隱）：遠程毒針標記敵人，森林精靈優先集火（螢光花粉軌跡）。</li>
+            <li><strong>APEX 超階主動技</strong>：主路線 3 項總和達 <strong>30 點</strong>，主動技升級金色 APEX（冷卻 -20%、威力與範圍強化）。</li>
+            <li><strong>無盡王者超限</strong>：主路線達 <strong>45 / 60 / 75...</strong> 點，每層額外 +12% 全傷害、-5% 主動技冷卻。</li>
+            <li><strong>唯一雙路線共鳴</strong>：主路線 ≥ 15 點且次高路線 ≥ 10 點時，僅生效對應的 <strong>1 種共鳴</strong>（重裝甲蟲、螳螂突襲、伏擊巨顎、毒刺風暴、荊棘共生、幽影蜂群）。</li>
           </ul>
         </section>
 
         <section class="guide-sec">
-          <h3>五、森林地圖互動與飛空</h3>
+          <h3>四、森林互動、1:30 基因躍遷箱與 3:00 首領戰</h3>
           <ul>
             <li><strong>樹木果實</strong>：未滿血回血 25%；<strong>滿血吃下</strong>觸發 5 秒「飽食狂熱」（攻速 +30%）。</li>
-            <li><strong>貓頭鷹（每 40 秒）</strong>：跟隨畫面邊緣金色箭頭靠近驚動，掉落大量經驗並觸發<strong>全圖經驗磁鐵</strong>。</li>
-            <li><strong>樹叢伏擊</strong>：停留 0.5 秒（森林副路線 0.3 秒）脫戰，獲得 1 層「伏擊」（範圍 +30%、傷害 +50%）。</li>
-            <li><strong>大樹起飛</strong>：擁有薄翅（疾行或森友 Lv.2）穿過大樹飛空 4 秒：鏡頭平滑拉遠（<code>0.75</code>）、高亮果實與貓頭鷹，且<strong>空中免疫地面碰撞傷害</strong>（仍會被遠程毒針擊中）。</li>
-          </ul>
-        </section>
-
-        <section class="guide-sec">
-          <h3>六、3 分鐘節奏與首領戰</h3>
-          <ul>
-            <li><strong>0:00–1:00 築基期</strong>：軟甲小蟲為主、前期升級快，迅速選定主／副路線。</li>
-            <li><strong>1:30 菁英毒甲蟲</strong>：擊敗必掉「<strong>路線進化箱</strong>」，拾取直接 +1 主／副路線等級。</li>
-            <li><strong>2:00–3:00 狂潮期</strong>：怪群密度大增，果實與貓頭鷹出現率同步提升。</li>
-            <li><strong>3:00 森海巨顎領主</strong>：閃避紅色<strong>直線衝撞</strong>與<strong>扇形地裂</strong>預警，擊敗後可選進入無盡模式！</li>
+            <li><strong>貓頭鷹（每 40 秒）</strong>：跟隨畫面邊緣金色箭頭驚動，掉落大量經驗並觸發<strong>全圖經驗磁鐵</strong>。</li>
+            <li><strong>大樹起飛</strong>：移動速度 ≥ 15 長出薄翅後，穿過大樹起飛 4s（30 點 6s），鏡頭拉遠 <code>0.75</code> 高亮果實與貓頭鷹，且免疫地面碰撞。</li>
+            <li><strong>1:30 菁英毒甲蟲</strong>：必掉「<strong>基因躍遷箱</strong>」，自動將最接近 15/30 門檻的數值直接 <strong>+10 點</strong>！</li>
+            <li><strong>3:00 森海巨顎領主</strong>：閃避紅色直線衝撞與扇形地裂預警，擊敗後可進入無盡超限模式。</li>
           </ul>
         </section>
       </div>

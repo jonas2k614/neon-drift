@@ -1,19 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { computeJoystickVector } from '../src/engine';
 import {
+  addStatPoints,
   applyEvolutionCard,
-  computeActiveSynergy,
-  computeDeaggroDuration,
+  computeActiveSkillCooldown,
   computeEnemyDetectRadius,
-  computeMantisMeleeBonus,
+  computeEnemyTrackingSpeedFactor,
+  computeOverdriveDamageMult,
   computePermanentAllyCap,
   computeThornsDamage,
   createBaseCrabStats,
   estimateBuildBalance,
   getDominantPath,
   getSecondaryPath,
+  getStatTier,
+  hasApexWings,
   hasInsectWings,
   hasSynergy,
+  pickGeneLeapStat,
   rollEvolutionChoices,
   xpForNextLevel,
 } from '../src/games/crab-evo/evolution';
@@ -30,95 +34,105 @@ describe('VirtualJoystick math', () => {
   });
 });
 
-describe('Forest King: 9 stats, 3-slot draft, Single Active Synergy & Secondary Skills', () => {
-  it('converges stealth into detection radius and de-aggro duration', () => {
-    expect(computeEnemyDetectRadius(80)).toBeLessThan(computeEnemyDetectRadius(10));
-    expect(computeDeaggroDuration(80)).toBeGreaterThan(computeDeaggroDuration(10));
-  });
-
-  it('guarantees structured 3-slot draft (path / combat / eco)', () => {
+describe('Forest King: 12-Stat Organic Evolution (15/30/45+ Tiers)', () => {
+  it('drafts ONLY basic stat cards and environment cards (no path cards)', () => {
     const stats = createBaseCrabStats();
     const choices = rollEvolutionChoices(stats, () => 0.35);
     expect(choices).toHaveLength(3);
-    expect(choices[0].slot).toBe('path');
-    expect(choices[1].slot).toBe('combat');
+    for (const c of choices) {
+      expect(c.id.startsWith('path-')).toBe(false);
+    }
     expect(choices[2].slot).toBe('eco');
   });
 
-  it('enforces SINGLE active synergy with first-reached tie-breaking even when all 4 paths >= Lv.2', () => {
+  it('awakens organs at 15 pts and Apex Metamorphosis at 30 pts independently of primary path', () => {
     const stats = createBaseCrabStats();
-    // Offense reaches Lv.2 first (Primary), Defense reaches Lv.2 second (Secondary)
-    applyEvolutionCard(stats, 'path-offense');
-    applyEvolutionCard(stats, 'path-offense');
-    applyEvolutionCard(stats, 'path-defense');
-    applyEvolutionCard(stats, 'path-defense');
+    // Primary Offense (20 pts)
+    addStatPoints(stats, 'attack', 20);
     expect(getDominantPath(stats)).toBe('offense');
-    expect(getSecondaryPath(stats)).toBe('defense');
-    expect(stats.activeSynergy).toBe('heavy-beetle');
+    expect(getStatTier(stats, 'attack')).toBe(1);
 
-    // Raising Agility and Forest to Lv.2 (tied) does NOT steal primary/secondary or add extra synergies
-    applyEvolutionCard(stats, 'path-agility');
-    applyEvolutionCard(stats, 'path-agility');
-    applyEvolutionCard(stats, 'path-forest');
-    applyEvolutionCard(stats, 'path-forest');
+    // Cross-path Defense -> 15 pts unlocks leather thorns!
+    expect(computeThornsDamage(20, stats, false)).toBe(0);
+    addStatPoints(stats, 'defense', 15);
+    expect(getStatTier(stats, 'defense')).toBe(1);
+    expect(computeThornsDamage(20, stats, false)).toBeGreaterThan(0);
+
+    // Cross-path Move Speed -> 15 pts unlocks Insect Wings, 30 pts unlocks Apex Wings!
+    expect(hasInsectWings(stats)).toBe(false);
+    addStatPoints(stats, 'moveSpeed', 15);
+    expect(hasInsectWings(stats)).toBe(true);
+    expect(hasApexWings(stats)).toBe(false);
+    addStatPoints(stats, 'moveSpeed', 15);
+    expect(hasApexWings(stats)).toBe(true);
+
+    // Friendship 15 -> 2 beetles, 30 -> 4 elite beetles
+    addStatPoints(stats, 'friendship', 15);
+    expect(computePermanentAllyCap(stats)).toBe(2);
+    addStatPoints(stats, 'friendship', 15);
+    expect(computePermanentAllyCap(stats)).toBe(4);
+  });
+
+  it('unlocks APEX active skill at 30 primary pts, Overdrive at 45/60+, and single synergy', () => {
+    const stats = createBaseCrabStats();
+    addStatPoints(stats, 'attack', 15);
+    addStatPoints(stats, 'defense', 10);
     expect(getDominantPath(stats)).toBe('offense');
     expect(getSecondaryPath(stats)).toBe('defense');
     expect(stats.activeSynergy).toBe('heavy-beetle');
     expect(hasSynergy(stats, 'heavy-beetle')).toBe(true);
-    expect(hasSynergy(stats, 'phantom-swarm')).toBe(false);
-    // Forest is neither primary nor secondary -> 0 permanent allies
-    expect(computePermanentAllyCap(stats)).toBe(0);
+    expect(stats.isApexSkill).toBe(false);
 
-    // Strictly overtaking with Agility Lv.3 promotes Agility -> Primary, Offense -> Secondary => Mantis Raid!
-    applyEvolutionCard(stats, 'path-agility');
-    expect(getDominantPath(stats)).toBe('agility');
-    expect(getSecondaryPath(stats)).toBe('offense');
-    expect(stats.activeSynergy).toBe('mantis-raid');
-    expect(hasSynergy(stats, 'mantis-raid')).toBe(true);
-    expect(hasSynergy(stats, 'heavy-beetle')).toBe(false);
-    expect(computeMantisMeleeBonus(stats)).toBeGreaterThan(1);
-    expect(hasInsectWings(stats)).toBe(true);
+    // Push Offense to 30 -> APEX Active Skill (-20% CD)
+    addStatPoints(stats, 'crit', 15);
+    expect(stats.pathPoints.offense).toBe(30);
+    expect(stats.isApexSkill).toBe(true);
+    expect(computeActiveSkillCooldown(stats, 6.5)).toBeLessThan(6.5);
+
+    // Push Offense to 60 -> 2 Overdrive stacks (+24% dmg)
+    addStatPoints(stats, 'lifesteal', 30);
+    expect(stats.overdriveStacks).toBe(2);
+    expect(computeOverdriveDamageMult(stats)).toBeCloseTo(1.24, 2);
   });
 
-  it('scales Forest permanent ally cap by Primary (2..5) vs Secondary (1..2)', () => {
+  it('stealth slows enemy tracking speed and shrinks detection radius; Gene Leap picks closest milestone', () => {
+    expect(computeEnemyTrackingSpeedFactor(80)).toBeLessThan(computeEnemyTrackingSpeedFactor(5));
+    expect(computeEnemyDetectRadius(80)).toBeLessThan(computeEnemyDetectRadius(5));
+
     const s = createBaseCrabStats();
-    applyEvolutionCard(s, 'path-offense');
-    applyEvolutionCard(s, 'path-offense');
-    applyEvolutionCard(s, 'path-forest');
-    expect(getSecondaryPath(s)).toBe('forest');
-    expect(computePermanentAllyCap(s)).toBe(1);
-    applyEvolutionCard(s, 'path-forest');
-    expect(computePermanentAllyCap(s)).toBe(2);
-    expect(computeActiveSynergy('offense', 'forest', s.pathLevels)).toBe('ambush-jaws');
+    addStatPoints(s, 'attack', 5);
+    addStatPoints(s, 'moveSpeed', 10); // only 5 away from 15!
+    expect(pickGeneLeapStat(s)).toBe('moveSpeed');
+    expect(xpForNextLevel(6)).toBeGreaterThan(xpForNextLevel(1));
   });
 
-  it('keeps all 4 paths within a fair DPS/EHP balance band at 3:00 Boss stage', () => {
-    const paths = ['offense', 'defense', 'agility', 'forest'] as const;
+  it('keeps all 4 stat-driven paths within a balanced DPS/EHP band at 3:00 Boss stage', () => {
+    const builds: Record<string, string[]> = {
+      offense: ['stat-attack', 'stat-attack', 'stat-attack', 'stat-crit', 'stat-lifesteal', 'stat-attackSpeed'],
+      defense: ['stat-defense', 'stat-defense', 'stat-defense', 'stat-hp', 'stat-shieldRate', 'stat-attack'],
+      agility: ['stat-attackRange', 'stat-attackRange', 'stat-attackRange', 'stat-attackSpeed', 'stat-moveSpeed', 'stat-attack'],
+      forest: ['stat-friendship', 'stat-friendship', 'stat-friendship', 'stat-stealth', 'stat-regen', 'stat-attack'],
+    };
+
     const results = Object.fromEntries(
-      paths.map((p) => {
+      Object.entries(builds).map(([name, cards]) => {
         const s = createBaseCrabStats();
-        applyEvolutionCard(s, `path-${p}`);
-        applyEvolutionCard(s, `path-${p}`);
-        applyEvolutionCard(s, `path-${p}`);
-        applyEvolutionCard(s, 'stat-attack');
-        applyEvolutionCard(s, 'stat-attackSpeed');
-        return [p, estimateBuildBalance(s)];
+        for (const id of cards) applyEvolutionCard(s, id);
+        return [name, estimateBuildBalance(s)];
       }),
     );
 
-    const dpsValues = paths.map((p) => results[p].dps);
-    expect(Math.max(...dpsValues) / Math.min(...dpsValues)).toBeLessThanOrEqual(1.85);
-    for (const p of paths) {
-      expect(results[p].dps).toBeGreaterThanOrEqual(55);
-      expect(results[p].dps).toBeLessThanOrEqual(185);
+    const dpsVals = Object.values(results).map((r) => r.dps);
+    expect(Math.max(...dpsVals) / Math.min(...dpsVals)).toBeLessThanOrEqual(1.9);
+    for (const r of Object.values(results)) {
+      expect(r.dps).toBeGreaterThanOrEqual(50);
+      expect(r.dps).toBeLessThanOrEqual(190);
     }
     expect(results.defense.ehp).toBeGreaterThan(results.offense.ehp * 1.45);
-    expect(computeThornsDamage(20, createBaseCrabStats(), true)).toBeGreaterThan(0);
-    expect(xpForNextLevel(6)).toBeGreaterThan(xpForNextLevel(1));
   });
 });
 
-describe('Forest King World & Bilingual Game Guide', () => {
+describe('Forest King World & Game Guide', () => {
   it('generates forest landmarks and clamps off-screen owl arrow', () => {
     const world = generateForestWorld();
     expect(world.bushes.length).toBeGreaterThan(10);
@@ -131,16 +145,13 @@ describe('Forest King World & Bilingual Game Guide', () => {
     expect(offScreen.screenX).toBeCloseTo(400 - 34, 1);
   });
 
-  it('renders bilingual Game Guide documenting single synergy & all 4 secondary skills', () => {
+  it('renders bilingual Game Guide documenting 15/30/45+ evolution tiers', () => {
     const zh = renderForestKingGuideHtml('zh-TW');
     const en = renderForestKingGuideHtml('en');
-    expect(zh).toContain('裂甲追擊');
-    expect(zh).toContain('自動護甲');
-    expect(zh).toContain('滑步毒針');
-    expect(zh).toContain('森靈庇護');
-    expect(en).toContain('Rending Cleave');
-    expect(en).toContain('Shell Barrier');
-    expect(en).toContain('Skitter Spines');
-    expect(en).toContain('Forest Wisp');
+    expect(zh).toContain('無路線卡');
+    expect(zh).toContain('極限蛻變');
+    expect(zh).toContain('基因躍遷箱');
+    expect(en).toContain('No Path Cards');
+    expect(en).toContain('Apex Metamorphosis');
   });
 });

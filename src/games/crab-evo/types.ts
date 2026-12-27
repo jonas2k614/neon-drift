@@ -1,5 +1,21 @@
 export type EvoPath = 'offense' | 'defense' | 'agility' | 'forest';
-export type CardSlot = 'path' | 'combat' | 'eco';
+
+export type CoreStatId =
+  | 'attack'
+  | 'lifesteal'
+  | 'crit'
+  | 'hp'
+  | 'defense'
+  | 'shieldRate'
+  | 'attackSpeed'
+  | 'moveSpeed'
+  | 'attackRange'
+  | 'stealth'
+  | 'friendship'
+  | 'regen';
+
+export type CardSlot = 'primary-stat' | 'cross-stat' | 'eco';
+
 export type SynergyId =
   | 'heavy-beetle'
   | 'mantis-raid'
@@ -14,37 +30,51 @@ export type EnemyKind = 'mite' | 'hornet' | 'beetle-brute' | 'elite-venom' | 'bo
 export interface EvoCard {
   id: string;
   slot: CardSlot;
+  statId?: CoreStatId;
   path?: EvoPath;
   maxStacks: number;
   icon: string;
 }
 
 /**
- * 9 core combat/survival stats + eco multipliers & path progression.
- * Core 9: attack, attackSpeed, attackCount, attackRange, lifesteal,
- *         hp/maxHp, defense, moveSpeed, stealth.
+ * 12 core stats grouped 3-per-path (Offense / Defense / Agility / Forest).
+ * Each stat accumulates evolution points (+5 per card):
+ * - 15 pts: Tier 1 Organ Awakening
+ * - 30 pts: Tier 2 Apex Metamorphosis
+ * Path total >= 30 unlocks Apex Active Skill; >= 45/60/75... stacks Endless Overdrive.
  */
 export interface CrabStats {
-  // 9 Core Stats
+  // 12 Evolution Scales (0..60+, +5 per card)
+  statPoints: Record<CoreStatId, number>;
+
+  // Derived real combat values
   attack: number;
-  attackSpeed: number; // attacks per second
-  attackCount: number; // number of strikes / projectiles
-  attackRange: number; // px
-  lifesteal: number; // 0..0.35 ratio of damage healed
+  lifesteal: number; // 0..0.4
+  critChance: number; // 0..0.75
   hp: number;
   maxHp: number;
-  defense: number; // flat/mitigation + thorns base
+  defense: number;
+  shieldCooldownBase: number; // seconds
+  attackSpeed: number; // attacks per second
   moveSpeed: number;
-  stealth: number; // 0..100: smaller enemy detection radius & faster de-aggro
+  attackRange: number; // px
+  stealth: number; // 0..100: reduces enemy tracking speed & detection
+  friendship: number; // 0..100: charm/ally probability
+  hpRegen: number; // HP/sec
 
-  // Eco & Progression
-  xpBonus: number; // multiplier, e.g. 1.0 = 100%
-  ecoSpawnBonus: number; // multiplier for fruit & owl spawn rate
-  pathLevels: Record<EvoPath, number>;
+  // Environment / Eco multipliers
+  xpBonus: number;
+  ecoSpawnBonus: number;
+  pickupRadius: number;
+
+  // Derived Path & Synergy Progression
+  pathPoints: Record<EvoPath, number>;
   cardStacks: Record<string, number>;
   primaryPath: EvoPath | null;
   secondaryPath: EvoPath | null;
   activeSynergy: SynergyId | null;
+  isApexSkill: boolean;
+  overdriveStacks: number;
 }
 
 export interface Enemy {
@@ -62,10 +92,10 @@ export interface Enemy {
   xpValue: number;
   hitFlash: number;
   wobble: number;
-  markedTimer: number; // Phantom Swarm mark
-  vulnerableTimer: number; // Rending Cleave armor break
-  aggroLostTimer: number; // de-aggro duration
-  shootTimer: number; // ranged enemy attack timer
+  markedTimer: number;
+  vulnerableTimer: number;
+  aggroLostTimer: number;
+  shootTimer: number;
 }
 
 export interface ForestAlly {
@@ -76,8 +106,16 @@ export interface ForestAlly {
   damage: number;
   orbitAngle: number;
   attackCooldown: number;
-  life: number; // -1 = permanent, >0 = temporary summon
+  life: number; // -1 = permanent, >0 = temporary
   tint: string;
+  elite?: boolean; // 30pt Friendship Apex beetle
+}
+
+export interface MossDecoy {
+  x: number;
+  y: number;
+  life: number;
+  maxLife: number;
 }
 
 export interface Projectile {
@@ -92,8 +130,9 @@ export interface Projectile {
   pierce: number;
   color: string;
   fromEnemy?: boolean;
-  pollenTrail?: boolean; // Phantom Swarm visual
+  pollenTrail?: boolean;
   marksTarget?: boolean;
+  canSplit?: boolean; // 30pt Attack Range Apex split spines
 }
 
 export interface XpGem {
@@ -136,7 +175,7 @@ export interface BossTelegraph {
   y: number;
   angle: number;
   length: number;
-  width: number; // corridor width or cone half-angle in radians
+  width: number;
   timer: number;
   duration: number;
 }
@@ -145,7 +184,7 @@ export interface MapFruit {
   id: number;
   x: number;
   y: number;
-  respawnTimer: number; // 0 = available
+  respawnTimer: number;
 }
 
 export interface MapBush {
@@ -177,6 +216,8 @@ export interface CrabRunSummary {
   dominantPath: EvoPath;
   secondaryPath: EvoPath | null;
   activeSynergy: SynergyId | null;
+  isApexSkill: boolean;
+  overdriveStacks: number;
   bossDefeated: boolean;
   endlessMode: boolean;
   hp: number;
@@ -193,7 +234,8 @@ export interface CrabRunSummary {
   ambushStacks: number;
   hasWings: boolean;
   bossHpRatio: number | null;
-  pathLevels: Record<EvoPath, number>;
+  pathPoints: Record<EvoPath, number>;
+  statPoints: Record<CoreStatId, number>;
 }
 
 export interface CrabDebugOptions {
