@@ -87,7 +87,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     ctx.hudEl.innerHTML = `
       <div class="hud-row">
         <div class="hud-score-box">
-          <div class="crab-timer">${formatTime(s.survivalTime)}${s.endlessMode ? ' ∞' : ' / 3:00'}</div>
+          <div class="crab-timer">${formatTime(s.survivalTime)}${s.endlessMode ? ' ∞' : ' / 9:00'}</div>
           <div class="hud-sub">${i18n.t('level')} ${s.level} · ${i18n.t('kills')} ${s.kills}</div>
         </div>
         <div class="hud-badges">
@@ -106,7 +106,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       ${
         s.bossHpRatio !== null
           ? `<div class="boss-banner">
-              <div class="boss-label">${i18n.t('bossName')}</div>
+              <div class="boss-label">${i18n.t(`bossName_${s.activeBossTier ?? 1}` as CrabTextKey)}</div>
               <div class="bar-track"><div class="bar-fill-boss" style="width:${Math.round(s.bossHpRatio * 100)}%"></div></div>
             </div>`
           : ''

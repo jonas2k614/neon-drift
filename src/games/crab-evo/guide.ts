@@ -35,12 +35,14 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
           </section>
 
           <section class="guide-sec">
-            <h3>4. Forest Map, 1:30 Gene Chest &amp; 3:00 Boss</h3>
+            <h3>4. Forest Map, 1:30 Gene Chest &amp; 3/6/9-Min Bosses</h3>
             <ul>
               <li><strong>Fruits</strong>: Heals 25% HP; at <strong>Full HP</strong> grants 5s Sated Frenzy (+30% Attack Speed).</li>
               <li><strong>Owl (40s)</strong>: Follow golden edge arrow for XP shower + <strong>Full-Map Magnet</strong>.</li>
               <li><strong>1:30 Elite Venom Beetle</strong>: Drops a <strong>Gene Leap Chest</strong> (+10 pts to the stat closest to 15/30!).</li>
-              <li><strong>3:00 Mire Leviathan</strong>: Dodge red Linear Charge &amp; Cone Slam; defeat to unlock Endless Overdrive!</li>
+              <li><strong>3:00 Mire Leviathan</strong>: Linear Charge &amp; Cone Slam (drops Gene Leap Chest + heal).</li>
+              <li><strong>6:00 Venom Matriarch</strong>: Radial Poison Ring (10 bolts) &amp; Tri-Volley + Hornet Summons.</li>
+              <li><strong>9:00 Elder Canopy Tyrant</strong>: Cross Fissure, Heavy Charge &amp; 12-Way Thorn Storm—defeat to unlock Endless Overdrive!</li>
             </ul>
           </section>
         </div>
@@ -83,13 +85,15 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
         </section>
 
         <section class="guide-sec">
-          <h3>四、森林互動、1:30 基因躍遷箱與 3:00 首領戰</h3>
+          <h3>四、森林互動、1:30 基因躍遷箱與 3/6/9 分鐘首領戰</h3>
           <ul>
             <li><strong>樹木果實</strong>：未滿血回血 25%；<strong>滿血吃下</strong>觸發 5 秒「飽食狂熱」（攻速 +30%）。</li>
             <li><strong>貓頭鷹（每 40 秒）</strong>：跟隨畫面邊緣金色箭頭驚動，掉落大量經驗並觸發<strong>全圖經驗磁鐵</strong>。</li>
             <li><strong>大樹起飛</strong>：移動速度 ≥ 15 長出薄翅後，穿過大樹起飛 4s（30 點 6s），鏡頭拉遠 <code>0.75</code> 高亮果實與貓頭鷹，且免疫地面碰撞。</li>
             <li><strong>1:30 菁英毒甲蟲</strong>：必掉「<strong>基因躍遷箱</strong>」，自動將最接近 15/30 門檻的數值直接 <strong>+10 點</strong>！</li>
-            <li><strong>3:00 森海巨顎領主</strong>：閃避紅色直線衝撞與扇形地裂預警，擊敗後可進入無盡超限模式。</li>
+            <li><strong>3:00 森海巨顎領主</strong>：直線衝撞＋扇形地裂（擊敗掉落基因躍遷箱並回血）。</li>
+            <li><strong>6:00 毒霧棘皇蛛</strong>：紫色毒環爆裂（10 向毒彈）＋三連毒雨＆召喚黃蜂。</li>
+            <li><strong>9:00 蒼穹古樹暴君</strong>：十字裂地＋巨型衝撞＋12 向荊棘風暴，擊敗即通關並可進入無盡超限模式！</li>
           </ul>
         </section>
       </div>

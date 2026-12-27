@@ -16,7 +16,9 @@ export type CrabTextKey =
   | 'clears'
   | 'kills'
   | 'level'
-  | 'bossName'
+  | 'bossName_1'
+  | 'bossName_2'
+  | 'bossName_3'
   | 'levelUpTitle'
   | 'levelUpHint'
   | 'hintControls'
@@ -79,13 +81,15 @@ export const CRAB_LOCALES: Record<HubLocale, Record<CrabTextKey, string>> = {
     paused: '暫停中',
     gameOver: '演化終止',
     victoryTitle: '森林之王誕生！',
-    victoryDesc: '你擊敗了 3:00 森海巨顎領主！要繼續挑戰無盡超限演化嗎？',
+    victoryDesc: '你依序擊敗了 3:00 / 6:00 / 9:00 三大首領！要繼續挑戰無盡超限模式嗎？',
     enterEndless: '進入無盡超限模式',
     bestTime: '最長生存',
     clears: '通關次數',
     kills: '擊敗數',
     level: '等級',
-    bossName: '森海巨顎領主',
+    bossName_1: '3:00 森海巨顎領主',
+    bossName_2: '6:00 毒霧棘皇蛛',
+    bossName_3: '9:00 蒼穹古樹暴君',
     levelUpTitle: '強化數值與環境',
     levelUpHint: '無路線卡！單項達 15 點長出器官，達 30 點極限蛻變',
     hintControls: '單指搖桿走位・自動攻擊・數值達標自動長出皮甲、翅膀與毒針',
@@ -147,13 +151,15 @@ export const CRAB_LOCALES: Record<HubLocale, Record<CrabTextKey, string>> = {
     paused: 'PAUSED',
     gameOver: 'EXTINCT',
     victoryTitle: 'FOREST KING CROWNED!',
-    victoryDesc: 'You defeated the 3:00 Mire Leviathan! Enter Endless Overdrive?',
+    victoryDesc: 'You conquered all three 3:00 / 6:00 / 9:00 Bosses! Enter Endless Overdrive?',
     enterEndless: 'ENDLESS OVERDRIVE',
     bestTime: 'BEST TIME',
     clears: 'CLEARS',
     kills: 'KILLS',
     level: 'LVL',
-    bossName: 'MIRE LEVIATHAN',
+    bossName_1: '3:00 MIRE LEVIATHAN',
+    bossName_2: '6:00 VENOM MATRIARCH',
+    bossName_3: '9:00 ELDER CANOPY TYRANT',
     levelUpTitle: 'EVOLVE STATS & WORLD',
     levelUpHint: 'No path cards! Reach 15 pts to awaken organs, 30 pts for Apex form',
     hintControls: 'Drag to move · Auto-attack · Stats evolve armor, wings & spines',

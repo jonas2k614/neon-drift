@@ -25,6 +25,7 @@ import {
 import type {
   Afterimage,
   BossTelegraph,
+  BossTier,
   CrabDebugOptions,
   CrabPhase,
   CrabRunSummary,
@@ -60,7 +61,12 @@ interface FloatingNum {
   maxLife: number;
 }
 
-const BOSS_TIME_SECONDS = 180; // 3:00
+const FINAL_BOSS_TIME_SECONDS = 540; // 9:00 (Bosses at 3:00, 6:00, 9:00)
+const BOSS_MILESTONES: Array<{ time: number; tier: BossTier }> = [
+  { time: 180, tier: 1 },
+  { time: 360, tier: 2 },
+  { time: 540, tier: 3 },
+];
 
 export class CrabEvoGame {
   private canvas: HTMLCanvasElement;
@@ -93,12 +99,12 @@ export class CrabEvoGame {
   private level = 1;
   private xp = 0;
   private eliteSpawned = false;
-  private bossSpawned = false;
+  private bossesSpawnedCount = 0;
   private bossDefeated = false;
   private endlessMode = false;
-  private nextEndlessBossTime = 300;
-  private bossSkillTimer = 3.2;
-  private bossNextSkill: 'charge' | 'cone' = 'charge';
+  private nextEndlessBossTime = 720;
+  private bossSkillTimer = 3.0;
+  private bossPatternStep = 0;
 
   private meleeTimer = 0;
   private rangedTimer = 0;
@@ -184,12 +190,12 @@ export class CrabEvoGame {
     this.level = 1;
     this.xp = 0;
     this.eliteSpawned = false;
-    this.bossSpawned = false;
+    this.bossesSpawnedCount = 0;
     this.bossDefeated = false;
     this.endlessMode = false;
-    this.nextEndlessBossTime = 300;
-    this.bossSkillTimer = 3.2;
-    this.bossNextSkill = 'charge';
+    this.nextEndlessBossTime = 720;
+    this.bossSkillTimer = 3.0;
+    this.bossPatternStep = 0;
     this.meleeTimer = 0.2;
     this.rangedTimer = 0.4;
     this.spawnTimer = 0.5;
@@ -429,9 +435,11 @@ export class CrabEvoGame {
   debugSpawnBossNow(): void {
     if (this.phase !== 'playing') return;
     if (!this.enemies.some((e) => e.kind === 'boss')) {
-      this.survivalTime = Math.max(this.survivalTime, BOSS_TIME_SECONDS);
-      this.bossSpawned = true;
-      this.spawnBoss();
+      const nextIdx = Math.min(2, this.bossesSpawnedCount);
+      const milestone = BOSS_MILESTONES[nextIdx];
+      this.survivalTime = Math.max(this.survivalTime, milestone.time);
+      this.bossesSpawnedCount = Math.max(this.bossesSpawnedCount, nextIdx + 1);
+      this.spawnBoss(milestone.tier);
     }
   }
 
@@ -474,6 +482,7 @@ export class CrabEvoGame {
       ambushStacks: this.ambushStacks,
       hasWings: hasInsectWings(this.stats),
       bossHpRatio: boss ? Math.max(0, boss.hp / boss.maxHp) : null,
+      activeBossTier: boss?.bossTier ?? null,
       pathPoints: { ...this.stats.pathPoints },
       statPoints: { ...this.stats.statPoints },
     };
@@ -678,17 +687,21 @@ export class CrabEvoGame {
       }
     }
 
-    // 1:30 Elite Venom Beetle, 3:00 Boss & Endless Bosses
+    // 1:30 Elite Venom Beetle, 3:00 / 6:00 / 9:00 Bosses & Endless Cycle
     if (!this.eliteSpawned && this.survivalTime >= 90) {
       this.eliteSpawned = true;
       this.spawnEliteVenomBeetle();
     }
-    if (!this.bossSpawned && this.survivalTime >= BOSS_TIME_SECONDS) {
-      this.bossSpawned = true;
-      this.spawnBoss();
+    if (this.bossesSpawnedCount < BOSS_MILESTONES.length) {
+      const next = BOSS_MILESTONES[this.bossesSpawnedCount];
+      if (this.survivalTime >= next.time) {
+        this.bossesSpawnedCount += 1;
+        this.spawnBoss(next.tier);
+      }
     } else if (this.endlessMode && this.survivalTime >= this.nextEndlessBossTime) {
-      this.nextEndlessBossTime += 120;
-      this.spawnBoss();
+      this.nextEndlessBossTime += 180;
+      const cycleTier = (((Math.floor(this.survivalTime / 180) - 1) % 3) + 1) as BossTier;
+      this.spawnBoss(cycleTier);
     }
 
     this.spawnTimer -= dt;
@@ -1053,32 +1066,138 @@ export class CrabEvoGame {
         if (e.kind === 'boss') {
           this.bossSkillTimer -= dt;
           if (this.bossSkillTimer <= 0 && this.bossTelegraphs.length === 0) {
-            this.bossSkillTimer = 3.6;
+            const tier = e.bossTier ?? 1;
             const ang = Math.atan2(this.playerY - e.y, this.playerX - e.x);
-            if (this.bossNextSkill === 'charge') {
-              this.bossTelegraphs.push({
-                kind: 'charge',
-                x: e.x,
-                y: e.y,
-                angle: ang,
-                length: 340,
-                width: 64,
-                timer: 1.15,
-                duration: 1.15,
-              });
-              this.bossNextSkill = 'cone';
+            this.bossPatternStep += 1;
+
+            if (tier === 1) {
+              // 3:00 森海巨顎領主：直線衝撞 ↔ 扇形地裂
+              this.bossSkillTimer = 3.5;
+              if (this.bossPatternStep % 2 === 1) {
+                this.bossTelegraphs.push({
+                  kind: 'charge',
+                  x: e.x,
+                  y: e.y,
+                  angle: ang,
+                  length: 340,
+                  width: 64,
+                  timer: 1.15,
+                  duration: 1.15,
+                  bossTier: 1,
+                });
+              } else {
+                this.bossTelegraphs.push({
+                  kind: 'cone',
+                  x: e.x,
+                  y: e.y,
+                  angle: ang,
+                  length: 215,
+                  width: 0.65,
+                  timer: 1.25,
+                  duration: 1.25,
+                  bossTier: 1,
+                });
+              }
+            } else if (tier === 2) {
+              // 6:00 毒霧棘皇蛛：毒環爆裂(圓圈+10向毒彈) ↔ 三連追蹤毒雨＋召喚黃蜂
+              this.bossSkillTimer = 3.1;
+              if (this.bossPatternStep % 2 === 1) {
+                this.bossTelegraphs.push({
+                  kind: 'ring',
+                  x: e.x,
+                  y: e.y,
+                  angle: ang,
+                  length: 175,
+                  width: 0,
+                  timer: 1.2,
+                  duration: 1.2,
+                  bossTier: 2,
+                });
+              } else {
+                // Tri-volley poison barrage (can hit airborne!)
+                for (let k = -1; k <= 1; k++) {
+                  const shotAng = ang + k * 0.24;
+                  this.projectiles.push({
+                    id: this.nextId++,
+                    x: e.x,
+                    y: e.y,
+                    vx: Math.cos(shotAng) * 255,
+                    vy: Math.sin(shotAng) * 255,
+                    radius: 6,
+                    damage: 20,
+                    life: 2.2,
+                    pierce: 0,
+                    color: '#a855f7',
+                    fromEnemy: true,
+                  });
+                }
+                if (this.enemies.length < 78) {
+                  for (let h = 0; h < 2; h++) {
+                    const ha = ang + (h === 0 ? -1.1 : 1.1);
+                    this.enemies.push({
+                      id: this.nextId++,
+                      kind: 'hornet',
+                      x: e.x + Math.cos(ha) * 44,
+                      y: e.y + Math.sin(ha) * 44,
+                      vx: 0,
+                      vy: 0,
+                      radius: 12,
+                      hp: 65,
+                      maxHp: 65,
+                      speed: 145,
+                      damage: 14,
+                      xpValue: 8,
+                      hitFlash: 0,
+                      wobble: Math.random() * Math.PI * 2,
+                      markedTimer: 0,
+                      vulnerableTimer: 0,
+                      aggroLostTimer: 0,
+                      shootTimer: 2.0,
+                    });
+                  }
+                }
+              }
             } else {
-              this.bossTelegraphs.push({
-                kind: 'cone',
-                x: e.x,
-                y: e.y,
-                angle: ang,
-                length: 215,
-                width: 0.65,
-                timer: 1.25,
-                duration: 1.25,
-              });
-              this.bossNextSkill = 'charge';
+              // 9:00 蒼穹古樹暴君：十字裂地 → 巨型衝撞 → 古樹彈幕風暴
+              this.bossSkillTimer = 2.9;
+              const mod = this.bossPatternStep % 3;
+              if (mod === 1) {
+                this.bossTelegraphs.push({
+                  kind: 'cross',
+                  x: e.x,
+                  y: e.y,
+                  angle: ang,
+                  length: 280,
+                  width: 58,
+                  timer: 1.25,
+                  duration: 1.25,
+                  bossTier: 3,
+                });
+              } else if (mod === 2) {
+                this.bossTelegraphs.push({
+                  kind: 'charge',
+                  x: e.x,
+                  y: e.y,
+                  angle: ang,
+                  length: 390,
+                  width: 78,
+                  timer: 1.1,
+                  duration: 1.1,
+                  bossTier: 3,
+                });
+              } else {
+                this.bossTelegraphs.push({
+                  kind: 'ring',
+                  x: e.x,
+                  y: e.y,
+                  angle: ang,
+                  length: 210,
+                  width: 0,
+                  timer: 1.2,
+                  duration: 1.2,
+                  bossTier: 3,
+                });
+              }
             }
           }
         }
@@ -1202,7 +1321,12 @@ export class CrabEvoGame {
 
     if (enemy.kind === 'boss') {
       this.audio.playVictory();
-      if (!this.bossDefeated) {
+      const tier = enemy.bossTier ?? 1;
+      this.pathChests.push({ id: this.nextId++, x: enemy.x, y: enemy.y, pulse: 0 });
+      const bossHeal = Math.round(this.stats.maxHp * 0.35);
+      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + bossHeal);
+
+      if (tier === 3 && !this.bossDefeated) {
         this.bossDefeated = true;
         this.phase = 'victory';
         this.loop.setPaused(true);
@@ -1210,7 +1334,12 @@ export class CrabEvoGame {
         this.callbacks.onRunFinished(summary);
         this.callbacks.onPhaseChange(this.phase, summary);
       } else {
-        this.spawnFloat(enemy.x, enemy.y - 24, 'BOSS SLAIN!', '#fde047');
+        this.spawnFloat(
+          enemy.x,
+          enemy.y - 26,
+          tier === 1 ? '3:00 首領擊破！+基因箱' : tier === 2 ? '6:00 首領擊破！+基因箱' : '無盡首領擊破！',
+          '#fde047',
+        );
       }
     }
   }
@@ -1437,9 +1566,9 @@ export class CrabEvoGame {
 
   private spawnEnemyWave(): void {
     const endlessScale = this.endlessMode
-      ? 1 + Math.max(0, this.survivalTime - BOSS_TIME_SECONDS) / 90
+      ? 1 + Math.max(0, this.survivalTime - FINAL_BOSS_TIME_SECONDS) / 120
       : 1;
-    const progress = Math.min(1, this.survivalTime / BOSS_TIME_SECONDS);
+    const progress = Math.min(2.2, this.survivalTime / 180);
     const spawnDist = Math.max(this.width, this.height) * 0.62;
 
     const count =
@@ -1458,7 +1587,7 @@ export class CrabEvoGame {
         else if (roll < 0.58) kind = 'hornet';
       }
 
-      const hpScale = (1 + progress * 1.65) * endlessScale;
+      const hpScale = (1 + progress * 1.45) * endlessScale;
       const baseHp = kind === 'beetle-brute' ? 88 : kind === 'hornet' ? 32 : 28;
       const speed = kind === 'hornet' ? 126 : kind === 'beetle-brute' ? 68 : 84;
       const radius = kind === 'beetle-brute' ? 21 : kind === 'hornet' ? 12 : 14;
@@ -1474,8 +1603,8 @@ export class CrabEvoGame {
         radius,
         hp: Math.round(baseHp * hpScale),
         maxHp: Math.round(baseHp * hpScale),
-        speed: speed * (1 + Math.min(0.45, progress * 0.25)),
-        damage: Math.round(damage * (1 + progress * 0.45) * endlessScale),
+        speed: speed * (1 + Math.min(0.45, progress * 0.2)),
+        damage: Math.round(damage * (1 + progress * 0.35) * endlessScale),
         xpValue: kind === 'beetle-brute' ? 12 : 6,
         hitFlash: 0,
         wobble: Math.random() * Math.PI * 2,
@@ -1552,10 +1681,10 @@ export class CrabEvoGame {
           const forward = rx * Math.cos(tg.angle) + ry * Math.sin(tg.angle);
           const lateral = Math.abs(-rx * Math.sin(tg.angle) + ry * Math.cos(tg.angle));
           if (forward >= 0 && forward <= tg.length && lateral <= tg.width * 0.5 + 14) {
-            this.applyDirectPlayerDamage(32);
+            this.applyDirectPlayerDamage(tg.bossTier === 3 ? 42 : 32);
           }
         }
-      } else {
+      } else if (tg.kind === 'cone') {
         this.particles.emitBurst(
           tg.x + Math.cos(tg.angle) * 90,
           tg.y + Math.sin(tg.angle) * 90,
@@ -1577,30 +1706,78 @@ export class CrabEvoGame {
             this.applyDirectPlayerDamage(36);
           }
         }
+      } else if (tg.kind === 'ring') {
+        // Radial poison/thorn nova + projectile ring (projectiles hit airborne too!)
+        const boltCount = tg.bossTier === 3 ? 12 : 10;
+        const boltColor = tg.bossTier === 3 ? '#f59e0b' : '#a855f7';
+        this.particles.emitBurst(tg.x, tg.y, boltColor, 28, 90, 280, 3, 6, 0.5);
+        for (let b = 0; b < boltCount; b++) {
+          const a = (b * Math.PI * 2) / boltCount + tg.angle;
+          this.projectiles.push({
+            id: this.nextId++,
+            x: tg.x,
+            y: tg.y,
+            vx: Math.cos(a) * 235,
+            vy: Math.sin(a) * 235,
+            radius: 5.5,
+            damage: tg.bossTier === 3 ? 26 : 20,
+            life: 2.2,
+            pierce: 0,
+            color: boltColor,
+            fromEnemy: true,
+          });
+        }
+        if (this.flightTimer <= 0 && Math.hypot(this.playerX - tg.x, this.playerY - tg.y) <= tg.length) {
+          this.applyDirectPlayerDamage(tg.bossTier === 3 ? 38 : 30);
+        }
+      } else if (tg.kind === 'cross') {
+        // 9:00 Boss Cross Fissure (two perpendicular corridors centered on boss)
+        this.particles.emitBurst(tg.x, tg.y, '#ef4444', 32, 100, 300, 3, 6.5, 0.5);
+        if (this.flightTimer <= 0) {
+          const rx = this.playerX - tg.x;
+          const ry = this.playerY - tg.y;
+          const u = Math.abs(rx * Math.cos(tg.angle) + ry * Math.sin(tg.angle));
+          const v = Math.abs(-rx * Math.sin(tg.angle) + ry * Math.cos(tg.angle));
+          const halfW = tg.width * 0.5 + 12;
+          const hitArmA = u <= tg.length && v <= halfW;
+          const hitArmB = v <= tg.length && u <= halfW;
+          if (hitArmA || hitArmB) {
+            this.applyDirectPlayerDamage(44);
+          }
+        }
       }
     }
   }
 
-  private spawnBoss(): void {
+  private spawnBoss(tier: BossTier): void {
     this.audio.playBossSpawn();
     const ang = -Math.PI / 2;
     const spawnDist = this.height * 0.42;
-    const endlessScale = this.endlessMode ? 1.6 : 1;
-    const maxHp = Math.round(1350 * endlessScale);
+    const endlessScale = this.endlessMode
+      ? 1 + Math.max(0, this.survivalTime - FINAL_BOSS_TIME_SECONDS) / 150
+      : 1;
+    const baseHp = tier === 1 ? 1350 : tier === 2 ? 3200 : 6200;
+    const maxHp = Math.round(baseHp * endlessScale);
+    const radius = tier === 1 ? 38 : tier === 2 ? 40 : 46;
+    const speed = tier === 1 ? 78 : tier === 2 ? 88 : 74;
+    const damage = tier === 1 ? 24 : tier === 2 ? 30 : 38;
 
+    this.bossPatternStep = 0;
+    this.bossSkillTimer = 2.6;
     this.enemies.push({
       id: this.nextId++,
       kind: 'boss',
+      bossTier: tier,
       x: this.playerX + Math.cos(ang) * spawnDist,
       y: this.playerY + Math.sin(ang) * spawnDist,
       vx: 0,
       vy: 0,
-      radius: 38,
+      radius,
       hp: maxHp,
       maxHp,
-      speed: 78,
-      damage: 24,
-      xpValue: 60,
+      speed,
+      damage: Math.round(damage * endlessScale),
+      xpValue: tier * 60,
       hitFlash: 0,
       wobble: 0,
       markedTimer: 0,
@@ -1608,7 +1785,14 @@ export class CrabEvoGame {
       aggroLostTimer: 0,
       shootTimer: 3,
     });
-    this.shakeTimer = 0.35;
+    this.shakeTimer = 0.4;
+    const label =
+      tier === 1
+        ? '3:00 森海巨顎領主現身！'
+        : tier === 2
+          ? '6:00 毒霧棘皇蛛現身！'
+          : '9:00 蒼穹古樹暴君現身！';
+    this.spawnFloat(this.playerX, this.playerY - 46, label, '#fbbf24');
   }
 
   private findNearestEnemy(maxRange: number, fromX = this.playerX, fromY = this.playerY): Enemy | null {
@@ -1816,7 +2000,7 @@ export class CrabEvoGame {
         ctx.strokeRect(0, -tg.width * 0.5, tg.length, tg.width);
         ctx.fillStyle = 'rgba(239, 68, 68, 0.45)';
         ctx.fillRect(0, -tg.width * 0.5, tg.length * progress, tg.width);
-      } else {
+      } else if (tg.kind === 'cone') {
         ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
         ctx.strokeStyle = 'rgba(248, 113, 113, 0.92)';
         ctx.lineWidth = 2.5;
@@ -1832,6 +2016,30 @@ export class CrabEvoGame {
         ctx.arc(0, 0, tg.length * progress, -tg.width, tg.width);
         ctx.closePath();
         ctx.fill();
+      } else if (tg.kind === 'ring') {
+        const ringColor = tg.bossTier === 2 ? '168, 85, 247' : '239, 68, 68';
+        ctx.fillStyle = `rgba(${ringColor}, 0.18)`;
+        ctx.strokeStyle = `rgba(${ringColor}, 0.92)`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, tg.length, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = `rgba(${ringColor}, 0.42)`;
+        ctx.beginPath();
+        ctx.arc(0, 0, tg.length * progress, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (tg.kind === 'cross') {
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
+        ctx.strokeStyle = 'rgba(248, 113, 113, 0.92)';
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(-tg.length, -tg.width * 0.5, tg.length * 2, tg.width);
+        ctx.strokeRect(-tg.length, -tg.width * 0.5, tg.length * 2, tg.width);
+        ctx.fillRect(-tg.width * 0.5, -tg.length, tg.width, tg.length * 2);
+        ctx.strokeRect(-tg.width * 0.5, -tg.length, tg.width, tg.length * 2);
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.46)';
+        ctx.fillRect(-tg.length * progress, -tg.width * 0.5, tg.length * 2 * progress, tg.width);
+        ctx.fillRect(-tg.width * 0.5, -tg.length * progress, tg.width, tg.length * 2 * progress);
       }
       ctx.restore();
     }
@@ -2180,7 +2388,11 @@ export class CrabEvoGame {
       e.hitFlash > 0.2
         ? '#ffffff'
         : e.kind === 'boss'
-          ? '#7c2d12'
+          ? e.bossTier === 2
+            ? '#581c87'
+            : e.bossTier === 3
+              ? '#3f2e12'
+              : '#7c2d12'
           : e.kind === 'elite-venom'
             ? '#065f46'
             : e.kind === 'beetle-brute'

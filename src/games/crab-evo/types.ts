@@ -26,6 +26,7 @@ export type SynergyId =
 
 export type CrabPhase = 'menu' | 'playing' | 'levelup' | 'paused' | 'victory' | 'gameover';
 export type EnemyKind = 'mite' | 'hornet' | 'beetle-brute' | 'elite-venom' | 'boss';
+export type BossTier = 1 | 2 | 3;
 
 export interface EvoCard {
   id: string;
@@ -96,6 +97,7 @@ export interface Enemy {
   vulnerableTimer: number;
   aggroLostTimer: number;
   shootTimer: number;
+  bossTier?: BossTier;
 }
 
 export interface ForestAlly {
@@ -170,7 +172,7 @@ export interface Afterimage {
 }
 
 export interface BossTelegraph {
-  kind: 'charge' | 'cone';
+  kind: 'charge' | 'cone' | 'ring' | 'cross';
   x: number;
   y: number;
   angle: number;
@@ -178,6 +180,7 @@ export interface BossTelegraph {
   width: number;
   timer: number;
   duration: number;
+  bossTier: BossTier;
 }
 
 export interface MapFruit {
@@ -234,6 +237,7 @@ export interface CrabRunSummary {
   ambushStacks: number;
   hasWings: boolean;
   bossHpRatio: number | null;
+  activeBossTier: BossTier | null;
   pathPoints: Record<EvoPath, number>;
   statPoints: Record<CoreStatId, number>;
 }
