@@ -68,9 +68,22 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     const xpPct = Math.min(100, Math.round((s.xp / Math.max(1, s.xpNeeded)) * 100));
     const hpPct = Math.min(100, Math.round((s.hp / Math.max(1, s.maxHp)) * 100));
     const skillReady = s.skillCooldown <= 0.05;
-    const skillName = i18n.t(`skill_${s.dominantPath}` as CrabTextKey);
+    const skillName = i18n.t(`skill_${s.primarySkillStat}` as CrabTextKey);
     const pathColor = PATH_COLORS[s.dominantPath];
     const primaryPts = s.pathPoints[s.dominantPath];
+
+    const secReady = s.secondarySkillCooldown <= 0.05;
+    const secColor = s.secondaryPath ? PATH_COLORS[s.secondaryPath] : '#fde047';
+    const secSkillHtml = s.secondarySkillStat
+      ? `<button
+          class="skill-fab skill-fab-secondary ${secReady ? 'ready' : 'cooling'}"
+          id="btn-secondary-skill"
+          style="--skill-color: ${secColor};"
+        >
+          <span class="skill-fab-label">${i18n.t(`skill_${s.secondarySkillStat}` as CrabTextKey)}</span>
+          <span class="skill-fab-cd">${secReady ? '共鳴' : `${s.secondarySkillCooldown.toFixed(1)}s`}</span>
+        </button>`
+      : '';
 
     const synBadge = s.activeSynergy
       ? `<span class="badge" style="color:#fde047;border-color:#fde047;font-size:10px;">★ ${i18n.t(`syn_${s.activeSynergy}` as CrabTextKey)}</span>`
@@ -112,6 +125,8 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
           : ''
       }
 
+      ${secSkillHtml}
+
       <button
         class="skill-fab ${skillReady ? 'ready' : 'cooling'}"
         id="btn-active-skill"
@@ -127,6 +142,11 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       e.stopPropagation();
       e.preventDefault();
       game.triggerActiveSkill();
+    });
+    document.getElementById('btn-secondary-skill')?.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      game.triggerSecondarySkill();
     });
   };
 

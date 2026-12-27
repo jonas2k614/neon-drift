@@ -13,6 +13,7 @@ import {
   computeThornsDamage,
   createBaseCrabStats,
   getDominantPath,
+  getDominantStatInPath,
   getSecondaryPath,
   getStatTier,
   hasApexWings,
@@ -26,6 +27,7 @@ import type {
   Afterimage,
   BossTelegraph,
   BossTier,
+  CoreStatId,
   CrabDebugOptions,
   CrabPhase,
   CrabRunSummary,
@@ -115,6 +117,8 @@ export class CrabEvoGame {
   private flightTimer = 0;
   private ambushStacks = 0;
   private skillCooldown = 0;
+  private secondarySkillCooldown = 0;
+  private mirageFrenzyTimer = 0;
 
   // Organ / Synergy trackers
   private venomStormDist = 0;
@@ -205,6 +209,8 @@ export class CrabEvoGame {
     this.flightTimer = 0;
     this.ambushStacks = 0;
     this.skillCooldown = 0;
+    this.secondarySkillCooldown = 0;
+    this.mirageFrenzyTimer = 0;
     this.hitInvuln = 0;
     this.dashTimer = 0;
     this.venomStormDist = 0;
@@ -322,11 +328,33 @@ export class CrabEvoGame {
 
   triggerActiveSkill(): void {
     if (this.phase !== 'playing' || this.skillCooldown > 0) return;
-    const path = getDominantPath(this.stats);
-    const isApex = this.stats.isApexSkill;
+    const primary = getDominantPath(this.stats);
+    const statId = getDominantStatInPath(this.stats, primary);
+    this.skillCooldown = computeActiveSkillCooldown(this.stats, 6.5);
+    this.executeOrganSkill(statId, this.stats.isApexSkill);
+  }
+
+  /**
+   * Resonance Secondary Active Skill: usable whenever a Synergy is active,
+   * executing the dominant stat's active skill from the secondary (resonance) path!
+   */
+  triggerSecondarySkill(): void {
+    if (
+      this.phase !== 'playing' ||
+      !this.stats.activeSynergy ||
+      !this.stats.secondaryPath ||
+      this.secondarySkillCooldown > 0
+    ) {
+      return;
+    }
+    const statId = getDominantStatInPath(this.stats, this.stats.secondaryPath);
+    this.secondarySkillCooldown = computeActiveSkillCooldown(this.stats, 8.0);
+    this.executeOrganSkill(statId, false);
+  }
+
+  private executeOrganSkill(statId: CoreStatId, isApex: boolean): void {
     const od = computeOverdriveDamageMult(this.stats);
     this.audio.playSkill();
-    this.skillCooldown = computeActiveSkillCooldown(this.stats);
 
     if (hasSynergy(this.stats, 'mantis-raid')) {
       this.dashTimer = Math.max(this.dashTimer, 0.22);
@@ -334,94 +362,316 @@ export class CrabEvoGame {
       this.dashVy = Math.sin(this.facingAngle) * 520;
     }
 
-    if (path === 'offense') {
-      const radius = this.stats.attackRange * (isApex ? 2.4 : 1.95);
-      const dmg = Math.round(
-        this.stats.attack * (isApex ? 3.5 : 2.8) * od * computeMantisMeleeBonus(this.stats),
-      );
-      this.slashes.push({
-        x: this.playerX,
-        y: this.playerY,
-        angle: 0,
-        radius,
-        life: 0.34,
-        maxLife: 0.34,
-        color: isApex ? '#fbbf24' : PATH_COLORS.offense,
-        fullCircle: true,
-      });
-      this.particles.emitBurst(this.playerX, this.playerY, '#e05a47', isApex ? 34 : 24, 90, 290, 3, 6, 0.45);
-      this.shakeTimer = 0.24;
-      for (const e of this.enemies) {
-        const dist = Math.hypot(e.x - this.playerX, e.y - this.playerY);
-        if (dist <= radius + e.radius) {
-          this.damageEnemy(e, dmg, true);
-          const ang = Math.atan2(e.y - this.playerY, e.x - this.playerX);
-          const push = e.kind === 'boss' ? 20 : 72;
-          e.x += Math.cos(ang) * push;
-          e.y += Math.sin(ang) * push;
-        }
-      }
-      if (hasSynergy(this.stats, 'heavy-beetle')) {
-        this.fortressTimer = Math.max(this.fortressTimer, 3.0);
-        this.spawnFloat(this.playerX, this.playerY - 30, '反傷護盾 3s', '#fbbf24');
-      }
-    } else if (path === 'defense') {
-      this.fortressTimer = isApex ? 4.5 : 3.5;
-      const heal = Math.round(this.stats.maxHp * (isApex ? 0.24 : 0.16));
-      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
-      this.spawnFloat(this.playerX, this.playerY - 26, `+${heal} HP`, '#86efac');
-      this.particles.emitBurst(this.playerX, this.playerY, '#d99b26', 24, 60, 210, 3, 5, 0.5);
-      const r = isApex ? 175 : 135;
-      for (const e of this.enemies) {
-        if (Math.hypot(e.x - this.playerX, e.y - this.playerY) <= r) {
-          this.damageEnemy(e, Math.round(this.stats.attack * (isApex ? 2.1 : 1.6) * od), false);
-        }
-      }
-    } else if (path === 'forest') {
-      const dur = computeDeaggroDuration(this.stats.stealth) + (isApex ? 2.2 : 1.5);
-      this.stealthTimer = Math.max(this.stealthTimer, dur);
-      this.particles.emitBurst(this.playerX, this.playerY, '#5da649', 24, 50, 190, 3, 6, 0.55);
-      const count = isApex ? 5 : 3;
-      for (let i = 0; i < count; i++) {
-        this.allies.push({
-          id: this.nextId++,
-          x: this.playerX + Math.cos((i * Math.PI * 2) / count) * 34,
-          y: this.playerY + Math.sin((i * Math.PI * 2) / count) * 34,
-          radius: 9,
-          damage: Math.round(this.stats.attack * 0.65 * od),
-          orbitAngle: (i * Math.PI * 2) / count,
-          attackCooldown: 0,
-          life: 10,
-          tint: '#84cc16',
-          elite: isApex,
-        });
-      }
-    } else {
-      this.dashTimer = 0.24;
-      this.hitInvuln = Math.max(this.hitInvuln, 0.4);
-      this.dashVx = Math.cos(this.facingAngle) * 530;
-      this.dashVy = Math.sin(this.facingAngle) * 530;
-      this.particles.emitBurst(this.playerX, this.playerY, '#2aa198', 20, 80, 230, 2.5, 5, 0.4);
-      const spikes = isApex ? 14 : 10;
-      const phantom = hasSynergy(this.stats, 'phantom-swarm');
-      const canSplit = getStatTier(this.stats, 'attackRange') >= 2;
-      for (let i = 0; i < spikes; i++) {
-        const a = (i * Math.PI * 2) / spikes;
-        this.projectiles.push({
-          id: this.nextId++,
+    switch (statId) {
+      // === 攻線 (Offense) ===
+      case 'attack': {
+        // 巨鉗裂地 (Titan Pincer Slam)
+        const radius = this.stats.attackRange * (isApex ? 2.4 : 1.95);
+        const dmg = Math.round(
+          this.stats.attack * (isApex ? 3.5 : 2.8) * od * computeMantisMeleeBonus(this.stats),
+        );
+        this.slashes.push({
           x: this.playerX,
           y: this.playerY,
-          vx: Math.cos(a) * 370,
-          vy: Math.sin(a) * 370,
-          radius: 5,
-          damage: Math.round(this.stats.attack * (isApex ? 0.95 : 0.78) * od),
-          life: 1.15,
-          pierce: isApex ? 2 : 1,
-          color: phantom ? '#a3e635' : '#2dd4bf',
-          pollenTrail: phantom,
-          marksTarget: phantom,
-          canSplit,
+          angle: 0,
+          radius,
+          life: 0.34,
+          maxLife: 0.34,
+          color: isApex ? '#fbbf24' : PATH_COLORS.offense,
+          fullCircle: true,
         });
+        this.particles.emitBurst(this.playerX, this.playerY, '#e05a47', isApex ? 34 : 24, 90, 290, 3, 6, 0.45);
+        this.shakeTimer = 0.24;
+        for (const e of this.enemies) {
+          if (Math.hypot(e.x - this.playerX, e.y - this.playerY) <= radius + e.radius) {
+            this.damageEnemy(e, dmg, true);
+            const ang = Math.atan2(e.y - this.playerY, e.x - this.playerX);
+            const push = e.kind === 'boss' ? 20 : 72;
+            e.x += Math.cos(ang) * push;
+            e.y += Math.sin(ang) * push;
+          }
+        }
+        if (hasSynergy(this.stats, 'heavy-beetle')) {
+          this.fortressTimer = Math.max(this.fortressTimer, 3.0);
+          this.spawnFloat(this.playerX, this.playerY - 30, '反傷護盾 3s', '#fbbf24');
+        }
+        break;
+      }
+      case 'lifesteal': {
+        // 血顎噬咬 (Crimson Maw Bite): heavy cone chomp + 45% vampiric heal/shield
+        const nearest = this.findNearestEnemy(260);
+        const ang = nearest
+          ? Math.atan2(nearest.y - this.playerY, nearest.x - this.playerX)
+          : this.facingAngle;
+        const range = this.stats.attackRange * (isApex ? 2.3 : 1.85);
+        const dmg = Math.round(this.stats.attack * (isApex ? 3.1 : 2.4) * od);
+        this.slashes.push({
+          x: this.playerX,
+          y: this.playerY,
+          angle: ang,
+          radius: range,
+          life: 0.28,
+          maxLife: 0.28,
+          color: '#dc2626',
+        });
+        this.particles.emitBurst(this.playerX, this.playerY, '#dc2626', 22, 70, 240, 3, 5.5, 0.4);
+        let totalDealt = 0;
+        for (const e of this.enemies) {
+          const dx = e.x - this.playerX;
+          const dy = e.y - this.playerY;
+          const dist = Math.hypot(dx, dy);
+          if (dist > range + e.radius) continue;
+          let diff = Math.abs(Math.atan2(dy, dx) - ang);
+          if (diff > Math.PI) diff = Math.PI * 2 - diff;
+          if (diff <= 1.25) {
+            this.damageEnemy(e, dmg, true);
+            totalDealt += dmg;
+          }
+        }
+        const healAmt = Math.min(Math.round(this.stats.maxHp * 0.4), Math.round(totalDealt * 0.45));
+        if (healAmt > 0) {
+          const missing = this.stats.maxHp - this.stats.hp;
+          this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + healAmt);
+          const overflow = Math.max(0, healAmt - missing);
+          if (overflow > 0) {
+            this.barrierShield = Math.min(
+              Math.round(this.stats.maxHp * 0.35),
+              this.barrierShield + Math.round(overflow * 0.7),
+            );
+          }
+          this.spawnFloat(this.playerX, this.playerY - 28, `血顎噬咬 +${healAmt}`, '#f87171');
+        }
+        break;
+      }
+      case 'crit': {
+        // 狂爪連斬 (Feral Claw Flurry): 5 rapid guaranteed 220% crit slashes on nearest foes
+        const targets = [...this.enemies]
+          .sort(
+            (a, b) =>
+              Math.hypot(a.x - this.playerX, a.y - this.playerY) -
+              Math.hypot(b.x - this.playerX, b.y - this.playerY),
+          )
+          .slice(0, isApex ? 7 : 5);
+        const dmg = Math.round(this.stats.attack * (isApex ? 2.6 : 2.2) * od);
+        this.shakeTimer = 0.18;
+        if (targets.length === 0) {
+          this.slashes.push({
+            x: this.playerX,
+            y: this.playerY,
+            angle: this.facingAngle,
+            radius: this.stats.attackRange * 1.4,
+            life: 0.24,
+            maxLife: 0.24,
+            color: '#fb7185',
+          });
+        } else {
+          for (const t of targets) {
+            const ang = Math.atan2(t.y - this.playerY, t.x - this.playerX);
+            this.slashes.push({
+              x: t.x,
+              y: t.y,
+              angle: ang,
+              radius: 36,
+              life: 0.24,
+              maxLife: 0.24,
+              color: '#fb7185',
+            });
+            t.vulnerableTimer = Math.max(t.vulnerableTimer, 3.0);
+            this.damageEnemy(t, dmg, true);
+          }
+          this.spawnFloat(this.playerX, this.playerY - 28, '狂爪連斬！', '#fb7185');
+        }
+        break;
+      }
+
+      // === 防線 (Defense) ===
+      case 'hp': {
+        // 泰坦衝壓 (Titan Shell Quake): Max-HP scaled slam + 22% heal + knockback
+        const radius = isApex ? 200 : 160;
+        const dmg = Math.round((this.stats.maxHp * 0.45 + this.stats.attack * 1.2) * od);
+        const heal = Math.round(this.stats.maxHp * (isApex ? 0.28 : 0.22));
+        this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
+        this.slashes.push({
+          x: this.playerX,
+          y: this.playerY,
+          angle: 0,
+          radius,
+          life: 0.34,
+          maxLife: 0.34,
+          color: '#f59e0b',
+          fullCircle: true,
+        });
+        this.shakeTimer = 0.25;
+        this.spawnFloat(this.playerX, this.playerY - 28, `泰坦衝壓 +${heal}`, '#86efac');
+        for (const e of this.enemies) {
+          if (Math.hypot(e.x - this.playerX, e.y - this.playerY) <= radius + e.radius) {
+            this.damageEnemy(e, dmg, false);
+            const ang = Math.atan2(e.y - this.playerY, e.x - this.playerX);
+            const push = e.kind === 'boss' ? 16 : 75;
+            e.x += Math.cos(ang) * push;
+            e.y += Math.sin(ang) * push;
+          }
+        }
+        break;
+      }
+      case 'defense': {
+        // 棘甲堡壘 (Thorn Fortress)
+        this.fortressTimer = isApex ? 4.8 : 3.8;
+        const heal = Math.round(this.stats.maxHp * (isApex ? 0.2 : 0.14));
+        this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
+        this.spawnFloat(this.playerX, this.playerY - 26, `棘甲堡壘 +${heal}`, '#fbbf24');
+        this.particles.emitBurst(this.playerX, this.playerY, '#d99b26', 24, 60, 210, 3, 5, 0.5);
+        const r = isApex ? 175 : 135;
+        for (const e of this.enemies) {
+          if (Math.hypot(e.x - this.playerX, e.y - this.playerY) <= r) {
+            this.damageEnemy(e, Math.round(this.stats.attack * (isApex ? 2.1 : 1.6) * od), false);
+          }
+        }
+        break;
+      }
+      case 'shieldRate': {
+        // 琥珀晶盾 (Amber Crystal Nova): instant 35% maxHp shield + blast
+        const shieldGain = Math.round(this.stats.maxHp * (isApex ? 0.45 : 0.35));
+        this.barrierShield = Math.max(this.barrierShield, shieldGain);
+        this.slashes.push({
+          x: this.playerX,
+          y: this.playerY,
+          angle: 0,
+          radius: 145,
+          life: 0.3,
+          maxLife: 0.3,
+          color: '#fbbf24',
+          fullCircle: true,
+        });
+        this.particles.emitBurst(this.playerX, this.playerY, '#fbbf24', 24, 70, 220, 2.5, 5, 0.45);
+        this.spawnFloat(this.playerX, this.playerY - 28, `琥珀晶盾 +${shieldGain}`, '#fbbf24');
+        for (const e of this.enemies) {
+          if (Math.hypot(e.x - this.playerX, e.y - this.playerY) <= 145 + e.radius) {
+            this.damageEnemy(e, Math.round(this.stats.attack * 1.4 * od), false);
+          }
+        }
+        break;
+      }
+
+      // === 敏線 (Agility) ===
+      case 'attackSpeed': {
+        // 疾影閃襲 (Gale Mirage Rush): invincible dash + 3 afterimages + 3.5s +45% attack speed
+        this.dashTimer = 0.24;
+        this.hitInvuln = Math.max(this.hitInvuln, 0.45);
+        this.dashVx = Math.cos(this.facingAngle) * 560;
+        this.dashVy = Math.sin(this.facingAngle) * 560;
+        this.mirageFrenzyTimer = isApex ? 4.5 : 3.5;
+        for (let k = 0; k < 3; k++) {
+          this.afterimages.push({
+            x: this.playerX - Math.cos(this.facingAngle) * k * 18,
+            y: this.playerY - Math.sin(this.facingAngle) * k * 18,
+            life: 0.35,
+            maxLife: 0.35,
+            color: '#2dd4bf',
+          });
+        }
+        this.spawnFloat(this.playerX, this.playerY - 28, '疾影閃襲 +45% 攻速!', '#2dd4bf');
+        break;
+      }
+      case 'moveSpeed': {
+        // 皇翼升空 (Winged Updraft): instant takeoff anywhere + wind knockback!
+        this.flightTimer = Math.max(this.flightTimer, isApex ? 5.0 : 3.5);
+        this.hitInvuln = Math.max(this.hitInvuln, 0.4);
+        this.particles.emitBurst(this.playerX, this.playerY, '#38bdf8', 24, 90, 260, 2.5, 5.5, 0.45);
+        this.spawnFloat(this.playerX, this.playerY - 30, '皇翼升空！', '#38bdf8');
+        for (const e of this.enemies) {
+          const dist = Math.hypot(e.x - this.playerX, e.y - this.playerY);
+          if (dist <= 140 + e.radius) {
+            this.damageEnemy(e, Math.round(this.stats.attack * 1.2 * od), false);
+            const ang = Math.atan2(e.y - this.playerY, e.x - this.playerX);
+            const push = e.kind === 'boss' ? 14 : 70;
+            e.x += Math.cos(ang) * push;
+            e.y += Math.sin(ang) * push;
+          }
+        }
+        break;
+      }
+      case 'attackRange': {
+        // 萬針齊射 (Spine Barrage): 12/16-way piercing spines
+        const spikes = isApex ? 16 : 12;
+        const phantom = hasSynergy(this.stats, 'phantom-swarm');
+        const canSplit = getStatTier(this.stats, 'attackRange') >= 2;
+        this.particles.emitBurst(this.playerX, this.playerY, '#2aa198', 18, 80, 220, 2.5, 5, 0.4);
+        for (let i = 0; i < spikes; i++) {
+          const a = (i * Math.PI * 2) / spikes;
+          this.projectiles.push({
+            id: this.nextId++,
+            x: this.playerX,
+            y: this.playerY,
+            vx: Math.cos(a) * 380,
+            vy: Math.sin(a) * 380,
+            radius: 5,
+            damage: Math.round(this.stats.attack * (isApex ? 0.95 : 0.8) * od),
+            life: 1.2,
+            pierce: isApex ? 2 : 1,
+            color: phantom ? '#a3e635' : '#2dd4bf',
+            pollenTrail: phantom,
+            marksTarget: phantom,
+            canSplit,
+          });
+        }
+        this.spawnFloat(this.playerX, this.playerY - 26, '萬針齊射！', '#2dd4bf');
+        break;
+      }
+
+      // === 森線 (Forest) ===
+      case 'stealth': {
+        // 幽影幻分 (Phantom Decoy): 3.5s stealth + 3.5s taunting Moss Decoy
+        this.stealthTimer = Math.max(this.stealthTimer, isApex ? 4.8 : 3.5);
+        this.mossDecoys.push({ x: this.playerX, y: this.playerY, life: 3.5, maxLife: 3.5 });
+        this.particles.emitBurst(this.playerX, this.playerY, '#5da649', 22, 50, 180, 3, 5.5, 0.5);
+        this.spawnFloat(this.playerX, this.playerY - 28, '幽影幻分！', '#86efac');
+        break;
+      }
+      case 'friendship': {
+        // 森靈呼喚 (Swarm Call): summon 4/6 fierce forest beetles
+        const count = isApex ? 6 : 4;
+        this.particles.emitBurst(this.playerX, this.playerY, '#a3e635', 22, 60, 190, 3, 5.5, 0.5);
+        for (let i = 0; i < count; i++) {
+          this.allies.push({
+            id: this.nextId++,
+            x: this.playerX + Math.cos((i * Math.PI * 2) / count) * 36,
+            y: this.playerY + Math.sin((i * Math.PI * 2) / count) * 36,
+            radius: isApex ? 11 : 9,
+            damage: Math.round(this.stats.attack * 0.65 * od),
+            orbitAngle: (i * Math.PI * 2) / count,
+            attackCooldown: 0,
+            life: 11,
+            tint: '#a3e635',
+            elite: isApex,
+          });
+        }
+        this.spawnFloat(this.playerX, this.playerY - 28, `森靈呼喚 x${count}!`, '#a3e635');
+        break;
+      }
+      case 'regen': {
+        // 古樹綻放 (Elder Bloom): instant 28% heal + emerald AoE cleansing burst
+        const heal = Math.round(this.stats.maxHp * (isApex ? 0.36 : 0.28));
+        this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
+        const radius = isApex ? 190 : 155;
+        this.slashes.push({
+          x: this.playerX,
+          y: this.playerY,
+          angle: 0,
+          radius,
+          life: 0.36,
+          maxLife: 0.36,
+          color: '#4ade80',
+          fullCircle: true,
+        });
+        this.particles.emitBurst(this.playerX, this.playerY, '#4ade80', 26, 70, 220, 3, 5.5, 0.5);
+        this.spawnFloat(this.playerX, this.playerY - 28, `古樹綻放 +${heal}`, '#4ade80');
+        for (const e of this.enemies) {
+          if (Math.hypot(e.x - this.playerX, e.y - this.playerY) <= radius + e.radius) {
+            this.damageEnemy(e, Math.round(this.stats.attack * 1.5 * od), false);
+          }
+        }
+        break;
       }
     }
   }
@@ -457,12 +707,14 @@ export class CrabEvoGame {
 
   getSummary(): CrabRunSummary {
     const boss = this.enemies.find((e) => e.kind === 'boss');
+    const primary = getDominantPath(this.stats);
+    const secondary = getSecondaryPath(this.stats);
     return {
       survivalTime: this.survivalTime,
       kills: this.kills,
       level: this.level,
-      dominantPath: getDominantPath(this.stats),
-      secondaryPath: getSecondaryPath(this.stats),
+      dominantPath: primary,
+      secondaryPath: secondary,
       activeSynergy: this.stats.activeSynergy,
       isApexSkill: this.stats.isApexSkill,
       overdriveStacks: this.stats.overdriveStacks,
@@ -474,7 +726,14 @@ export class CrabEvoGame {
       xp: this.xp,
       xpNeeded: xpForNextLevel(this.level),
       skillCooldown: this.skillCooldown,
-      skillMaxCooldown: computeActiveSkillCooldown(this.stats),
+      skillMaxCooldown: computeActiveSkillCooldown(this.stats, 6.5),
+      primarySkillStat: getDominantStatInPath(this.stats, primary),
+      secondarySkillStat:
+        this.stats.activeSynergy && secondary
+          ? getDominantStatInPath(this.stats, secondary)
+          : null,
+      secondarySkillCooldown: this.secondarySkillCooldown,
+      secondarySkillMaxCooldown: computeActiveSkillCooldown(this.stats, 8.0),
       stealthTimer: this.stealthTimer,
       fortressTimer: this.fortressTimer,
       frenzyTimer: this.frenzyTimer,
@@ -556,6 +815,12 @@ export class CrabEvoGame {
     this.survivalTime += dt;
     if (this.hitInvuln > 0) this.hitInvuln = Math.max(0, this.hitInvuln - dt);
     if (this.skillCooldown > 0) this.skillCooldown = Math.max(0, this.skillCooldown - dt);
+    if (this.secondarySkillCooldown > 0) {
+      this.secondarySkillCooldown = Math.max(0, this.secondarySkillCooldown - dt);
+    }
+    if (this.mirageFrenzyTimer > 0) {
+      this.mirageFrenzyTimer = Math.max(0, this.mirageFrenzyTimer - dt);
+    }
     if (this.stealthTimer > 0) this.stealthTimer = Math.max(0, this.stealthTimer - dt);
     if (this.fortressTimer > 0) this.fortressTimer = Math.max(0, this.fortressTimer - dt);
     if (this.frenzyTimer > 0) this.frenzyTimer = Math.max(0, this.frenzyTimer - dt);
@@ -713,7 +978,10 @@ export class CrabEvoGame {
 
     const speedTierBonus = getStatTier(this.stats, 'attackSpeed') >= 1 ? 1.15 : 1;
     const effectiveRate =
-      this.stats.attackSpeed * speedTierBonus * (this.frenzyTimer > 0 ? 1.3 : 1);
+      this.stats.attackSpeed *
+      speedTierBonus *
+      (this.frenzyTimer > 0 ? 1.3 : 1) *
+      (this.mirageFrenzyTimer > 0 ? 1.45 : 1);
 
     // Auto Melee Claw Attack
     this.meleeTimer -= dt;

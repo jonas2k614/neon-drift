@@ -76,11 +76,16 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
         </section>
 
         <section class="guide-sec">
-          <h3>三、超階主動技（30）、王者超限（45+）與唯一共鳴</h3>
+          <h3>三、12 種器官主動技、APEX 超階與共鳴雙技能</h3>
           <ul>
-            <li><strong>APEX 超階主動技</strong>：主路線 3 項總和達 <strong>30 點</strong>，主動技升級金色 APEX（冷卻 -20%、威力與範圍強化）。</li>
-            <li><strong>無盡王者超限</strong>：主路線達 <strong>45 / 60 / 75...</strong> 點，每層額外 +12% 全傷害、-5% 主動技冷卻。</li>
-            <li><strong>唯一雙路線共鳴</strong>：主路線 ≥ 15 點且次高路線 ≥ 10 點時，僅生效對應的 <strong>1 種共鳴</strong>（重裝甲蟲、螳螂突襲、伏擊巨顎、毒刺風暴、荊棘共生、幽影蜂群）。</li>
+            <li><strong>依最高特質動態變換主動技</strong>：
+              <br/>攻：攻擊力「<strong>巨鉗裂地</strong>」／吸血「<strong>血顎噬咬</strong>」／爆擊「<strong>狂爪連斬</strong>」
+              <br/>防：血量「<strong>泰坦衝壓</strong>」／防禦「<strong>棘甲堡壘</strong>」／護盾速「<strong>琥珀晶盾</strong>」
+              <br/>敏：攻速「<strong>疾影閃襲</strong>」／移速「<strong>皇翼升空</strong>」／距離「<strong>萬針齊射</strong>」
+              <br/>森：隱匿「<strong>幽影幻分</strong>」／友好「<strong>森靈呼喚</strong>」／回血「<strong>古樹綻放</strong>」
+            </li>
+            <li><strong>共鳴解鎖第二顆主動技鈕</strong>：當主路線 ≥ 15 且次高路線 ≥ 10 啟動共鳴時，除了 1 種共鳴特質外，還會在右下角解鎖「<strong>共鳴路線主動技鈕</strong>」（同樣依該路線中最高的基礎數值決定，獨立冷卻！）。</li>
+            <li><strong>APEX（30）＆ 超限（45+）</strong>：主線總點達 30 升級金色 APEX 主動技；達 45/60/75... 疊加無盡超限（每層 +12% 傷害、-5% CD）。</li>
           </ul>
         </section>
 

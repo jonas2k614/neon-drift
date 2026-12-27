@@ -149,9 +149,29 @@ describe('Forest King World & Game Guide', () => {
     const zh = renderForestKingGuideHtml('zh-TW');
     const en = renderForestKingGuideHtml('en');
     expect(zh).toContain('無路線卡');
-    expect(zh).toContain('極限蛻變');
+    expect(zh).toContain('血顎噬咬');
+    expect(zh).toContain('狂爪連斬');
     expect(zh).toContain('基因躍遷箱');
     expect(en).toContain('No Path Cards');
     expect(en).toContain('Apex Metamorphosis');
+  });
+
+  it('selects organ active skills dynamically by highest stat in primary & resonance paths', async () => {
+    const { getDominantStatInPath } = await import('../src/games/crab-evo/evolution');
+    const s = createBaseCrabStats();
+    // Offense highest stat: lifesteal -> Crimson Maw (血顎噬咬)
+    addStatPoints(s, 'attack', 5);
+    addStatPoints(s, 'lifesteal', 10);
+    expect(getDominantStatInPath(s, 'offense')).toBe('lifesteal');
+
+    // Crit overtakes lifesteal -> Claw Flurry (狂爪連斬)
+    addStatPoints(s, 'crit', 15);
+    expect(getDominantStatInPath(s, 'offense')).toBe('crit');
+
+    // Resonance secondary path (Agility): moveSpeed highest -> Winged Updraft (皇翼升空)
+    addStatPoints(s, 'moveSpeed', 10);
+    expect(getSecondaryPath(s)).toBe('agility');
+    expect(s.activeSynergy).toBe('mantis-raid');
+    expect(getDominantStatInPath(s, 'agility')).toBe('moveSpeed');
   });
 });

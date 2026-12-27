@@ -230,6 +230,10 @@ export interface CrabRunSummary {
   xpNeeded: number;
   skillCooldown: number;
   skillMaxCooldown: number;
+  primarySkillStat: CoreStatId;
+  secondarySkillStat: CoreStatId | null;
+  secondarySkillCooldown: number;
+  secondarySkillMaxCooldown: number;
   stealthTimer: number;
   fortressTimer: number;
   frenzyTimer: number;

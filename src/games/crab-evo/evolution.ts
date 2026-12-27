@@ -398,6 +398,23 @@ export function getSecondaryPath(stats: CrabStats): EvoPath | null {
 }
 
 /**
+ * Returns the highest-point CoreStatId within a given evolution path.
+ * Determines which of the 12 organ-specific active skills is equipped for that path.
+ */
+export function getDominantStatInPath(stats: CrabStats, path: EvoPath): CoreStatId {
+  const candidates = PATH_STATS[path];
+  let best = candidates[0];
+  let bestPts = -1;
+  for (const statId of candidates) {
+    if (stats.statPoints[statId] > bestPts) {
+      bestPts = stats.statPoints[statId];
+      best = statId;
+    }
+  }
+  return best;
+}
+
+/**
  * Overdrive damage multiplier (+12% per stack at 45/60/75... primary path points).
  */
 export function computeOverdriveDamageMult(stats: CrabStats): number {

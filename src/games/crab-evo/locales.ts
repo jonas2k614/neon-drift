@@ -29,10 +29,18 @@ export type CrabTextKey =
   | 'path_defense'
   | 'path_agility'
   | 'path_forest'
-  | 'skill_offense'
+  | 'skill_attack'
+  | 'skill_lifesteal'
+  | 'skill_crit'
+  | 'skill_hp'
   | 'skill_defense'
-  | 'skill_agility'
-  | 'skill_forest'
+  | 'skill_shieldRate'
+  | 'skill_attackSpeed'
+  | 'skill_moveSpeed'
+  | 'skill_attackRange'
+  | 'skill_stealth'
+  | 'skill_friendship'
+  | 'skill_regen'
   | 'syn_heavy-beetle'
   | 'syn_mantis-raid'
   | 'syn_ambush-jaws'
@@ -100,10 +108,18 @@ export const CRAB_LOCALES: Record<HubLocale, Record<CrabTextKey, string>> = {
     path_defense: '棘甲壁壘',
     path_agility: '疾行遠程',
     path_forest: '森林之友',
-    skill_offense: '巨鉗裂地',
-    skill_defense: '反甲堡壘',
-    skill_agility: '疾風棘射',
-    skill_forest: '森隱呼喚',
+    skill_attack: '巨鉗裂地',
+    skill_lifesteal: '血顎噬咬',
+    skill_crit: '狂爪連斬',
+    skill_hp: '泰坦衝壓',
+    skill_defense: '棘甲堡壘',
+    skill_shieldRate: '琥珀晶盾',
+    skill_attackSpeed: '疾影閃襲',
+    skill_moveSpeed: '皇翼升空',
+    skill_attackRange: '萬針齊射',
+    skill_stealth: '幽影幻分',
+    skill_friendship: '森靈呼喚',
+    skill_regen: '古樹綻放',
     'syn_heavy-beetle': '重裝甲蟲',
     'syn_mantis-raid': '螳螂突襲',
     'syn_ambush-jaws': '伏擊巨顎',
@@ -170,10 +186,18 @@ export const CRAB_LOCALES: Record<HubLocale, Record<CrabTextKey, string>> = {
     path_defense: 'Thorn Shell',
     path_agility: 'Swift Spines',
     path_forest: 'Forest Friend',
-    skill_offense: 'Crusher Slam',
-    skill_defense: 'Thorn Fortress',
-    skill_agility: 'Gale Volley',
-    skill_forest: 'Forest Veil',
+    skill_attack: 'Pincer Slam',
+    skill_lifesteal: 'Crimson Maw',
+    skill_crit: 'Claw Flurry',
+    skill_hp: 'Titan Quake',
+    skill_defense: 'Thorn Fort',
+    skill_shieldRate: 'Amber Nova',
+    skill_attackSpeed: 'Mirage Rush',
+    skill_moveSpeed: 'Wing Updraft',
+    skill_attackRange: 'Spine Storm',
+    skill_stealth: 'Moss Decoy',
+    skill_friendship: 'Swarm Call',
+    skill_regen: 'Elder Bloom',
     'syn_heavy-beetle': 'Heavy Beetle',
     'syn_mantis-raid': 'Mantis Raid',
     'syn_ambush-jaws': 'Ambush Jaws',
