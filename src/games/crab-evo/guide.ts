@@ -374,6 +374,7 @@ export function renderPlaytestHudHtml(
         <button class="pt-btn" id="pt-forest">${isZh ? '🌲森林' : '🌲Home'}</button>
         <button class="pt-btn" id="pt-wth">${isZh ? '🌤️氣候' : '🌤️Wth'}</button>
         <button class="pt-btn" id="pt-night">${isZh ? '🌙日夜' : '🌙Day'}</button>
+        <button class="pt-btn" id="pt-hunter">${isZh ? '🎯獵人' : '🎯Hunt'}</button>
         <button class="pt-btn ${godMode ? 'on' : ''}" id="pt-god">${isZh ? '🛡️無敵' : '🛡️God'}</button>
       </div>
     `
@@ -456,6 +457,7 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
               <li><strong>Single Synergy &amp; 40pt Fusion Skill</strong>: Primary ≥ 15 &amp; Secondary ≥ 10 activates 1 synergy (Offense ✕ Forest, Defense ✕ Agility excluded); combined ≥ 40 pts unlocks a <strong>Fusion Skill</strong>.</li>
               <li><strong>Fur (Cold) &amp; Sweat Glands (Heat)</strong>: Cold risks chill slow; Heat risks 0.8s heatstroke stun (8s CD). Extreme Cold/Heat drains % Max HP per second until negated at 75 adapt.</li>
               <li><strong>15s+ Climate Omen &amp; Smell Perception</strong>: Weather changes warn 15s ahead (+3s per 20 Perception) and reveal hidden Bush/Tree ambushes (Lv.1/2/3 at 25/50/75).</li>
+              <li><strong>Human Hunter &amp; Bear Traps (Pure Negative Hazard)</strong>: Periodically patrols the forest (never during Bosses). <strong>Untargetable &amp; awards ZERO XP</strong>! Entering bush stealth breaks sniper aim lock; flying glides over Bear Traps; Vision/Perception ≥ 25 reveals hidden traps and high Defense shortens snare duration.</li>
               <li><strong>Icefield (NW) &amp; Volcano (SE)</strong>: Defeat or peacefully recruit their Guardians (or 3:00/6:00 Bosses) for a <strong>Species Leap Gene</strong> (+6 Level Cap, repeatable every 85s)!</li>
             </ul>
           </section>
@@ -478,7 +480,7 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
     <div class="card card-nature guide-card">
       <div class="title-block">
         <h2 class="crab-title" style="font-size:22px;">📖 森林之王・遊戲說明書</h2>
-        <p class="game-subtitle">四大行為驅動演化・森林百獸進化圖鑑・極端氣候與突破</p>
+        <p class="game-subtitle">四大行為驅動演化・森林百獸進化圖鑑・極端氣候與獵人威脅</p>
       </div>
 
       <div class="guide-scroll">
@@ -502,10 +504,11 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
         </section>
 
         <section class="guide-sec">
-          <h3>三、氣候因子、日夜視野與冰原／火山突破</h3>
+          <h3>三、氣候因子、人類獵人與冰原／火山突破</h3>
           <ul>
             <li><strong>毛皮（抗寒）＆ 汗腺（抗熱）</strong>：熱浪有機率中暑昏迷 0.8s（8s 冷卻），寒流有機率凍僵緩速；<strong>酷熱／極寒</strong>每秒依最大血量比例扣血（對應適應達 75 完全免疫）。</li>
             <li><strong>氣溫預兆、嗅覺感知與日夜視野</strong>：氣溫變化前 15 秒發出預兆，感知愈高愈早得知，並可識破樹叢／大樹中 Lv.1/2/3 伏擊野怪；黑夜視野縮小，需適時投資視力。</li>
+            <li><strong>人類獵人與捕獸夾（純負面天敵）</strong>：獵人會定期巡邏森林並沿途放置<strong>捕獸夾</strong>（首領戰期間自動迴避）。<strong>動物完全無法攻擊獵人，且受擊／閃避皆無經驗值與行為傾向！</strong>進草叢隱身可立刻打斷狙擊鎖定、飛空可越過捕獸夾、視力／感知達 25 可看穿隱藏捕獸夾，高防禦可縮短定身時間；野生小怪誤踩也會觸發消耗陷阱。</li>
             <li><strong>物種躍進基因（可重複突破上限）</strong>：初始上限為 <strong>Lv.12</strong>；擊敗／收編冰原（西北）與火山（東南）中心霸主（85 秒重生），或擊破 3:00／6:00 首領，每次上限 <strong>+6 級</strong>！</li>
           </ul>
         </section>

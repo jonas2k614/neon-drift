@@ -637,4 +637,89 @@ describe('Forest King World & Game Guide', () => {
     ]);
     expect(ENV_ORGAN_VISUALS.map((o) => o.id)).toEqual(['fur', 'sweat', 'vision', 'perception']);
   });
+
+  it('computes pure-negative Hunter omen lead, Bear Trap snare reduction, trap visibility, and Playtest/Guide coverage', async () => {
+    const {
+      canSpotBearTrap,
+      computeBearTrapSnareDuration,
+      computeHunterOmenLead,
+    } = await import('../src/games/crab-evo/evolution');
+    const { renderPlaytestHudHtml } = await import('../src/games/crab-evo/guide');
+
+    expect(computeHunterOmenLead(0)).toBe(8);
+    expect(computeHunterOmenLead(50)).toBe(12);
+    expect(computeHunterOmenLead(100)).toBe(14);
+
+    expect(computeBearTrapSnareDuration(0)).toBeCloseTo(1.6, 2);
+    expect(computeBearTrapSnareDuration(20)).toBeLessThan(computeBearTrapSnareDuration(0));
+    expect(computeBearTrapSnareDuration(60)).toBeCloseTo(0.85, 2);
+
+    expect(canSpotBearTrap(0, 0)).toBe(false);
+    expect(canSpotBearTrap(25, 0)).toBe(true);
+    expect(canSpotBearTrap(0, 25)).toBe(true);
+
+    const zhGuide = renderForestKingGuideHtml('zh-TW');
+    const enGuide = renderForestKingGuideHtml('en');
+    expect(zhGuide).toContain('人類獵人與捕獸夾');
+    expect(enGuide).toContain('Human Hunter &amp; Bear Traps');
+
+    const baseStats = createBaseCrabStats();
+    const playtestHtml = renderPlaytestHudHtml(
+      {
+        difficulty: 'normal',
+        survivalTime: 70,
+        kills: 10,
+        level: 4,
+        levelCap: 12,
+        speciesLeapGenes: 0,
+        dominantPath: 'forest',
+        secondaryPath: null,
+        activeSynergy: null,
+        fusionSkill: null,
+        creatureForm: 'proto',
+        isApexSkill: false,
+        overdriveStacks: 0,
+        bossDefeated: false,
+        endlessMode: false,
+        hp: 100,
+        maxHp: 100,
+        barrierShield: 0,
+        xp: 0,
+        xpNeeded: 40,
+        skillCooldown: 0,
+        skillMaxCooldown: 6.5,
+        primarySkillStat: 'stealth',
+        secondarySkillStat: null,
+        secondarySkillCooldown: 0,
+        secondarySkillMaxCooldown: 8,
+        stealthTimer: 0,
+        fortressTimer: 0,
+        frenzyTimer: 0,
+        flightTimer: 0,
+        ambushStacks: 0,
+        hasWings: false,
+        bossHpRatio: null,
+        activeBossTier: null,
+        weather: 'normal',
+        weatherTimer: 0,
+        forecastWeather: null,
+        forecastCountdown: 0,
+        biome: 'forest',
+        nightFactor: 0,
+        heatStunTimer: 0,
+        chillSlowTimer: 0,
+        coldAdapt: 0,
+        heatAdapt: 0,
+        vision: 0,
+        perception: 0,
+        pathPoints: { ...baseStats.pathPoints },
+        statPoints: { ...baseStats.statPoints },
+      },
+      'zh-TW',
+      true,
+      false,
+    );
+    expect(playtestHtml).toContain('id="pt-hunter"');
+    expect(playtestHtml).toContain('🎯獵人');
+  });
 });

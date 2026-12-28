@@ -176,6 +176,7 @@ export interface Projectile {
   marksTarget?: boolean;
   canSplit?: boolean; // 30pt Attack Range Apex split spines
   homing?: boolean; // Long-range auto-tracking needles
+  isHunterHazard?: boolean; // Pure-negative Hunter rifle round (no dodge/graze/temper XP)
 }
 
 export interface XpGem {
@@ -295,6 +296,33 @@ export interface MapOwl {
   fleeCooldown?: number;
 }
 
+export type HunterState = 'patrol' | 'aim' | 'reload';
+
+export interface ForestHunter {
+  active: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  state: HunterState;
+  life: number;
+  stateTimer: number;
+  aimAngle: number;
+  aimDuration: number;
+  aimLocked: boolean;
+  trapCooldown: number;
+  walkCycle: number;
+}
+
+export interface BearTrap {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  life: number;
+  armed: boolean;
+}
+
 export interface UpgradeEvolutionSnapshot {
   cardId: string;
   formChanged: boolean;
@@ -364,6 +392,12 @@ export interface CrabRunSummary {
   kineticCharge?: number;
   temperCharge?: number;
   huntCombo?: number;
+  hunterActive?: boolean;
+  hunterTimer?: number;
+  hunterOmenCountdown?: number;
+  hunterState?: HunterState;
+  trapSnareTimer?: number;
+  bearTrapCount?: number;
   lastUpgrade?: UpgradeEvolutionSnapshot | null;
 }
 

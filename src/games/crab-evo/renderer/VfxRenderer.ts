@@ -160,7 +160,24 @@ export class VfxRenderer {
       ctx.translate(p.x, p.y);
       ctx.rotate(angle);
 
-      if (p.fromEnemy) {
+      if (p.isHunterHazard) {
+        // High-velocity human hunter rifle slug with fiery crimson-gold tracer streak
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.72)';
+        ctx.lineWidth = 4.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-24, 0);
+        ctx.lineTo(4, 0);
+        ctx.stroke();
+
+        ctx.fillStyle = '#fde047';
+        ctx.strokeStyle = CHIBI_INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(3, 0, 6.5, 3.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (p.fromEnemy) {
         // Distinct dark-outlined hazard orb so enemy shots are unmistakably readable
         ctx.fillStyle = p.color;
         ctx.strokeStyle = CHIBI_INK;

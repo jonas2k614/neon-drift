@@ -1,9 +1,12 @@
 import {
+  canSpotBearTrap,
   computeHazardMitigation,
   getRequiredForestPointsForFood,
   hasInsectWings,
 } from '../evolution';
 import type {
+  BearTrap,
+  ForestHunter,
   MapBiomeZone,
   MapBush,
   MapFruit,
@@ -813,6 +816,255 @@ export class EnvironmentRenderer {
     ctx.lineTo(0, 4);
     ctx.closePath();
     ctx.fill();
+
+    ctx.restore();
+  }
+
+  /**
+   * Renders ground Bear Traps placed by the patrolling Hunter.
+   * Semi-camouflaged steel jaws by default; Vision >= 25 or Perception >= 25 highlights
+   * them with a pulsing crimson warning ring & caution icon.
+   */
+  renderBearTraps(
+    ctx: CanvasRenderingContext2D,
+    traps: BearTrap[],
+    vision: number,
+    perception: number,
+    survivalTime: number,
+  ): void {
+    const spotted = canSpotBearTrap(vision, perception);
+    const pulse = 0.5 + Math.sin(survivalTime * 6) * 0.5;
+
+    for (const trap of traps) {
+      if (!trap.armed) continue;
+      ctx.save();
+      ctx.translate(trap.x, trap.y);
+
+      // Vision / Perception highlight ring
+      if (spotted) {
+        ctx.strokeStyle = `rgba(239, 68, 68, ${0.55 + pulse * 0.4})`;
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, trap.radius + 5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Ground depression & steel base ring
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(0, 2, trap.radius * 0.95, trap.radius * 0.65, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Open serrated iron jaws
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 3.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, trap.radius * 0.82, trap.radius * 0.56, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+
+      // Saw teeth along jaws
+      ctx.fillStyle = '#cbd5e1';
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI * 2) / 6 + 0.25;
+        const tx = Math.cos(a) * trap.radius * 0.72;
+        const ty = Math.sin(a) * trap.radius * 0.48;
+        ctx.beginPath();
+        ctx.arc(tx, ty, 2.0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Center pressure pan
+      ctx.fillStyle = '#94a3b8';
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 5.2, 3.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Half-buried camouflage forest leaves
+      ctx.fillStyle = 'rgba(63, 98, 18, 0.72)';
+      ctx.beginPath();
+      ctx.ellipse(-7, 4, 5.5, 2.6, 0.4, 0, Math.PI * 2);
+      ctx.ellipse(8, -3, 5, 2.4, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle metallic glint (even without Vision, observant players can spot the gleam)
+      if (Math.sin(survivalTime * 3.2 + trap.id * 1.7) > 0.72) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.beginPath();
+        ctx.arc(4, -4, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (spotted) {
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fecaca';
+        ctx.fillText('⚠️', 0, -trap.radius - 3);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Renders the Hunter's sniper aim laser line (tracks until final 0.35s lock-in).
+   */
+  renderHunterAimTelegraph(ctx: CanvasRenderingContext2D, hunter: ForestHunter): void {
+    if (!hunter.active || hunter.state !== 'aim') return;
+    const progress = Math.max(0, Math.min(1, 1 - hunter.stateTimer / Math.max(0.1, hunter.aimDuration)));
+    const locked = hunter.aimLocked;
+    const len = 480;
+
+    ctx.save();
+    ctx.translate(hunter.x, hunter.y - 4);
+    ctx.rotate(hunter.aimAngle);
+
+    // Faint hazard lane corridor
+    ctx.fillStyle = locked ? 'rgba(239, 68, 68, 0.28)' : `rgba(239, 68, 68, ${0.08 + progress * 0.1})`;
+    ctx.fillRect(16, -6, len, 12);
+
+    // Crisp sniper laser line
+    ctx.strokeStyle = locked ? '#fef08a' : '#ef4444';
+    ctx.lineWidth = locked ? 3.8 : 2.2;
+    if (!locked) ctx.setLineDash([10, 6]);
+    ctx.beginPath();
+    ctx.moveTo(16, 0);
+    ctx.lineTo(16 + len, 0);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.restore();
+  }
+
+  /**
+   * Renders the untargetable Human Forest Hunter (olive trench coat, ranger hat, hunting rifle).
+   */
+  renderHunter(ctx: CanvasRenderingContext2D, hunter: ForestHunter, survivalTime: number): void {
+    if (!hunter.active) return;
+    const bob = hunter.state === 'patrol' ? Math.sin(hunter.walkCycle) * 2.2 : 0;
+    const facingLeft = Math.cos(hunter.aimAngle) < 0;
+
+    ctx.save();
+    ctx.translate(hunter.x, hunter.y);
+
+    // Ground shadow
+    ctx.fillStyle = SHADOW_COLOR;
+    ctx.beginPath();
+    ctx.ellipse(0, 14, 18, 8.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Faint red caution aura ring on ground (signals pure-negative untargetable hazard)
+    ctx.strokeStyle =
+      hunter.state === 'aim' ? 'rgba(239, 68, 68, 0.85)' : 'rgba(248, 113, 113, 0.45)';
+    ctx.lineWidth = hunter.state === 'aim' ? 2.6 : 1.8;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.arc(0, 8, 24, survivalTime * 1.4, survivalTime * 1.4 + Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.translate(0, bob);
+
+    // Dark boots
+    ctx.fillStyle = '#1c1917';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 1.8;
+    const step = hunter.state === 'patrol' ? Math.sin(hunter.walkCycle) * 3.5 : 0;
+    ctx.beginPath();
+    ctx.ellipse(-6, 11 + step * 0.4, 4.5, 3.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(6, 11 - step * 0.4, 4.5, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Olive-drab hunter coat
+    ctx.fillStyle = '#3f4f3c';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.roundRect(-12, -6, 24, 18, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Leather cross-strap
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-9, -5);
+    ctx.lineTo(9, 10);
+    ctx.stroke();
+
+    // Head
+    ctx.fillStyle = '#fed7aa';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, -13, 9.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Stern eyes looking toward target
+    const lookX = facingLeft ? -2.2 : 2.2;
+    ctx.fillStyle = CHIBI_INK;
+    ctx.beginPath();
+    ctx.arc(-3 + lookX * 0.5, -13, 1.6, 0, Math.PI * 2);
+    ctx.arc(3 + lookX * 0.5, -13, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Wide-brim ranger hat + crimson band
+    ctx.fillStyle = '#451a03';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, -19, 15.5, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, -20, 8.5, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-8, -20);
+    ctx.lineTo(8, -20);
+    ctx.stroke();
+
+    // Long hunting rifle aligned with aimAngle
+    ctx.save();
+    ctx.translate(0, -1);
+    ctx.rotate(hunter.aimAngle);
+    // Wooden stock
+    ctx.fillStyle = '#78350f';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(-10, -2.2, 13, 4.4);
+    ctx.strokeRect(-10, -2.2, 13, 4.4);
+    // Dark steel barrel
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(3, -1.6, 20, 3.2);
+    ctx.strokeRect(3, -1.6, 20, 3.2);
+    // Glowing red scope dot when aiming
+    if (hunter.state === 'aim') {
+      ctx.fillStyle = hunter.aimLocked ? '#fef08a' : '#ef4444';
+      ctx.beginPath();
+      ctx.arc(10, -3.4, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Compact overhead state badge (untargetable pure-negative cue)
+    ctx.font = 'bold 12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = hunter.state === 'aim' ? '#fef08a' : '#fca5a5';
+    const tag = hunter.state === 'aim' ? '🎯' : hunter.state === 'reload' ? '🔄' : '🚫';
+    ctx.fillText(tag, 0, -31);
 
     ctx.restore();
   }

@@ -975,3 +975,21 @@ export function estimateBuildBalance(stats: CrabStats): { dps: number; ehp: numb
     ehp,
   };
 }
+
+/**
+ * Pure-negative Hunter & Bear Trap hazard helpers:
+ * - Hunter omen warns 8s ahead by default, extended +2s per 25 Perception (max 14s).
+ * - Bear Trap snare root lasts 1.6s by default, shortened by Defense composite score (min 0.85s).
+ * - Vision >= 25 or Perception >= 25 highlights hidden Bear Traps with a clear danger ring.
+ */
+export function computeHunterOmenLead(perception: number): number {
+  return Math.min(14, 8 + Math.floor(Math.max(0, perception) / 25) * 2);
+}
+
+export function computeBearTrapSnareDuration(defensePts: number): number {
+  return Math.max(0.85, Number((1.6 - Math.max(0, defensePts) * 0.025).toFixed(2)));
+}
+
+export function canSpotBearTrap(vision: number, perception: number): boolean {
+  return vision >= 25 || perception >= 25;
+}

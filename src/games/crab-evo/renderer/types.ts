@@ -1,6 +1,7 @@
 import type { JoystickVisualState, ParticleSystem } from '../../../engine';
 import type {
   Afterimage,
+  BearTrap,
   BiomeKind,
   BossTelegraph,
   CrabDebugOptions,
@@ -9,6 +10,7 @@ import type {
   Enemy,
   FloatingNum,
   ForestAlly,
+  ForestHunter,
   MapBiomeZone,
   MapBush,
   MapFruit,
@@ -38,6 +40,7 @@ export interface ForestRenderState {
   biome: BiomeKind;
   heatStunTimer: number;
   chillSlowTimer: number;
+  trapSnareTimer: number;
   levelAtCap: boolean;
   playerX: number;
   playerY: number;
@@ -57,8 +60,10 @@ export interface ForestRenderState {
   greatTrees: MapGreatTree[];
   fruits: MapFruit[];
   hazards: MapHazard[];
+  bearTraps: BearTrap[];
   biomes: MapBiomeZone[];
   owl: MapOwl;
+  hunter: ForestHunter;
   enemies: Enemy[];
   allies: ForestAlly[];
   mossDecoys: MossDecoy[];

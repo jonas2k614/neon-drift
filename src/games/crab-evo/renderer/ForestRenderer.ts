@@ -57,10 +57,18 @@ export class ForestRenderer {
     this.env.renderGround(ctx, camX, camY, viewW, viewH, state.survivalTime);
     this.env.renderBiomes(ctx, state.biomes, state.survivalTime);
 
-    // Layer 2: Ground Decals — Telegraphs, Hazards, Low Bushes, Gems, & Contact Shadows
+    // Layer 2: Ground Decals — Telegraphs, Hazards, Bear Traps, Low Bushes, Gems, & Contact Shadows
     const perc = computePerceptionRange(state.stats.perception);
     this.vfx.renderBossTelegraphs(ctx, state.bossTelegraphs);
+    this.env.renderHunterAimTelegraph(ctx, state.hunter);
     this.env.renderHazards(ctx, state.hazards, state.stats.pathPoints.defense);
+    this.env.renderBearTraps(
+      ctx,
+      state.bearTraps,
+      state.stats.vision,
+      state.stats.perception,
+      state.survivalTime,
+    );
     this.env.renderBushes(
       ctx,
       state.bushes,
@@ -123,6 +131,12 @@ export class ForestRenderer {
       drawables.push({
         y: enemy.y,
         draw: () => this.creatures.renderEnemy(ctx, enemy, state.survivalTime),
+      });
+    }
+    if (state.hunter.active) {
+      drawables.push({
+        y: state.hunter.y,
+        draw: () => this.env.renderHunter(ctx, state.hunter, state.survivalTime),
       });
     }
     if (!isFlying) {
@@ -236,7 +250,7 @@ export class ForestRenderer {
       }
     }
 
-    // 3. Brief visual feedback when heat-stunned
+    // 3. Brief visual feedback when heat-stunned or snared by a Bear Trap
     if (state.heatStunTimer > 0) {
       ctx.save();
       ctx.strokeStyle = 'rgba(251, 146, 60, 0.85)';
@@ -250,6 +264,21 @@ export class ForestRenderer {
       ctx.fillText('💫', cx, cy - 22);
       ctx.restore();
     }
+    if (state.trapSnareTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.9)';
+      ctx.lineWidth = 3.2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(cx, cy + 6, 22, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#fecaca';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🪤', cx, cy + 32);
+      ctx.restore();
+    }
   }
 
   private renderEdgeIndicators(
@@ -258,6 +287,23 @@ export class ForestRenderer {
     zoom: number,
   ): void {
     const perc = computePerceptionRange(state.stats.perception);
+
+    // Off-screen Hunter compass arrow (shown when Perception >= 25 or Hunter is actively aiming)
+    if (state.hunter.active && (state.stats.perception >= 25 || state.hunter.state === 'aim')) {
+      const arrow = computeEdgeArrow(
+        state.hunter.x,
+        state.hunter.y,
+        state.playerX,
+        state.playerY,
+        state.width,
+        state.height,
+        zoom,
+        32,
+      );
+      if (arrow.visible) {
+        this.vfx.renderEdgeArrow(ctx, arrow.screenX, arrow.screenY, arrow.angle, '#ef4444', '🎯');
+      }
+    }
 
     if (state.owl.active) {
       const owlDist = Math.hypot(state.owl.x - state.playerX, state.owl.y - state.playerY);

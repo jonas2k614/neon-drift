@@ -8,12 +8,14 @@ import {
   computeAgilityDodgeChance,
   computeAgilityGrazeXp,
   computeAgilityMoveXp,
+  computeBearTrapSnareDuration,
   computeDeaggroDuration,
   computeDefenseTakenXp,
   computeEnemyDetectRadius,
   computeEnemyTrackingSpeedFactor,
   computeForestFruitBonus,
   computeHazardMitigation,
+  computeHunterOmenLead,
   computeLevelCap,
   computeMantisMeleeBonus,
   computeNightFactor,
@@ -47,6 +49,7 @@ import { ForestRenderer } from './renderer/ForestRenderer';
 import type {
   Afterimage,
   AmbushEncounter,
+  BearTrap,
   BiomeKind,
   BossTelegraph,
   BossTier,
@@ -62,6 +65,7 @@ import type {
   EvoPath,
   FloatingNum,
   ForestAlly,
+  ForestHunter,
   MapBiomeZone,
   MapBush,
   MapFruit,
@@ -179,15 +183,34 @@ export class CrabEvoGame {
   private regenPulseTimer = 6;
   private guardianSaveCooldown = 0;
 
-  // Forest World, Biomes, Climate & Flight Camera
+  // Forest World, Biomes, Climate, Hunter Hazards & Flight Camera
   private bushes: MapBush[] = [];
   private greatTrees: MapGreatTree[] = [];
   private fruits: MapFruit[] = [];
   private hazards: MapHazard[] = [];
+  private bearTraps: BearTrap[] = [];
   private biomes: MapBiomeZone[] = [];
   private currentBiome: BiomeKind = 'forest';
   private owl: MapOwl = { active: false, x: 0, y: 0, life: 0, bob: 0, fleeCooldown: 0 };
   private owlSpawnTimer = 40;
+  private hunter: ForestHunter = {
+    active: false,
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    state: 'patrol',
+    life: 0,
+    stateTimer: 0,
+    aimAngle: 0,
+    aimDuration: 1.6,
+    aimLocked: false,
+    trapCooldown: 4.5,
+    walkCycle: 0,
+  };
+  private hunterNextTimer = 60;
+  private hunterOmenAnnounced = false;
+  private trapSnareTimer = 0;
   private weather: WeatherKind = 'normal';
   private upcomingWeather: WeatherKind = 'cold';
   private weatherTimer = 0;
@@ -332,10 +355,29 @@ export class CrabEvoGame {
     this.greatTrees = world.greatTrees;
     this.fruits = world.fruits;
     this.hazards = world.hazards;
+    this.bearTraps = [];
     this.biomes = world.biomes;
     this.currentBiome = 'forest';
     this.owl = { active: false, x: 0, y: 0, life: 0, bob: 0, fleeCooldown: 0 };
     this.owlSpawnTimer = 40;
+    this.hunter = {
+      active: false,
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      state: 'patrol',
+      life: 0,
+      stateTimer: 0,
+      aimAngle: 0,
+      aimDuration: 1.6,
+      aimLocked: false,
+      trapCooldown: 4.5,
+      walkCycle: 0,
+    };
+    this.hunterNextTimer = 60;
+    this.hunterOmenAnnounced = false;
+    this.trapSnareTimer = 0;
     this.weather = 'normal';
     this.upcomingWeather = Math.random() < 0.5 ? 'cold' : 'heat';
     this.weatherTimer = 0;
@@ -1252,6 +1294,49 @@ export class CrabEvoGame {
     );
   }
 
+  debugSpawnHunterNow(): void {
+    if (this.phase !== 'playing') return;
+    if (this.currentBiome !== 'forest') {
+      this.debugTeleportBiome('forest');
+    }
+    const ang = this.facingAngle;
+    this.hunter = {
+      active: true,
+      x: this.playerX + Math.cos(ang) * 260,
+      y: this.playerY + Math.sin(ang) * 260,
+      vx: 0,
+      vy: 0,
+      state: 'patrol',
+      life: 24,
+      stateTimer: 1.6,
+      aimAngle: ang + Math.PI,
+      aimDuration: 1.6,
+      aimLocked: false,
+      trapCooldown: 5.5,
+      walkCycle: 0,
+    };
+    this.hunterOmenAnnounced = false;
+    // Place 2 visible nearby bear traps for immediate testing
+    for (const side of [-1, 1]) {
+      if (this.bearTraps.length >= 6) break;
+      const trapAng = ang + side * 0.62;
+      this.bearTraps.push({
+        id: this.nextId++,
+        x: this.playerX + Math.cos(trapAng) * 125,
+        y: this.playerY + Math.sin(trapAng) * 125,
+        radius: 17,
+        life: 45,
+        armed: true,
+      });
+    }
+    this.spawnFloat(
+      this.playerX,
+      this.playerY - 42,
+      '🧪 實測召喚：獵人巡邏＋捕獸夾（無法攻擊・零經驗）',
+      '#fca5a5',
+    );
+  }
+
   private getEffectiveWeather(): WeatherKind {
     if (this.currentBiome === 'icefield') return 'extreme-cold';
     if (this.currentBiome === 'volcano') return 'extreme-heat';
@@ -1287,6 +1372,16 @@ export class CrabEvoGame {
     const secondary = getSecondaryPath(this.stats);
     const effectiveWeather = this.getEffectiveWeather();
     const { forecastWeather, forecastCountdown } = this.getForecastState();
+    const hunterLead = computeHunterOmenLead(this.stats.perception);
+    const hunterOmenCountdown =
+      !this.hunter.active &&
+      !boss &&
+      this.currentBiome === 'forest' &&
+      this.survivalTime >= 25 &&
+      this.hunterNextTimer > 0 &&
+      this.hunterNextTimer <= hunterLead
+        ? this.hunterNextTimer
+        : 0;
     return {
       difficulty: this.difficulty,
       survivalTime: this.survivalTime,
@@ -1344,6 +1439,12 @@ export class CrabEvoGame {
       kineticCharge: Math.round(this.kineticCharge),
       temperCharge: Math.round(this.temperCharge),
       huntCombo: this.huntCombo,
+      hunterActive: this.hunter.active,
+      hunterTimer: this.hunter.active ? this.hunter.life : 0,
+      hunterOmenCountdown,
+      hunterState: this.hunter.state,
+      trapSnareTimer: this.trapSnareTimer,
+      bearTrapCount: this.bearTraps.filter((t) => t.armed).length,
       lastUpgrade: this.lastUpgrade,
     };
   }
@@ -1522,6 +1623,9 @@ export class CrabEvoGame {
     }
     if (this.allyFrenzyTimer > 0) {
       this.allyFrenzyTimer = Math.max(0, this.allyFrenzyTimer - dt);
+    }
+    if (this.trapSnareTimer > 0) {
+      this.trapSnareTimer = Math.max(0, this.trapSnareTimer - dt);
     }
 
     // Detect current biome (Forest / Icefield / Volcano)
@@ -1721,8 +1825,8 @@ export class CrabEvoGame {
     // Movement (Heat Stun halts movement; Cold / Chill / Hazards slow movement)
     const prevX = this.playerX;
     const prevY = this.playerY;
-    if (this.heatStunTimer > 0) {
-      // Stunned by heatstroke for 0.8s
+    if (this.heatStunTimer > 0 || this.trapSnareTimer > 0) {
+      // Immobile during heatstroke stun or bear trap snare
     } else if (this.dashTimer > 0) {
       this.dashTimer -= dt;
       this.playerX += this.dashVx * dt;
@@ -2141,9 +2245,19 @@ export class CrabEvoGame {
       if (p.fromEnemy) {
         const pDist = Math.hypot(p.x - this.playerX, p.y - this.playerY);
         if (pDist <= 17 + p.radius) {
-          this.applyDirectPlayerDamage(p.damage);
+          if (p.isHunterHazard) {
+            this.applyPureNegativeHazardDamage(
+              p.damage,
+              '🔫 獵槍命中',
+              Math.atan2(p.vy, p.vx),
+              46,
+            );
+          } else {
+            this.applyDirectPlayerDamage(p.damage);
+          }
           this.projectiles.splice(i, 1);
         } else if (
+          !p.isHunterHazard &&
           this.grazeCooldown <= 0 &&
           this.flightTimer <= 0 &&
           this.hitInvuln <= 0 &&
@@ -3135,6 +3249,323 @@ export class CrabEvoGame {
         }
       }
     }
+
+    // 7. Pure-Negative Human Hunter Patrol & Bear Trap Hazards (Untargetable, Zero XP / Zero Affinity)
+    this.updateHunterAndTraps(dt);
+  }
+
+  /**
+   * Applies damage from pure-negative human hazards (Hunter rifle shots & Bear Traps).
+   * Strictly awards ZERO XP, ZERO behavior affinity, ZERO dodge/graze/temper charge, and ZERO thorns.
+   */
+  private applyPureNegativeHazardDamage(
+    rawDamage: number,
+    label: string,
+    knockbackAng?: number,
+    knockbackDist = 0,
+  ): void {
+    if (this.debug.godMode) {
+      this.spawnFloat(this.playerX, this.playerY - 26, `${label}（無敵免疫）`, '#fca5a5');
+      return;
+    }
+
+    // Defense armor/fortress reduces up to 55% so human weapons remain threatening even to tanks
+    const fortressDR = this.fortressTimer > 0 ? 0.25 : 0;
+    const armorMit = (this.stats.defense / (this.stats.defense + 45)) * 0.55;
+    const totalDR = Math.min(0.58, armorMit + fortressDR);
+    let dmg = Math.max(4, Math.round(rawDamage * (1 - totalDR)));
+
+    if (this.barrierShield > 0) {
+      const absorbed = Math.min(this.barrierShield, dmg);
+      this.barrierShield -= absorbed;
+      dmg -= absorbed;
+      if (this.barrierShield <= 0) {
+        this.audio.playShieldBreak();
+      }
+    }
+
+    if (knockbackAng !== undefined && knockbackDist > 0) {
+      this.playerX += Math.cos(knockbackAng) * knockbackDist;
+      this.playerY += Math.sin(knockbackAng) * knockbackDist;
+    }
+
+    if (dmg > 0) {
+      this.stats.hp = Math.max(0, this.stats.hp - dmg);
+      this.audio.playHit();
+      this.shakeTimer = 0.22;
+      this.spawnFloat(this.playerX, this.playerY - 24, `${label} -${dmg}`, '#ef4444');
+    } else {
+      this.spawnFloat(this.playerX, this.playerY - 24, `${label}（護盾抵擋）`, '#fca5a5');
+    }
+
+    this.hitInvuln = Math.max(this.hitInvuln, 0.35);
+
+    // Preserve 30pt Friendship lethal-hit save if active
+    if (
+      this.stats.hp <= 0 &&
+      getStatTier(this.stats, 'friendship') >= 2 &&
+      this.guardianSaveCooldown <= 0
+    ) {
+      this.guardianSaveCooldown = 20;
+      this.stats.hp = Math.round(this.stats.maxHp * 0.28);
+      this.hitInvuln = 1.4;
+      this.audio.playVictory();
+      this.particles.emitBurst(this.playerX, this.playerY, '#a3e635', 28, 90, 260, 3, 6, 0.55);
+      this.spawnFloat(this.playerX, this.playerY - 36, '百獸護主！免死一次', '#a3e635');
+      return;
+    }
+
+    if (this.stats.hp <= 0) {
+      this.phase = 'gameover';
+      this.audio.playGameOver();
+      this.loop.setPaused(true);
+      const summary = this.getSummary();
+      this.callbacks.onRunFinished(summary);
+      this.callbacks.onPhaseChange(this.phase, summary);
+    }
+  }
+
+  private updateHunterAndTraps(dt: number): void {
+    const hasBoss = this.enemies.some((e) => e.kind === 'boss');
+    const diff = getDifficultyConfig(this.difficulty);
+
+    // 1. Forest Hunter Patrol Lifecycle (completely outside enemies[] -> unattackable & zero XP)
+    if (this.hunter.active) {
+      if (hasBoss || this.currentBiome !== 'forest') {
+        this.hunter.active = false;
+        this.hunterNextTimer = 45;
+        this.hunterOmenAnnounced = false;
+        this.spawnFloat(
+          this.playerX,
+          this.playerY - 38,
+          hasBoss ? '🎯 獵人畏懼首領威壓撤離了' : '🎯 獵人未進入極端地帶',
+          '#cbd5e1',
+        );
+      } else {
+        this.hunter.life -= dt;
+        if (this.hunter.life <= 0) {
+          this.hunter.active = false;
+          this.hunterNextTimer = 65 + Math.random() * 20;
+          this.hunterOmenAnnounced = false;
+          this.spawnFloat(this.playerX, this.playerY - 38, '🎯 獵人結束巡邏離開森林', '#cbd5e1');
+        } else {
+          const dx = this.playerX - this.hunter.x;
+          const dy = this.playerY - this.hunter.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          const angleToPlayer = Math.atan2(dy, dx);
+
+          if (this.hunter.state === 'patrol') {
+            // Stalk & strafe at medium-far range (235-295px)
+            const targetDist = 255;
+            const radialPush = dist > targetDist + 35 ? 1 : dist < targetDist - 35 ? -0.75 : 0;
+            const strafeAngle = angleToPlayer + Math.PI * 0.5;
+            const moveX = (dx / dist) * radialPush + Math.cos(strafeAngle) * 0.65;
+            const moveY = (dy / dist) * radialPush + Math.sin(strafeAngle) * 0.65;
+            const norm = Math.hypot(moveX, moveY) || 1;
+            const spd = 96;
+            const nextX = this.hunter.x + (moveX / norm) * spd * dt;
+            const nextY = this.hunter.y + (moveY / norm) * spd * dt;
+            if (getBiomeAt(nextX, nextY, this.biomes) === 'forest') {
+              this.hunter.vx = (moveX / norm) * spd;
+              this.hunter.vy = (moveY / norm) * spd;
+              this.hunter.x = nextX;
+              this.hunter.y = nextY;
+              this.hunter.walkCycle += dt * 7;
+            }
+            this.hunter.aimAngle = angleToPlayer;
+
+            // Periodically place a Bear Trap along the patrol trail (max 5 active)
+            this.hunter.trapCooldown -= dt;
+            if (this.hunter.trapCooldown <= 0 && this.bearTraps.length < 5) {
+              this.hunter.trapCooldown = 6.8;
+              this.bearTraps.push({
+                id: this.nextId++,
+                x: this.hunter.x,
+                y: this.hunter.y + 8,
+                radius: 17,
+                life: 45,
+                armed: true,
+              });
+              this.particles.emitBurst(this.hunter.x, this.hunter.y + 8, '#94a3b8', 8, 25, 80, 1.8, 3.5, 0.25);
+              this.spawnFloat(this.hunter.x, this.hunter.y - 24, '🪤 設下捕獸夾', '#f87171');
+            }
+
+            // Transition to Sniper Aim when in range and player is NOT stealthed
+            this.hunter.stateTimer -= dt;
+            if (this.hunter.stateTimer <= 0 && dist <= 375 && this.stealthTimer <= 0) {
+              this.hunter.state = 'aim';
+              this.hunter.aimDuration = 1.6;
+              this.hunter.stateTimer = 1.6;
+              this.hunter.aimLocked = false;
+              this.hunter.aimAngle = angleToPlayer;
+              this.hunter.vx = 0;
+              this.hunter.vy = 0;
+              this.spawnFloat(
+                this.playerX,
+                this.playerY - 40,
+                '🎯 獵人架槍鎖定！快閃避或進草叢',
+                '#ef4444',
+              );
+            }
+          } else if (this.hunter.state === 'aim') {
+            // Entering stealth immediately breaks Hunter's aim lock!
+            if (this.stealthTimer > 0) {
+              this.hunter.state = 'patrol';
+              this.hunter.stateTimer = 3.2;
+              this.hunter.aimLocked = false;
+              this.spawnFloat(this.playerX, this.playerY - 36, '🌿 隱匿脫離獵人鎖定！', '#86efac');
+            } else {
+              this.hunter.stateTimer -= dt;
+              if (this.hunter.stateTimer > 0.35) {
+                // Track player smoothly until final 0.35s sidestep window
+                let diffAng = angleToPlayer - this.hunter.aimAngle;
+                while (diffAng > Math.PI) diffAng -= Math.PI * 2;
+                while (diffAng < -Math.PI) diffAng += Math.PI * 2;
+                this.hunter.aimAngle += Math.max(-3.2 * dt, Math.min(3.2 * dt, diffAng));
+              } else {
+                this.hunter.aimLocked = true;
+              }
+
+              if (this.hunter.stateTimer <= 0) {
+                // Fire high-velocity pure-negative rifle slug
+                const shotAng = this.hunter.aimAngle;
+                const shotDmg = Math.max(
+                  18,
+                  Math.round(this.stats.maxHp * 0.18 * diff.enemyDamageMult),
+                );
+                this.projectiles.push({
+                  id: this.nextId++,
+                  x: this.hunter.x + Math.cos(shotAng) * 20,
+                  y: this.hunter.y + Math.sin(shotAng) * 20,
+                  vx: Math.cos(shotAng) * 640,
+                  vy: Math.sin(shotAng) * 640,
+                  radius: 5.5,
+                  damage: shotDmg,
+                  life: 1.35,
+                  pierce: 0,
+                  color: '#ef4444',
+                  fromEnemy: true,
+                  isHunterHazard: true,
+                });
+                this.audio.playHit();
+                this.particles.emitBurst(
+                  this.hunter.x + Math.cos(shotAng) * 22,
+                  this.hunter.y + Math.sin(shotAng) * 22,
+                  '#fef08a',
+                  12,
+                  60,
+                  200,
+                  2,
+                  4.5,
+                  0.25,
+                );
+                this.hunter.state = 'reload';
+                this.hunter.stateTimer = 2.2;
+                this.hunter.aimLocked = false;
+              }
+            }
+          } else {
+            // Reload cooldown before returning to patrol
+            this.hunter.stateTimer -= dt;
+            if (this.hunter.stateTimer <= 0) {
+              this.hunter.state = 'patrol';
+              this.hunter.stateTimer = 2.8;
+            }
+          }
+        }
+      }
+    } else if (!hasBoss && this.currentBiome === 'forest' && this.survivalTime >= 25) {
+      this.hunterNextTimer -= dt;
+      const omenLead = computeHunterOmenLead(this.stats.perception);
+      if (!this.hunterOmenAnnounced && this.hunterNextTimer <= omenLead && this.hunterNextTimer > 0) {
+        this.hunterOmenAnnounced = true;
+        this.spawnFloat(
+          this.playerX,
+          this.playerY - 42,
+          `⚠️ 腳步聲逼近…${Math.ceil(this.hunterNextTimer)}s 後獵人巡邏森林！`,
+          '#fca5a5',
+        );
+      }
+      if (this.hunterNextTimer <= 0) {
+        const spawnAng = Math.random() * Math.PI * 2;
+        this.hunter = {
+          active: true,
+          x: this.playerX + Math.cos(spawnAng) * 340,
+          y: this.playerY + Math.sin(spawnAng) * 340,
+          vx: 0,
+          vy: 0,
+          state: 'patrol',
+          life: 23,
+          stateTimer: 2.4,
+          aimAngle: spawnAng + Math.PI,
+          aimDuration: 1.6,
+          aimLocked: false,
+          trapCooldown: 3.4,
+          walkCycle: 0,
+        };
+        this.hunterOmenAnnounced = false;
+        this.spawnFloat(
+          this.playerX,
+          this.playerY - 42,
+          '🎯 人類獵人出沒！（無法攻擊・零經驗・請閃避）',
+          '#ef4444',
+        );
+      }
+    }
+
+    // 2. Bear Traps: Player ground trigger & Wild Animal ecological trigger (Zero XP!)
+    for (let i = this.bearTraps.length - 1; i >= 0; i--) {
+      const trap = this.bearTraps[i];
+      trap.life -= dt;
+      if (!trap.armed || trap.life <= 0) {
+        this.bearTraps.splice(i, 1);
+        continue;
+      }
+
+      // Ground player trigger (flying glides safely over bear traps)
+      if (this.flightTimer <= 0) {
+        const pDist = Math.hypot(this.playerX - trap.x, this.playerY - trap.y);
+        if (pDist <= trap.radius + 11) {
+          trap.armed = false;
+          this.bearTraps.splice(i, 1);
+          const trapDmg = Math.max(12, Math.round(this.stats.maxHp * 0.12));
+          const snareDur = computeBearTrapSnareDuration(this.stats.pathPoints.defense);
+          if (!this.debug.godMode) {
+            this.trapSnareTimer = Math.max(this.trapSnareTimer, snareDur);
+          }
+          this.particles.emitBurst(trap.x, trap.y, '#94a3b8', 16, 60, 180, 2, 4.5, 0.35);
+          this.applyPureNegativeHazardDamage(
+            trapDmg,
+            `🪤 捕獸夾定身${snareDur.toFixed(1)}s`,
+          );
+          continue;
+        }
+      }
+
+      // Ecological detail: wild non-boss animals can also step on bear traps (consumes trap, zero player XP!)
+      for (let j = this.enemies.length - 1; j >= 0; j--) {
+        const e = this.enemies[j];
+        if (e.kind === 'boss' || e.kind === 'ice-guardian' || e.kind === 'fire-guardian') {
+          continue;
+        }
+        const eDist = Math.hypot(e.x - trap.x, e.y - trap.y);
+        if (eDist <= trap.radius + e.radius * 0.7) {
+          trap.armed = false;
+          this.bearTraps.splice(i, 1);
+          const eDmg = Math.max(24, Math.round(e.maxHp * 0.48));
+          e.hp -= eDmg;
+          e.hitFlash = 0.25;
+          e.aggroLostTimer = Math.max(e.aggroLostTimer, 2.0);
+          this.particles.emitBurst(trap.x, trap.y, '#cbd5e1', 12, 40, 140, 2, 4, 0.3);
+          this.spawnFloat(e.x, e.y - 18, '🪤 野怪誤踩捕獸夾！', '#cbd5e1');
+          if (e.hp <= 0) {
+            // Direct removal with zero XP gems and zero kill credit (pure ecological hazard)
+            this.enemies.splice(j, 1);
+          }
+          break;
+        }
+      }
+    }
   }
 
   private spawnAmbushEnemy(x: number, y: number, ambush: AmbushEncounter): void {
@@ -3574,6 +4005,7 @@ export class CrabEvoGame {
       biome: this.currentBiome,
       heatStunTimer: this.heatStunTimer,
       chillSlowTimer: this.chillSlowTimer,
+      trapSnareTimer: this.trapSnareTimer,
       levelAtCap: this.level >= cap,
       playerX: this.playerX,
       playerY: this.playerY,
@@ -3593,8 +4025,10 @@ export class CrabEvoGame {
       greatTrees: this.greatTrees,
       fruits: this.fruits,
       hazards: this.hazards,
+      bearTraps: this.bearTraps,
       biomes: this.biomes,
       owl: this.owl,
+      hunter: this.hunter,
       enemies: this.enemies,
       allies: this.allies,
       mossDecoys: this.mossDecoys,

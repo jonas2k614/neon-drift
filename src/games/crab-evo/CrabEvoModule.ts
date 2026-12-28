@@ -197,11 +197,25 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       ? `<span class="badge badge-nature" style="color:#f472b6;border-color:#f472b6;">🔒 上限 Lv.${s.levelCap} · 擊破冰原/火山霸主或首領突破</span>`
       : '';
 
+    const hunterBadge = s.hunterActive
+      ? `<span class="badge badge-nature" style="color:#fecaca;border-color:#ef4444;">${
+          s.hunterState === 'aim'
+            ? '🎯 獵人鎖定！快閃避'
+            : `🎯 獵人巡邏 ${Math.ceil(s.hunterTimer ?? 0)}s`
+        }</span>`
+      : (s.hunterOmenCountdown ?? 0) > 0
+        ? `<span class="badge badge-nature" style="color:#fca5a5;border-color:#f87171;">⚠️ 獵人逼近 ${Math.ceil(s.hunterOmenCountdown ?? 0)}s</span>`
+        : '';
+
     const statusBadges = [
       biomeBadge,
       weatherBadge,
       nightBadge,
+      hunterBadge,
       capBadge,
+      (s.trapSnareTimer ?? 0) > 0
+        ? `<span class="badge badge-nature" style="color:#fca5a5;border-color:#ef4444;">🪤 定身 ${(s.trapSnareTimer ?? 0).toFixed(1)}s</span>`
+        : '',
       s.heatStunTimer > 0 ? `<span class="badge badge-nature" style="color:#fb923c;border-color:#f97316;">💫 昏迷</span>` : '',
       s.chillSlowTimer > 0 ? `<span class="badge badge-nature" style="color:#7dd3fc;border-color:#38bdf8;">🥶 緩速</span>` : '',
       s.overdriveStacks > 0 ? `<span class="badge badge-nature" style="color:#fda4af;border-color:#f43f5e;">超限 x${s.overdriveStacks}</span>` : '',
@@ -294,6 +308,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     bindPt('pt-forest', () => game.debugTeleportBiome('forest'));
     bindPt('pt-wth', () => game.debugCycleWeather());
     bindPt('pt-night', () => game.debugToggleDayNight());
+    bindPt('pt-hunter', () => game.debugSpawnHunterNow());
     bindPt('pt-god', () => {
       const cur = game.getDebugOptions();
       game.setDebugOptions({ godMode: !cur.godMode });
