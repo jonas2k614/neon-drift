@@ -87,9 +87,9 @@ export function generateForestWorld(): ForestWorldObjects {
 
   // Tiered Forage Food nodes: Berries (Forest 0+), Mushrooms (Forest 10+), Fruits (Forest 20+), Nuts (Forest 30+)
   const fruitRings = [
-    { count: 8, radius: 270 },
-    { count: 12, radius: 590 },
-    { count: 14, radius: 950 },
+    { count: 10, radius: 260 },
+    { count: 12, radius: 580 },
+    { count: 12, radius: 940 },
   ];
   let fruitIdx = 0;
   for (const ring of fruitRings) {

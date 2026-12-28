@@ -6,6 +6,12 @@ import {
   PATH_STATS,
   arePathsMutuallyExclusive,
 } from './evolution';
+import {
+  ENV_ORGAN_VISUALS,
+  HYBRID_SPECIES_CATALOG,
+  SPECIES_CATALOG,
+  getSpeciesStage,
+} from './species';
 import type { CoreStatId, CrabRunSummary, EvoPath } from './types';
 
 interface StatMeta {
@@ -25,18 +31,46 @@ const STAT_META: Record<CoreStatId, StatMeta> = {
   defense: { zh: '防禦力', en: 'Defense', t15Zh: '皮甲反傷', t30Zh: '金刺震退', t15En: 'Leather Thorns', t30En: 'Gold Spikes' },
   shieldRate: { zh: '護盾生成', en: 'Shield Rate', t15Zh: '自動琥珀盾', t30Zh: '破盾回血', t15En: 'Amber Shield', t30En: 'Shatter Heal' },
   attackSpeed: { zh: '攻速', en: 'Atk Speed', t15Zh: '疾風連擊', t30Zh: '狂嵐雙擊', t15En: 'Gale Cadence', t30En: 'Double Strike' },
-  moveSpeed: { zh: '移動速度', en: 'Move Speed', t15Zh: '薄翅飛空4s', t30Zh: '皇翼飛空6s', t15En: 'Wings 4s', t30En: 'Apex Wings 6s' },
+  moveSpeed: { zh: '移動速度', en: 'Move Speed', t15Zh: '翼膜飛空4s', t30Zh: '皇翼飛空6s', t15En: 'Glider 4s', t30En: 'Apex Wings 6s' },
   attackRange: { zh: '攻擊距離', en: 'Range', t15Zh: '自動毒針', t30Zh: '貫穿分裂刺', t15En: 'Auto Spines', t30En: 'Split Spines' },
   stealth: { zh: '隱匿值', en: 'Stealth', t15Zh: '0.3s伏擊', t30Zh: '破隱誘餌', t15En: '0.3s Ambush', t30En: 'Moss Decoy' },
   friendship: { zh: '友好值', en: 'Friendship', t15Zh: '雙甲蟲護衛', t30Zh: '四菁英+免死', t15En: '2 Beetles', t30En: '4 Elites+Save' },
-  regen: { zh: '血量恢復', en: 'Regen', t15Zh: '苔蘚葉冠', t30Zh: '6s生機脈衝', t15En: 'Moss Crown', t30En: '6s Heal Pulse' },
+  regen: { zh: '血量恢復', en: 'Regen', t15Zh: '花冠葉簇', t30Zh: '6s生機脈衝', t15En: 'Blossom Crown', t30En: '6s Heal Pulse' },
 };
 
-const PATH_META: Record<EvoPath, { zh: string; en: string; formZh: string; formEn: string }> = {
-  offense: { zh: '攻・巨鉗猛攻', en: 'Offense', formZh: '巨顎赤鉗獸', formEn: 'Crimson Stag' },
-  defense: { zh: '防・棘甲壁壘', en: 'Defense', formZh: '重裝甲蟲', formEn: 'Rhino-Beetle' },
-  agility: { zh: '敏・疾行遠程', en: 'Agility', formZh: '疾風螳螂蜂', formEn: 'Swift Mantis' },
-  forest: { zh: '森・森林之友', en: 'Forest', formZh: '苔蘚森靈', formEn: 'Forest Sprite' },
+const PATH_META: Record<EvoPath, { zh: string; en: string; formZh: string; formEn: string; affinityZh: string; affinityEn: string }> = {
+  offense: {
+    zh: '攻・緋爪猛攻',
+    en: 'Offense',
+    formZh: SPECIES_CATALOG['stag-crab'].speciesZh,
+    formEn: SPECIES_CATALOG['stag-crab'].speciesEn,
+    affinityZh: '🔥 狩獵傾向',
+    affinityEn: '🔥 Hunt Affinity',
+  },
+  defense: {
+    zh: '防・岩鱗壁壘',
+    en: 'Defense',
+    formZh: SPECIES_CATALOG['armored-beetle'].speciesZh,
+    formEn: SPECIES_CATALOG['armored-beetle'].speciesEn,
+    affinityZh: '🛡️ 鍛甲傾向',
+    affinityEn: '🛡️ Temper Affinity',
+  },
+  agility: {
+    zh: '敏・疾翼蒼風',
+    en: 'Agility',
+    formZh: SPECIES_CATALOG['swift-mantis'].speciesZh,
+    formEn: SPECIES_CATALOG['swift-mantis'].speciesEn,
+    affinityZh: '⚡ 疾行傾向',
+    affinityEn: '⚡ Kinetic Affinity',
+  },
+  forest: {
+    zh: '森・古木森靈',
+    en: 'Forest',
+    formZh: SPECIES_CATALOG['forest-spirit'].speciesZh,
+    formEn: SPECIES_CATALOG['forest-spirit'].speciesEn,
+    affinityZh: '🌿 覓食傾向',
+    affinityEn: '🌿 Forage Affinity',
+  },
 };
 
 export function renderPauseEvolutionPanelHtml(s: CrabRunSummary, locale: HubLocale): string {
@@ -47,21 +81,24 @@ export function renderPauseEvolutionPanelHtml(s: CrabRunSummary, locale: HubLoca
   const secondaryPts = secondary ? s.pathPoints[secondary] : 0;
   const combinedPts = secondary ? primaryPts + secondaryPts : primaryPts;
   const isMutuallyExclusive = secondary ? arePathsMutuallyExclusive(primary, secondary) : false;
+  const stage = getSpeciesStage(s.creatureForm, primaryPts);
 
   const formLine =
     s.creatureForm === 'proto'
       ? isZh
-        ? `原始生物（任一路線達 ${CREATURE_MORPH_THRESHOLD} 點進化，目前最高 ${primaryPts}/${CREATURE_MORPH_THRESHOLD}）`
-        : `Proto-Blob (Evolves at ${CREATURE_MORPH_THRESHOLD} pts, best ${primaryPts}/${CREATURE_MORPH_THRESHOLD})`
+        ? `${SPECIES_CATALOG.proto.speciesZh}（任一路線達 ${CREATURE_MORPH_THRESHOLD} 點進化，目前最高 ${primaryPts}/${CREATURE_MORPH_THRESHOLD}）`
+        : `${SPECIES_CATALOG.proto.speciesEn} (Evolves at ${CREATURE_MORPH_THRESHOLD} pts, best ${primaryPts}/${CREATURE_MORPH_THRESHOLD})`
       : isZh
-        ? `已進化：${PATH_META[primary].formZh}（主線 ${primaryPts} 點 · APEX 門檻 ${Math.min(primaryPts, 30)}/30）`
-        : `Evolved: ${PATH_META[primary].formEn} (Primary ${primaryPts} pts · APEX ${Math.min(primaryPts, 30)}/30)`;
+        ? `已進化：${PATH_META[primary].formZh}・${stage.nameZh}（主線 ${primaryPts} 點 · APEX ${Math.min(primaryPts, 30)}/30）`
+        : `Evolved: ${PATH_META[primary].formEn} · ${stage.nameEn} (Primary ${primaryPts} pts · APEX ${Math.min(primaryPts, 30)}/30)`;
 
   let resonanceLine: string;
   if (s.fusionSkill) {
+    const hyb = HYBRID_SPECIES_CATALOG[s.fusionSkill as keyof typeof HYBRID_SPECIES_CATALOG];
+    const hybName = hyb ? (isZh ? hyb.speciesZh : hyb.speciesEn) : s.fusionSkill;
     resonanceLine = isZh
-      ? `✦ 融合技能已啟動！（主+副 = ${combinedPts} ≥ ${FUSION_COMBINED_THRESHOLD}）`
-      : `✦ Fusion Skill ACTIVE! (Combined ${combinedPts} ≥ ${FUSION_COMBINED_THRESHOLD})`;
+      ? `✦ 融合型態「${hybName}」已啟動！（主+副 = ${combinedPts} ≥ ${FUSION_COMBINED_THRESHOLD}）`
+      : `✦ Hybrid "${hybName}" Fusion Skill ACTIVE! (${combinedPts} ≥ ${FUSION_COMBINED_THRESHOLD})`;
   } else if (isMutuallyExclusive) {
     resonanceLine = isZh
       ? `⚠ 主副路線互斥（攻✕森、防✕敏無法共鳴）`
@@ -75,6 +112,14 @@ export function renderPauseEvolutionPanelHtml(s: CrabRunSummary, locale: HubLoca
       ? `共鳴門檻：主 ≥ 15 且 副 ≥ 10（目前主 ${primaryPts} / 副 ${secondaryPts}，攻✕森、防✕敏互斥）`
       : `Synergy: Primary ≥ 15 & Secondary ≥ 10 (Now ${primaryPts} / ${secondaryPts}; Off✕For, Def✕Agi excluded)`;
   }
+
+  const affinityText = s.dominantAffinity
+    ? isZh
+      ? `行為傾向：${PATH_META[s.dominantAffinity].affinityZh}（主線卡加權）`
+      : `Behavior Affinity: ${PATH_META[s.dominantAffinity].affinityEn} (Weighted Slot 1)`
+    : isZh
+      ? '行為傾向：未分化（攻擊／承傷／疾行閃避／覓食將導向對應物種）'
+      : 'Behavior Affinity: Neutral (Fight / Tank / Run & Graze / Forage to steer)';
 
   const paths: EvoPath[] = ['offense', 'defense', 'agility', 'forest'];
   const branchesHtml = paths
@@ -169,6 +214,7 @@ export function renderPauseEvolutionPanelHtml(s: CrabRunSummary, locale: HubLoca
       <div class="evo-summary-bar">
         <div class="evo-summary-line">${formLine}</div>
         <div class="evo-summary-sub">${resonanceLine}</div>
+        <div class="evo-summary-sub" style="color:#fde68a;">${affinityText}</div>
         <div class="evo-summary-sub" style="color:#f9a8d4;">${capLine}</div>
         <div class="evo-summary-sub" style="color:#a5f3fc;">${envLine}</div>
       </div>
@@ -195,16 +241,17 @@ const SKILL_LABEL: Record<CoreStatId, { zh: string; en: string }> = {
 };
 
 const FUSION_LABEL: Record<string, { zh: string; en: string }> = {
-  'heavy-beetle': { zh: '重裝震甲裂', en: 'Titan Juggernaut' },
-  'mantis-raid': { zh: '緋刃螳螂瞬斬', en: 'Mantis Flash' },
-  'thorn-symbiosis': { zh: '荊棘古樹堡壘', en: 'Thorn Bastion' },
-  'phantom-swarm': { zh: '幽影毒針蜂暴', en: 'Swarm Volley' },
+  'heavy-beetle': { zh: '熔甲震地裂', en: 'Molten Juggernaut' },
+  'mantis-raid': { zh: '赤翼迅雷瞬斬', en: 'Crimson Gale Flash' },
+  'thorn-symbiosis': { zh: '古樹棘甲堡壘', en: 'Thorn Canopy Bastion' },
+  'phantom-swarm': { zh: '月影螢翼蜂暴', en: 'Moonwing Swarm Volley' },
 };
 
 /**
  * Renders the live Playtest Mode inspector strip so players can immediately see
- * their evolved creature form, active skills (Normal / APEX / Fusion / Resonance),
- * awakened organs (15/30), latest upgrade diff, and quick playtest controls.
+ * their evolved Forest Beast stage, dominant behavior affinity, live behavior XP breakdown,
+ * active skills (Normal / APEX / Fusion / Resonance), awakened organs (15/30),
+ * latest upgrade diff, and quick playtest controls.
  */
 export function renderPlaytestHudHtml(
   s: CrabRunSummary,
@@ -215,14 +262,15 @@ export function renderPlaytestHudHtml(
   const isZh = locale === 'zh-TW';
   const primary = s.dominantPath;
   const primaryPts = s.pathPoints[primary];
+  const stage = getSpeciesStage(s.creatureForm, primaryPts);
   const formText =
     s.creatureForm === 'proto'
       ? isZh
-        ? `原始生物 (${primaryPts}/${CREATURE_MORPH_THRESHOLD})`
-        : `Proto (${primaryPts}/${CREATURE_MORPH_THRESHOLD})`
+        ? `${SPECIES_CATALOG.proto.speciesZh} (${primaryPts}/${CREATURE_MORPH_THRESHOLD})`
+        : `${SPECIES_CATALOG.proto.speciesEn} (${primaryPts}/${CREATURE_MORPH_THRESHOLD})`
       : isZh
-        ? PATH_META[primary].formZh
-        : PATH_META[primary].formEn;
+        ? `${PATH_META[primary].formZh}・${stage.nameZh}`
+        : `${PATH_META[primary].formEn} · ${stage.nameEn}`;
 
   const primarySkillName = s.fusionSkill
     ? `✦ ${isZh ? FUSION_LABEL[s.fusionSkill]?.zh : FUSION_LABEL[s.fusionSkill]?.en}`
@@ -291,6 +339,31 @@ export function renderPlaytestHudHtml(
     ? `攻${s.pathPoints.offense} 防${s.pathPoints.defense} 敏${s.pathPoints.agility} 森${s.pathPoints.forest}`
     : `O${s.pathPoints.offense} D${s.pathPoints.defense} A${s.pathPoints.agility} F${s.pathPoints.forest}`;
 
+  const affinityBadge = s.dominantAffinity
+    ? `<span style="color:${PATH_COLORS[s.dominantAffinity]};font-weight:800;">${isZh ? PATH_META[s.dominantAffinity].affinityZh : PATH_META[s.dominantAffinity].affinityEn}</span>`
+    : `<span style="opacity:0.7;">${isZh ? '未分化' : 'Neutral'}</span>`;
+
+  const bx = s.behaviorXpBreakdown;
+  const behaviorXpRow = bx
+    ? `<div class="pt-row pt-skills" style="font-size:10px;opacity:0.92;">
+        <span>${affinityBadge}</span>
+        <span>${
+          isZh
+            ? `行為XP 攻${Math.round(bx.offense)}/防${Math.round(bx.defense)}/敏${Math.round(bx.agility)}/森${Math.round(bx.forest)}`
+            : `ActXP O${Math.round(bx.offense)}/D${Math.round(bx.defense)}/A${Math.round(bx.agility)}/F${Math.round(bx.forest)}`
+        }</span>
+      </div>`
+    : '';
+
+  const masteryBits: string[] = [];
+  if ((s.huntCombo ?? 0) > 0) masteryBits.push(isZh ? `🔥連擊×${s.huntCombo}` : `🔥Combo×${s.huntCombo}`);
+  if ((s.temperCharge ?? 0) > 0) masteryBits.push(isZh ? `🛡️鍛甲${s.temperCharge}%` : `🛡️Temper ${s.temperCharge}%`);
+  if ((s.kineticCharge ?? 0) > 0) masteryBits.push(isZh ? `⚡動能${s.kineticCharge}%` : `⚡Kinetic ${s.kineticCharge}%`);
+  const masteryRow =
+    masteryBits.length > 0
+      ? `<div class="pt-row pt-skills" style="font-size:10px;color:#fde68a;"><span>${masteryBits.join(' · ')}</span></div>`
+      : '';
+
   const toolsHtml = toolsExpanded
     ? `
       <div class="pt-tools">
@@ -317,6 +390,8 @@ export function renderPlaytestHudHtml(
         <span>${isZh ? '主招' : 'Main'}：<strong>${primarySkillName}</strong></span>
         <span>${isZh ? '共鳴副招' : 'Sub'}：<strong>${secondarySkillName}</strong></span>
       </div>
+      ${behaviorXpRow}
+      ${masteryRow}
       ${diffHtml}
       ${organChips.length > 0 ? `<div class="pt-organs">${organChips.join('')}</div>` : ''}
       ${toolsHtml}
@@ -325,28 +400,54 @@ export function renderPlaytestHudHtml(
 }
 
 export function renderForestKingGuideHtml(locale: HubLocale): string {
+  const isZh = locale === 'zh-TW';
+  const speciesItemsHtml = (['stag-crab', 'armored-beetle', 'swift-mantis', 'forest-spirit'] as const)
+    .map((form) => {
+      const sp = SPECIES_CATALOG[form];
+      const stageChain = sp.stages
+        .map((st) => `${st.minPoints}pt ${isZh ? st.nameZh : st.nameEn}`)
+        .join(' → ');
+      return `<li><strong style="color:${sp.palette.primary};">${isZh ? sp.speciesZh : sp.speciesEn}</strong>（${stageChain}）：${isZh ? sp.silhouetteZh : sp.silhouetteEn}</li>`;
+    })
+    .join('');
+
+  const hybridItemsHtml = Object.values(HYBRID_SPECIES_CATALOG)
+    .map(
+      (hyb) =>
+        `<li><strong style="color:${hyb.palette.primary};">${isZh ? hyb.speciesZh : hyb.speciesEn}</strong>：${isZh ? hyb.silhouetteZh : hyb.silhouetteEn}</li>`,
+    )
+    .join('');
+
+  const envOrganHtml = ENV_ORGAN_VISUALS.map(
+    (org) => `<strong>${isZh ? org.nameZh : org.nameEn}</strong>（${isZh ? org.visualCueZh : org.visualCueEn}）`,
+  ).join(' · ');
+
   if (locale === 'en') {
     return `
       <div class="card card-nature guide-card">
         <div class="title-block">
           <h2 class="crab-title" style="font-size:22px;">📖 Forest King — Game Guide</h2>
-          <p class="game-subtitle">12-Stat Organic Evolution · 15 / 30 / 45+ Tiers</p>
+          <p class="game-subtitle">Behavior-Driven Evolution · 4 Forest Beast Lineages · 15/30/40+ Tiers</p>
         </div>
 
         <div class="guide-scroll">
           <section class="guide-sec">
-            <h3>1. Stat-Driven Evolution (No Path Cards!)</h3>
-            <p>Level-up drafts only offer <strong>12 Basic Stats (+5 pts each)</strong> and <strong>Environment Cards</strong>. Your <strong>highest-point path</strong> decides your main weapon &amp; bottom-right Active Skill, while any single stat reaching <strong>15 pts</strong> awakens its organ trait &amp; visuals, and <strong>30 pts</strong> triggers Apex Metamorphosis!</p>
+            <h3>1. Behavior-Driven Evolution (Lamarckian Loop)</h3>
+            <p>Start as a <strong>Proto-Sprout</strong>. Your actions directly grant XP and build <strong>Behavior Affinity</strong>, softly weighting Slot 1 stat cards toward your playstyle! Reach <strong>15 pts</strong> in any stat to awaken its organ, and <strong>30 pts</strong> for <strong>Apex Metamorphosis</strong>!</p>
+            <ul>
+              <li><strong style="color:#e05a47;">Offense — Fight to Grow</strong>: Dealing damage &amp; kills generate Predator XP and stack <em>Predator Momentum</em> (+ATK/+ASPD).</li>
+              <li><strong style="color:#d99b26;">Defense — Absorb to Temper</strong>: Raw incoming hits (even blocked by armor/shields), thorns &amp; thorn/rock terrain grant Temper XP and release <em>Tempered Shockwaves</em>.</li>
+              <li><strong style="color:#2aa198;">Agility — Run, Dodge &amp; Graze</strong>: Effective travel distance (boosted while flying), full dodges &amp; near-miss grazes grant Kinetic XP and fire homing <em>Kinetic Wind-Blades</em>.</li>
+              <li><strong style="color:#5da649;">Forest — Forage &amp; Befriend</strong>: All 4 forage tiers (Berries 0+ → Mushrooms 10+ → Fruits 20+ → Nuts 30+) and peaceful wildlife taming grant Grove XP, buff allies &amp; summon Spirit Bees.</li>
+            </ul>
           </section>
 
           <section class="guide-sec">
-            <h3>2. 12 Stats → 15pt Awakening &amp; 30pt Apex Form</h3>
-            <ul>
-              <li><strong style="color:#e05a47;">Offense</strong>: <strong>Attack</strong> (15: 3rd-hit Rending / 30: Shockwave), <strong>Lifesteal</strong> (15/30: Overheal Shield), <strong>Crit</strong> (15: 210% Armor-Break / 30: 250% Execution). <em>High Offense boosts mob kill XP &amp; Hunt Frenzy.</em></li>
-              <li><strong style="color:#d99b26;">Defense</strong>: <strong>HP</strong> (15/30: Heavy/Immortal Shell DR), <strong>Defense</strong> (15: Leather Thorns AoE / 30: Gold-Spiked Knockback), <strong>Shield Rate</strong> (15: Auto Amber Shield / 30: Shatter Heal). <em>Defense ≥ 20 negates Thorn &amp; Rock terrain damage.</em></li>
-              <li><strong style="color:#2aa198;">Agility</strong>: <strong>Attack Speed</strong> (15: Gale Cadence / 30: 35% Double-Strike), <strong>Move Speed</strong> (15: Insect Wings 4s Flight / 30: 6s Flight + Wind Blades), <strong>Range</strong> (15: Auto Spines / 30: Piercing Split Spines). <em>High Agility boosts Owl capture rate.</em></li>
-              <li><strong style="color:#5da649;">Forest</strong>: <strong>Stealth</strong> (slows foe pursuit · 15: 0.3s Bush Ambush / 30: Taunt Decoy), <strong>Friendship</strong> (charm foes · 15: 2 Beetles / 30: 4 Elites + Lethal Save), <strong>Regen</strong> (15: Moss Crown / 30: 6s Heal Pulse). <em>Forest ≥ 10 grants bonus XP &amp; stronger buffs from Fruits.</em></li>
-            </ul>
+            <h3>2. Representative Forest Beast Species &amp; Visual Reference</h3>
+            <ul>${speciesItemsHtml}</ul>
+            <p style="margin-top:6px;"><strong>40pt Dual-Path Hybrid Species (Fusion Skill)</strong>:</p>
+            <ul>${hybridItemsHtml}</ul>
+            <p style="margin-top:6px;"><strong>Stackable Environmental Organs</strong>: ${envOrganHtml}</p>
           </section>
 
           <section class="guide-sec">
@@ -354,17 +455,15 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
             <ul>
               <li><strong>Single Synergy &amp; 40pt Fusion Skill</strong>: Primary ≥ 15 &amp; Secondary ≥ 10 activates 1 synergy (Offense ✕ Forest, Defense ✕ Agility excluded); combined ≥ 40 pts unlocks a <strong>Fusion Skill</strong>.</li>
               <li><strong>Fur (Cold) &amp; Sweat Glands (Heat)</strong>: Cold risks chill slow; Heat risks 0.8s heatstroke stun (8s CD). Extreme Cold/Heat drains % Max HP per second until negated at 75 adapt.</li>
-              <li><strong>15s+ Climate Omen &amp; Smell Perception</strong>: Weather changes warn 15s ahead (+3s per 20 Perception). Higher Perception also reveals hidden <strong>Bush/Tree Ambush animals</strong> by tier (Lv.1/2/3 at 25/50/75).</li>
-              <li><strong>Day/Night &amp; Vision</strong>: Night shrinks sight radius—upgrade Vision to pierce mist &amp; darkness.</li>
-              <li><strong>Icefield (NW) &amp; Volcano (SE)</strong>: Perpetual Extreme Cold/Heat biomes. Defeat or recruit (via Friendship) their center Guardians to obtain a <strong>Species Leap Gene</strong> and raise your <strong>Level Cap (+6)</strong>!</li>
+              <li><strong>15s+ Climate Omen &amp; Smell Perception</strong>: Weather changes warn 15s ahead (+3s per 20 Perception) and reveal hidden Bush/Tree ambushes (Lv.1/2/3 at 25/50/75).</li>
+              <li><strong>Icefield (NW) &amp; Volcano (SE)</strong>: Defeat or peacefully recruit their Guardians (or 3:00/6:00 Bosses) for a <strong>Species Leap Gene</strong> (+6 Level Cap, repeatable every 85s)!</li>
             </ul>
           </section>
 
           <section class="guide-sec">
-            <h3>4. Fruits, 1:30 Gene Chest &amp; 3/6/9-Min Bosses</h3>
+            <h3>4. 1:30 Gene Chest &amp; 3/6/9-Min Bosses</h3>
             <ul>
-              <li><strong>4 Fruit Types</strong>: Berry (HP/Frenzy), Honey Fig (HP + Shield), Frost Plum (cools heat), Sun Nut (warms cold). Forest ≥ 10 adds bonus XP!</li>
-              <li><strong>Great Trees &amp; Owl</strong>: Pass through fresh Great Trees to fly (Wings); watch for canopy ambushes! Catch Owls for Full-Map Magnet (Agility raises capture chance).</li>
+              <li><strong>Great Trees &amp; Owl</strong>: Pass through fresh Great Trees to fly (Wings); catch Owls for Full-Map Magnet (Agility raises capture chance).</li>
               <li><strong>1:30 Elite Venom Beetle &amp; 3/6/9-Min Bosses</strong>: Drops Gene Leap Chest (+10 pts); defeat the 9:00 Elder Canopy Tyrant to unlock Endless Overdrive!</li>
             </ul>
           </section>
@@ -379,44 +478,43 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
     <div class="card card-nature guide-card">
       <div class="title-block">
         <h2 class="crab-title" style="font-size:22px;">📖 森林之王・遊戲說明書</h2>
-        <p class="game-subtitle">12 項數值驅動演化・極端氣候與冰原火山突破・日夜視野</p>
+        <p class="game-subtitle">四大行為驅動演化・森林百獸進化圖鑑・極端氣候與突破</p>
       </div>
 
       <div class="guide-scroll">
         <section class="guide-sec">
-          <h3>一、原始生物演化、器官主動技與四系環境關聯</h3>
-          <p>開局為<strong>原始生物</strong>，升級只出現<strong>12 項基本數值 (+5)</strong>與<strong>環境生態卡</strong>。單項達 15 點覺醒、30 點極限蛻變；主副相容共鳴合計 40 點升級<strong>融合技能</strong>（攻✕森、防✕敏互斥）。主技能依最高特質動態變換（如攻系：巨鉗裂地／<strong>血顎噬咬</strong>／<strong>狂爪連斬</strong>）。</p>
+          <h3>一、四大行為驅動升級（用進廢退）與器官主動技</h3>
+          <p>開局為<strong>原始生物</strong>（林間原初幼體），你的日常行為會直接產生經驗並累積<strong>行為傾向</strong>，自動加權主線升級卡！單項達 15 點覺醒、30 點極限蛻變；主副相容共鳴合計 40 點升級<strong>融合技能</strong>（攻✕森、防✕敏互斥）。主技能依最高特質動態變換（如攻系：巨鉗裂地／<strong>血顎噬咬</strong>／<strong>狂爪連斬</strong>）。</p>
           <ul>
-            <li><strong style="color:#e05a47;">攻（綜合數值）</strong>：打敗小怪獲得額外經驗倍率與狩獵亢奮增益。</li>
-            <li><strong style="color:#d99b26;">防（綜合數值）</strong>：減免經過<strong>荊棘／岩石</strong>地形的傷害與緩速（防達 20 完全免疫）。</li>
-            <li><strong style="color:#2aa198;">敏（綜合數值）</strong>：提高<strong>貓頭鷹捕獲機率</strong>（45% 起，高敏可達 100%）。</li>
-            <li><strong style="color:#5da649;">森（綜合數值）</strong>：放大果實回血與增益，森達 10 以上食用果實額外獲得<strong>經驗值</strong>。</li>
+            <li><strong style="color:#e05a47;">攻・以戰養戰</strong>：對敵人造成傷害與擊殺即可直接轉化經驗，並疊加「狩獵亢奮」連擊（提升攻傷與攻速）。</li>
+            <li><strong style="color:#d99b26;">防・以傷鍛甲</strong>：承受攻擊（以減傷／護盾前的原始傷害計算）、棘刺反傷與接觸<strong>荊棘／岩石</strong>地形皆獲鍛甲經驗；承傷蓄滿自動釋放「重甲反震波」，防達 20 完全免疫地形傷害。</li>
+            <li><strong style="color:#2aa198;">敏・疾行與閃避擦彈</strong>：有效移動里程（飛空滑翔再加成）、閃避成功與高速擦過敵人／彈幕皆獲動能經驗；蓄滿自動發射追蹤「動能風刃」，高敏並大幅提升<strong>貓頭鷹捕獲率</strong>。</li>
+            <li><strong style="color:#5da649;">森・四階覓食與和平感化</strong>：開局採集<strong>野漿果</strong>（森 0+）即可穩定獲經驗，隨森值解鎖<strong>香菇（10+）→ 水果（20+）→ 堅果（30+）</strong>；覓食可同步強化所有森林友軍並召喚蜜蜂助戰首領，高友好值能讓野怪降低敵意並和平收編！</li>
           </ul>
         </section>
 
         <section class="guide-sec">
-          <h3>二、氣候因子、日夜視野與嗅覺感知</h3>
+          <h3>二、代表進化物種與視覺美術參考圖鑑</h3>
+          <ul>${speciesItemsHtml}</ul>
+          <p style="margin-top:6px;"><strong>40 點雙路線融合亞種（融合技能型態）</strong>：</p>
+          <ul>${hybridItemsHtml}</ul>
+          <p style="margin-top:6px;"><strong>可疊加環境器官外觀</strong>：${envOrganHtml}</p>
+        </section>
+
+        <section class="guide-sec">
+          <h3>三、氣候因子、日夜視野與冰原／火山突破</h3>
           <ul>
             <li><strong>毛皮（抗寒）＆ 汗腺（抗熱）</strong>：熱浪有機率中暑昏迷 0.8s（8s 冷卻），寒流有機率凍僵緩速；<strong>酷熱／極寒</strong>每秒依最大血量比例扣血（對應適應達 75 完全免疫）。</li>
-            <li><strong>氣溫預兆與嗅覺感知</strong>：氣溫變化前 15 秒發出預兆，感知愈高愈早得知；感知達 25/50/75 可依序偵測出樹叢與大樹中潛伏的 Lv.1/2/3 突襲動物！</li>
-            <li><strong>日夜循環與視力</strong>：初始視野與感知極弱，黑夜時視野會進一步縮小，需適時投資視力與感知。</li>
+            <li><strong>氣溫預兆、嗅覺感知與日夜視野</strong>：氣溫變化前 15 秒發出預兆，感知愈高愈早得知，並可識破樹叢／大樹中 Lv.1/2/3 伏擊野怪；黑夜視野縮小，需適時投資視力。</li>
+            <li><strong>物種躍進基因（可重複突破上限）</strong>：初始上限為 <strong>Lv.12</strong>；擊敗／收編冰原（西北）與火山（東南）中心霸主（85 秒重生），或擊破 3:00／6:00 首領，每次上限 <strong>+6 級</strong>！</li>
           </ul>
         </section>
 
         <section class="guide-sec">
-          <h3>三、冰原／火山地形與物種躍進基因（可重複突破上限）</h3>
+          <h3>四、1:30 菁英寶箱與 3/6/9 分鐘首領戰</h3>
           <ul>
-            <li><strong>角色等級上限</strong>：初始上限為 <strong>Lv.12</strong>；擊敗／收編冰原與火山中心霸主，<strong>或</strong>擊破 <strong>3:00／6:00 首領</strong>皆可獲得物種躍進基因，每次上限 <strong>+6 級</strong>（冰原／火山霸主於 85 秒後會再度甦醒，可持續突破！）。</li>
-            <li><strong>極寒冰原（西北）＆ 熾熱火山（東南）</strong>：長年極寒／酷熱，建議先強化毛皮／汗腺再前往挑戰。</li>
-          </ul>
-        </section>
-
-        <section class="guide-sec">
-          <h3>四、森系採集路線、友善降敵意與首領戰</h3>
-          <ul>
-            <li><strong>四階採集食物（會隨時間再生）</strong>：<strong>野漿果</strong>（森 0+，回少量血）→ <strong>林間香菇</strong>（森 10+，回血＋經驗＋孢子隱匿）→ <strong>鮮甜水果</strong>（森 20+，高回血＋經驗＋護盾＋解除異常）→ <strong>古樹堅果</strong>（森 30+，海量經驗＋永久 MaxHP +6＋狂熱）。</li>
-            <li><strong>森林友善降低敵意</strong>：友好值愈高，野生動物的攻擊力與追擊意願愈低，會主動無視角色（💚）或靠近時直接和平感化加入己方！</li>
-            <li><strong>1:30 菁英毒甲蟲 ＆ 3/6/9 分鐘首領</strong>：擊敗菁英必掉<strong>基因躍遷箱</strong>（+10 點），依序擊敗三大首領即可通關並進入無盡超限模式！</li>
+            <li><strong>1:30 菁英毒甲蟲</strong>：擊敗必掉<strong>基因躍遷箱</strong>（+10 點），迅速拉高單項門檻。</li>
+            <li><strong>三大首領戰</strong>：依序擊敗 3:00 森海巨顎領主、6:00 毒霧棘皇蛛、9:00 蒼穹古樹暴君即可通關並進入無盡超限模式！</li>
           </ul>
         </section>
       </div>

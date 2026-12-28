@@ -144,6 +144,12 @@ export function createBaseCrabStats(): CrabStats {
       agility: 0,
       forest: 0,
     },
+    behaviorAffinity: {
+      offense: 0,
+      defense: 0,
+      agility: 0,
+      forest: 0,
+    },
     cardStacks: {},
     primaryPath: null,
     secondaryPath: null,
@@ -152,6 +158,31 @@ export function createBaseCrabStats(): CrabStats {
     isApexSkill: false,
     overdriveStacks: 0,
   };
+}
+
+/**
+ * Records Lamarckian behavior affinity so the player's actual actions (attacking,
+ * tanking damage, moving/dodging, or foraging) naturally steer evolution drafts.
+ */
+export function recordBehaviorAffinity(stats: CrabStats, path: EvoPath, amount: number): void {
+  if (amount <= 0) return;
+  stats.behaviorAffinity[path] = Number((stats.behaviorAffinity[path] + amount).toFixed(2));
+}
+
+/**
+ * Returns the player's strongest behavior affinity path once accumulated >= 15.
+ */
+export function getDominantBehaviorAffinity(stats: CrabStats): EvoPath | null {
+  const paths: EvoPath[] = ['offense', 'defense', 'agility', 'forest'];
+  let best: EvoPath | null = null;
+  let bestVal = 14.99;
+  for (const p of paths) {
+    if (stats.behaviorAffinity[p] > bestVal) {
+      bestVal = stats.behaviorAffinity[p];
+      best = p;
+    }
+  }
+  return best;
 }
 
 /**
@@ -417,10 +448,37 @@ function pickWeightedEcoCard(
   return eligible[eligible.length - 1];
 }
 
+function pickWeightedStatCard(
+  pool: EvoCard[],
+  stats: CrabStats,
+  excludeIds: Set<string>,
+  rng: () => number,
+): EvoCard | null {
+  const eligible = pool.filter(
+    (c) => (stats.cardStacks[c.id] ?? 0) < c.maxStacks && !excludeIds.has(c.id),
+  );
+  if (eligible.length === 0) return null;
+
+  const dominantAffinity = getDominantBehaviorAffinity(stats);
+  if (!dominantAffinity) {
+    return eligible[Math.floor(rng() * eligible.length)];
+  }
+
+  // Soft-guided Lamarckian bias (~3.2x weight to dominant behavior path while keeping all paths open)
+  const weights = eligible.map((c) => (c.path === dominantAffinity ? 3.2 : 1));
+  const total = weights.reduce((a, b) => a + b, 0);
+  let r = rng() * total;
+  for (let i = 0; i < eligible.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return eligible[i];
+  }
+  return eligible[eligible.length - 1];
+}
+
 /**
  * 3-slot draft (NO Path Cards — pure Basic Stats & Environment Cards):
- * - Slot 1: Fully random from ALL 12 Basic Stats (no primary/secondary lock for higher roguelite variety)
- * - Slot 2: Random Basic Stat (preferring a different path than Slot 1)
+ * - Slot 1: Soft-guided by player's behaviorAffinity (attacking / tanking / moving-dodging / foraging)
+ * - Slot 2: Random Basic Stat from a different path than Slot 1 (enables synergy & pivoting)
  * - Slot 3: Environment / Eco card (weighted by active/upcoming climate, or fallback stat card)
  */
 export function rollEvolutionChoices(
@@ -431,7 +489,7 @@ export function rollEvolutionChoices(
   const chosen: EvoCard[] = [];
   const used = new Set<string>();
 
-  const s1 = pickRandomEligible(STAT_CARDS, stats, used, rng);
+  const s1 = pickWeightedStatCard(STAT_CARDS, stats, used, rng);
   if (s1) {
     chosen.push({ ...s1, slot: 'primary-stat' });
     used.add(s1.id);
@@ -608,7 +666,8 @@ export function getRequiredForestPointsForFood(kind: 'berry' | 'mushroom' | 'fru
 
 /**
  * Forest composite score (pathPoints.forest) amplifies foraging healing, buff duration,
- * and unlocks bonus XP from eating food once forestPts >= 10.
+ * and foraging XP. Even at Forest 0, eating berries grants baseline foraging XP so
+ * pure Forest foraging builds can level smoothly from Lv.1.
  */
 export function computeForestFruitBonus(
   forestPts: number,
@@ -620,12 +679,50 @@ export function computeForestFruitBonus(
 } {
   const pts = Math.max(0, forestPts);
   const tierBaseXp =
-    kind === 'nut' ? 42 : kind === 'fruit' ? 24 : kind === 'mushroom' ? 14 : 8;
+    kind === 'nut' ? 46 : kind === 'fruit' ? 40 : kind === 'mushroom' ? 30 : 16;
   return {
     healMult: Number((1 + pts * 0.018).toFixed(2)),
     buffMult: Number((1 + pts * 0.015).toFixed(2)),
-    bonusXp: pts >= 10 ? Math.round(tierBaseXp + (pts - 10) * 1.15) : 0,
+    bonusXp: Math.round(tierBaseXp + pts * 0.55),
   };
+}
+
+/**
+ * Offense behavior progression: dealing damage directly yields predator XP.
+ */
+export function computeOffenseDamageXp(damageThresholdTicks: number, offensePts: number): number {
+  if (damageThresholdTicks <= 0) return 0;
+  const perTick = 5 + Math.min(4.5, Math.max(0, offensePts) * 0.1);
+  return Math.round(damageThresholdTicks * perTick);
+}
+
+/**
+ * Defense behavior progression: absorbing raw incoming damage (even if mitigated by armor or shield!)
+ * converts directly into Tempered Carapace XP.
+ */
+export function computeDefenseTakenXp(rawDamage: number, defensePts: number): number {
+  if (rawDamage <= 0) return 0;
+  const rate = 0.8 + Math.min(0.54, Math.max(0, defensePts) * 0.018);
+  return Math.max(2, Math.round(rawDamage * rate));
+}
+
+/**
+ * Agility behavior progression (Distance): every 220px of effective movement grants Kinetic XP.
+ */
+export function computeAgilityMoveXp(distanceTicks: number, agilityPts: number): number {
+  if (distanceTicks <= 0) return 0;
+  const perTick = 4 + Math.min(3, Math.floor(Math.max(0, agilityPts) / 15));
+  return Math.round(distanceTicks * perTick);
+}
+
+/**
+ * Agility behavior progression (Dodge / Near-Miss Graze): dodging hits or grazing enemies/projectiles
+ * grants immediate agility gene XP.
+ */
+export function computeAgilityGrazeXp(agilityPts: number, isFullDodge: boolean): number {
+  const base = isFullDodge ? 14 : 7;
+  const bonus = Math.floor(Math.max(0, agilityPts) / 15) * (isFullDodge ? 3 : 2);
+  return base + bonus;
 }
 
 /**
@@ -710,8 +807,8 @@ export function getDominantStatInPath(stats: CrabStats, path: EvoPath): CoreStat
 
 /**
  * Computes an organ active skill's power multiplier from:
- * 1) Total accumulated points of its parent path's 3 stats (+2% per point)
- * 2) Points in the specific governing stat (+3.5% per point)
+ * 1) Total accumulated points of its parent path's 3 stats (+1.8% per point)
+ * 2) Points in the specific governing stat (+2.8% per point)
  * 3) APEX (+20%) & Endless Overdrive stacks (+12% per stack)
  */
 export function computeOrganSkillPower(
@@ -729,14 +826,14 @@ export function computeOrganSkillPower(
 }
 
 /**
- * Agility innate evasion chance when wings awaken (15pt: 15%, 30pt: 25%),
- * compensating for Defense/Agility mutual exclusion.
+ * Agility innate evasion chance: 5% baseline so Lv.1 agility players can trigger dodge XP,
+ * scaling to 9% at 5pt, 16% at 15pt wings, and 26% at 30pt Apex wings.
  */
 export function computeAgilityDodgeChance(stats: CrabStats): number {
   const moveTier = getStatTier(stats, 'moveSpeed');
-  if (moveTier >= 2) return 0.25;
-  if (moveTier >= 1) return 0.15;
-  return stats.statPoints.moveSpeed >= 5 ? 0.06 : 0;
+  if (moveTier >= 2) return 0.26;
+  if (moveTier >= 1) return 0.16;
+  return stats.statPoints.moveSpeed >= 5 ? 0.09 : 0.05;
 }
 
 /**
@@ -776,7 +873,7 @@ export function computeMantisMeleeBonus(stats: CrabStats): number {
 }
 
 /**
- * Permanent beetle guards unlocked via Friendship >= 15 (2 guards) or >= 30 (4 elite guards).
+ * Permanent allies unlocked via Friendship >= 15 (2 guards) or >= 30 (4 elite guards).
  */
 export function computePermanentAllyCap(stats: CrabStats): number {
   const tier = getStatTier(stats, 'friendship');
@@ -786,17 +883,58 @@ export function computePermanentAllyCap(stats: CrabStats): number {
 }
 
 /**
- * Estimates sustained single-target DPS & Effective HP for automated balance testing.
+ * Simulates expected XP/minute for each of the 4 behavior-driven paths at a given path point tier,
+ * used by automated balance tests to guarantee cross-path progression parity.
+ */
+export function simulatePathXpPerMinute(path: EvoPath, pathPts = 15): number {
+  if (path === 'offense') {
+    const killsPerMin = 15;
+    const avgOrb = 5.2 * computeOffenseKillBonus(pathPts).xpMult;
+    const dmgTicksPerMin = 11; // ~1650 dmg / 150 per tick
+    return Math.round(killsPerMin * avgOrb + computeOffenseDamageXp(dmgTicksPerMin, pathPts));
+  }
+  if (path === 'defense') {
+    // Absorbing ~140 raw damage/min (10 hits/min * 14 raw dmg) + 4 thorn/hazard ticks
+    const hitXp = 10 * computeDefenseTakenXp(14, pathPts);
+    const hazardXp = 4 * 5;
+    return Math.round(hitXp + hazardXp);
+  }
+  if (path === 'agility') {
+    // 180px/s * 50s effective movement = 9000px / 220px (~41 ticks? weighted at ~18 effective ticks) + 6 grazes + 2 dodges
+    const moveTicks = 18;
+    const grazeCount = 5;
+    const dodgeCount = 2;
+    return Math.round(
+      computeAgilityMoveXp(moveTicks, pathPts) +
+        grazeCount * computeAgilityGrazeXp(pathPts, false) +
+        dodgeCount * computeAgilityGrazeXp(pathPts, true),
+    );
+  }
+  // Forest: ~3.5 forage pickups/min (scaling from berries -> mushrooms/fruits) + 2 peaceful tames
+  const foodKind = pathPts >= 30 ? 'nut' : pathPts >= 20 ? 'fruit' : pathPts >= 10 ? 'mushroom' : 'berry';
+  const forageCount = pathPts >= 20 ? 2.8 : pathPts >= 10 ? 3.5 : 8.2;
+  const tameCount = pathPts >= 10 ? 2.2 : 0;
+  return Math.round(
+    forageCount * computeForestFruitBonus(pathPts, foodKind).bonusXp + tameCount * 15,
+  );
+}
+
+/**
+ * Estimates sustained single-target DPS & Effective HP for automated balance testing,
+ * accounting for all 4 path behavior mastery passives (Predator Momentum, Tempered Carapace,
+ * Kinetic Surge wind-blades, and Grove Abundance buffed allies).
  */
 export function estimateBuildBalance(stats: CrabStats): { dps: number; ehp: number } {
   const od = computeOverdriveDamageMult(stats);
   const critMult = 1 + stats.critChance * (getStatTier(stats, 'crit') >= 2 ? 1.5 : 1.1);
   const rendingMult = getStatTier(stats, 'attack') >= 1 ? 1.18 : 1;
+  const predatorMult = stats.pathPoints.offense >= 15 ? 1.12 : 1;
   const meleeDps =
     stats.attack *
     od *
     critMult *
     rendingMult *
+    predatorMult *
     computeMantisMeleeBonus(stats) *
     stats.attackSpeed;
 
@@ -808,11 +946,24 @@ export function estimateBuildBalance(stats: CrabStats): { dps: number; ehp: numb
     rangedDps = count * (stats.attack * 0.5 * od) * cadence;
   }
 
+  // Agility Kinetic Surge periodic wind-blade volley
+  const kineticDps =
+    stats.pathPoints.agility >= 15
+      ? (3 * stats.attack * 0.65 * od) / 3.4
+      : 0;
+
+  // Forest Grove Abundance empowers allies during foraging loops
   const allies = computePermanentAllyCap(stats);
-  const allyHit = stats.attack * (getStatTier(stats, 'friendship') >= 2 ? 0.68 : 0.52) * od;
+  const abundanceMult = stats.pathPoints.forest >= 15 ? 1.32 : 1;
+  const allyHit =
+    stats.attack * (getStatTier(stats, 'friendship') >= 2 ? 0.68 : 0.52) * abundanceMult * od;
   const allyDps = allies * (allyHit / 0.68);
+
+  // Defense Thorns + Tempered Carapace shockwave
   const thornsDps =
     getStatTier(stats, 'defense') >= 1 ? computeThornsDamage(20, stats, false) / 0.85 : 0;
+  const temperShockDps =
+    stats.pathPoints.defense >= 15 ? (stats.defense * 1.9 + stats.maxHp * 0.14) / 3.2 : 0;
 
   const hpTierDR = getStatTier(stats, 'hp') >= 2 ? 0.16 : getStatTier(stats, 'hp') >= 1 ? 0.08 : 0;
   const armorMit = Math.min(0.75, stats.defense / (stats.defense + 40) + hpTierDR);
@@ -820,7 +971,7 @@ export function estimateBuildBalance(stats: CrabStats): { dps: number; ehp: numb
   const ehp = Math.round(stats.maxHp / ((1 - armorMit) * (1 - dodge)));
 
   return {
-    dps: Math.round(meleeDps + rangedDps + allyDps + thornsDps),
+    dps: Math.round(meleeDps + rangedDps + kineticDps + allyDps + thornsDps + temperShockDps),
     ehp,
   };
 }

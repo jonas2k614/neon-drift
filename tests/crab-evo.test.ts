@@ -333,7 +333,8 @@ describe('Forest King World & Game Guide', () => {
       },
     };
     const html = renderPauseEvolutionPanelHtml(mockSummary, 'zh-TW');
-    expect(html).toContain('巨顎赤鉗獸');
+    expect(html).toContain('緋爪劍齒山貓');
+    expect(html).toContain('血紋獵貓');
     expect(html).toContain('35/40');
     expect(html).toContain('✓ 15 破甲追擊');
     expect(html).toContain('互斥');
@@ -410,7 +411,7 @@ describe('Forest King World & Game Guide', () => {
     expect(getRequiredForestPointsForFood('mushroom')).toBe(10);
     expect(getRequiredForestPointsForFood('fruit')).toBe(20);
     expect(getRequiredForestPointsForFood('nut')).toBe(30);
-    expect(computeForestFruitBonus(0, 'berry').bonusXp).toBe(0);
+    expect(computeForestFruitBonus(0, 'berry').bonusXp).toBe(16);
     expect(computeForestFruitBonus(30, 'nut').bonusXp).toBeGreaterThan(
       computeForestFruitBonus(30, 'mushroom').bonusXp,
     );
@@ -495,6 +496,9 @@ describe('Forest King World & Game Guide', () => {
       heatAdapt: 25,
       vision: 25,
       perception: 25,
+      dominantAffinity: 'agility' as const,
+      behaviorXpBreakdown: { offense: 12, defense: 5, agility: 88, forest: 20 },
+      kineticCharge: 65,
       pathPoints: { offense: 0, defense: 0, agility: 30, forest: 15 },
       statPoints: {
         attack: 0,
@@ -526,12 +530,111 @@ describe('Forest King World & Game Guide', () => {
       },
     };
     const html = renderPlaytestHudHtml(summary, 'zh-TW', true, false);
-    expect(html).toContain('疾風螳螂蜂');
+    expect(html).toContain('疾翼蒼風飛鼯');
+    expect(html).toContain('皇翼迅雷天鼯');
+    expect(html).toContain('疾行傾向');
+    expect(html).toContain('行為XP');
+    expect(html).toContain('動能65%');
     expect(html).toContain('萬針齊射');
     expect(html).toContain('森靈呼喚');
     expect(html).toContain('🆕');
     expect(html).toContain('✓自動毒針');
     expect(html).toContain('❄️冰原');
     expect(html).toContain('🌙日夜');
+  });
+
+  it('computes 4-path behavior XP, biases Slot 1 via behavior affinity, and balances XP/min across all 4 paths', async () => {
+    const {
+      computeAgilityDodgeChance,
+      computeAgilityGrazeXp,
+      computeAgilityMoveXp,
+      computeDefenseTakenXp,
+      computeOffenseDamageXp,
+      getDominantBehaviorAffinity,
+      recordBehaviorAffinity,
+      simulatePathXpPerMinute,
+    } = await import('../src/games/crab-evo/evolution');
+
+    // 1. Individual behavior XP calculators scale cleanly with path investment
+    expect(computeOffenseDamageXp(100, 0)).toBeGreaterThan(0);
+    expect(computeOffenseDamageXp(100, 25)).toBeGreaterThan(computeOffenseDamageXp(100, 0));
+
+    expect(computeDefenseTakenXp(20, 0)).toBeGreaterThan(0);
+    expect(computeDefenseTakenXp(20, 25)).toBeGreaterThan(computeDefenseTakenXp(20, 0));
+
+    const groundMoveXp = computeAgilityMoveXp(1, 0);
+    const highAgiMoveXp = computeAgilityMoveXp(1, 30);
+    expect(groundMoveXp).toBeGreaterThan(0);
+    expect(highAgiMoveXp).toBeGreaterThan(groundMoveXp);
+    expect(computeAgilityGrazeXp(15, true)).toBeGreaterThan(computeAgilityGrazeXp(15, false));
+    const baseStats = createBaseCrabStats();
+    expect(computeAgilityDodgeChance(baseStats)).toBeGreaterThanOrEqual(0.05);
+    addStatPoints(baseStats, 'moveSpeed', 30);
+    expect(computeAgilityDodgeChance(baseStats)).toBeGreaterThan(0.12);
+
+    // 2. Soft-guided behavior-affinity draft weighting on Slot 1
+    const s = createBaseCrabStats();
+    expect(getDominantBehaviorAffinity(s)).toBeNull();
+    recordBehaviorAffinity(s, 'forest', 10);
+    expect(getDominantBehaviorAffinity(s)).toBeNull(); // still below threshold 15
+    recordBehaviorAffinity(s, 'forest', 25);
+    expect(getDominantBehaviorAffinity(s)).toBe('forest');
+
+    let forestSlot1Hits = 0;
+    const trials = 200;
+    for (let i = 0; i < trials; i++) {
+      const r = (i + 0.5) / trials;
+      let step = 0;
+      const choices = rollEvolutionChoices(s, () => (step++ === 0 ? r : 0.5));
+      if (choices[0].path === 'forest') forestSlot1Hits += 1;
+      expect(choices[1].path).not.toBe(choices[0].path);
+    }
+    // With 3.2x weighting on forest (3 cards * 3.2 = 9.6 vs 9 * 1 = 9 -> ~51.6% share)
+    expect(forestSlot1Hits / trials).toBeGreaterThan(0.45);
+    expect(forestSlot1Hits / trials).toBeLessThan(0.65);
+
+    // 3. Cross-path XP/min balance parity at early (0), mid (15), and apex (30) stages
+    const paths = ['offense', 'defense', 'agility', 'forest'] as const;
+    for (const pts of [0, 15, 30]) {
+      const xpRates = paths.map((p) => simulatePathXpPerMinute(p, pts));
+      const ratio = Math.max(...xpRates) / Math.min(...xpRates);
+      expect(ratio).toBeLessThanOrEqual(1.15);
+      for (const rate of xpRates) {
+        expect(rate).toBeGreaterThanOrEqual(125);
+      }
+    }
+  });
+
+  it('defines complete Forest Beast species, hybrid subspecies, and environmental organ visual references', async () => {
+    const {
+      ENV_ORGAN_VISUALS,
+      HYBRID_SPECIES_CATALOG,
+      SPECIES_CATALOG,
+      getSpeciesStage,
+    } = await import('../src/games/crab-evo/species');
+
+    expect(Object.keys(SPECIES_CATALOG)).toEqual([
+      'proto',
+      'stag-crab',
+      'armored-beetle',
+      'swift-mantis',
+      'forest-spirit',
+    ]);
+    expect(SPECIES_CATALOG['stag-crab'].speciesZh).toBe('緋爪劍齒山貓');
+    expect(SPECIES_CATALOG['armored-beetle'].speciesZh).toBe('岩鱗穿山甲');
+    expect(SPECIES_CATALOG['swift-mantis'].speciesZh).toBe('疾翼蒼風飛鼯');
+    expect(SPECIES_CATALOG['forest-spirit'].speciesZh).toBe('古木森靈鹿');
+
+    expect(getSpeciesStage('stag-crab', 10).nameZh).toBe('幼爪山貓');
+    expect(getSpeciesStage('stag-crab', 15).nameZh).toBe('血紋獵貓');
+    expect(getSpeciesStage('stag-crab', 30).nameZh).toBe('緋皇劍齒虎');
+
+    expect(Object.keys(HYBRID_SPECIES_CATALOG)).toEqual([
+      'heavy-beetle',
+      'mantis-raid',
+      'thorn-symbiosis',
+      'phantom-swarm',
+    ]);
+    expect(ENV_ORGAN_VISUALS.map((o) => o.id)).toEqual(['fur', 'sweat', 'vision', 'perception']);
   });
 });

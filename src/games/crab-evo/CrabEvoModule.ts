@@ -506,11 +506,29 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
         ? renderPlaytestHudHtml(s, locale, false, game.getDebugOptions().godMode)
         : '';
 
+      const affinityLabels = isZh
+        ? {
+            offense: '🔥 狩獵傾向（攻系主線卡加權）',
+            defense: '🛡️ 鍛甲傾向（防系主線卡加權）',
+            agility: '⚡ 疾行傾向（敏系主線卡加權）',
+            forest: '🌿 覓食傾向（森系主線卡加權）',
+          }
+        : {
+            offense: '🔥 Hunt Affinity (Offense Slot 1 Boost)',
+            defense: '🛡️ Temper Affinity (Defense Slot 1 Boost)',
+            agility: '⚡ Kinetic Affinity (Agility Slot 1 Boost)',
+            forest: '🌿 Forage Affinity (Forest Slot 1 Boost)',
+          };
+      const affinityPill = s.dominantAffinity
+        ? `<div class="evo-affinity-pill" style="margin:6px auto 2px;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:800;display:inline-block;background:rgba(15,23,42,0.55);border:1px solid ${PATH_COLORS[s.dominantAffinity]}88;color:${PATH_COLORS[s.dominantAffinity]};">🧬 ${affinityLabels[s.dominantAffinity]}</div>`
+        : '';
+
       ctx.overlayEl.innerHTML = `
         <div class="card card-nature">
           <div class="title-block">
             <h2 class="crab-title" style="font-size:24px;">${i18n.t('levelUpTitle')}</h2>
             <p class="game-subtitle" style="margin-top:4px;">${i18n.t('levelUpHint')}</p>
+            ${affinityPill}
           </div>
           ${playtestBanner}
           <div class="evo-card-list">${cardsHtml}</div>

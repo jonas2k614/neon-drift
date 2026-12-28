@@ -1,4 +1,9 @@
-import { computePerceptionRange, computeVisionClarity } from '../evolution';
+import {
+  computePerceptionRange,
+  computeVisionClarity,
+  getDominantBehaviorAffinity,
+  getRequiredForestPointsForFood,
+} from '../evolution';
 import { computeEdgeArrow } from '../world';
 import { CrabRenderer } from './CrabRenderer';
 import { CreatureRenderer } from './CreatureRenderer';
@@ -362,6 +367,49 @@ export class ForestRenderer {
                   : '!';
         this.vfx.renderEdgeArrow(ctx, arrow.screenX, arrow.screenY, arrow.angle, color, icon);
         if (!isMajor) regularShown += 1;
+      }
+    }
+
+    // Soft forage compass arrow pointing toward nearest unlocked food node (for Forest path or low HP)
+    const showForageCompass =
+      getDominantBehaviorAffinity(state.stats) === 'forest' ||
+      state.stats.pathPoints.forest >= 10 ||
+      state.stats.hp / Math.max(1, state.stats.maxHp) < 0.5;
+    if (showForageCompass) {
+      let nearestFood: (typeof state.fruits)[number] | null = null;
+      let nearestDist = Infinity;
+      const forestPts = state.stats.pathPoints.forest;
+      for (const f of state.fruits) {
+        if (f.consumed) continue;
+        if (getRequiredForestPointsForFood(f.kind) > forestPts) continue;
+        const d = Math.hypot(f.x - state.playerX, f.y - state.playerY);
+        if (d < nearestDist) {
+          nearestDist = d;
+          nearestFood = f;
+        }
+      }
+      if (nearestFood) {
+        const arrow = computeEdgeArrow(
+          nearestFood.x,
+          nearestFood.y,
+          state.playerX,
+          state.playerY,
+          state.width,
+          state.height,
+          zoom,
+          34,
+        );
+        if (arrow.visible) {
+          const foodIcon =
+            nearestFood.kind === 'nut'
+              ? '🌰'
+              : nearestFood.kind === 'fruit'
+                ? '🍎'
+                : nearestFood.kind === 'mushroom'
+                  ? '🍄'
+                  : '🍓';
+          this.vfx.renderEdgeArrow(ctx, arrow.screenX, arrow.screenY, arrow.angle, '#86efac', foodIcon);
+        }
       }
     }
   }

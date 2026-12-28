@@ -104,8 +104,9 @@ export interface CrabStats {
   vision: number; // 0..100: clears forest mist & night darkness
   perception: number; // 0..100 (Smell/Sense): senses owls, weather forecast, ambushes & threats
 
-  // Derived Path & Synergy Progression
+  // Derived Path, Behavior Affinity & Synergy Progression
   pathPoints: Record<EvoPath, number>;
+  behaviorAffinity: Record<EvoPath, number>;
   cardStacks: Record<string, number>;
   primaryPath: EvoPath | null;
   secondaryPath: EvoPath | null;
@@ -358,6 +359,11 @@ export interface CrabRunSummary {
   perception: number;
   pathPoints: Record<EvoPath, number>;
   statPoints: Record<CoreStatId, number>;
+  dominantAffinity?: EvoPath | null;
+  behaviorXpBreakdown?: Record<EvoPath, number>;
+  kineticCharge?: number;
+  temperCharge?: number;
+  huntCombo?: number;
   lastUpgrade?: UpgradeEvolutionSnapshot | null;
 }
 
