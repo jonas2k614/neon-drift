@@ -136,27 +136,40 @@ export function renderPauseEvolutionPanelHtml(s: CrabRunSummary, locale: HubLoca
     .join('');
 
   const weatherText =
-    s.weather === 'cold'
+    s.weather === 'extreme-cold'
       ? isZh
-        ? `❄️ 寒流 (${Math.ceil(s.weatherTimer)}s)`
-        : `❄️ Cold (${Math.ceil(s.weatherTimer)}s)`
-      : s.weather === 'heat'
+        ? `🥶 極寒${s.weatherTimer > 0 ? ` (${Math.ceil(s.weatherTimer)}s)` : ''}`
+        : `🥶 Extreme Cold${s.weatherTimer > 0 ? ` (${Math.ceil(s.weatherTimer)}s)` : ''}`
+      : s.weather === 'cold'
         ? isZh
-          ? `🔥 熱浪 (${Math.ceil(s.weatherTimer)}s)`
-          : `🔥 Heat (${Math.ceil(s.weatherTimer)}s)`
-        : isZh
-          ? '🌤️ 平穩'
-          : '🌤️ Mild';
+          ? `❄️ 寒流 (${Math.ceil(s.weatherTimer)}s)`
+          : `❄️ Cold (${Math.ceil(s.weatherTimer)}s)`
+        : s.weather === 'extreme-heat'
+          ? isZh
+            ? `🔥 酷熱${s.weatherTimer > 0 ? ` (${Math.ceil(s.weatherTimer)}s)` : ''}`
+            : `🔥 Extreme Heat${s.weatherTimer > 0 ? ` (${Math.ceil(s.weatherTimer)}s)` : ''}`
+          : s.weather === 'heat'
+            ? isZh
+              ? `☀️ 熱浪 (${Math.ceil(s.weatherTimer)}s)`
+              : `☀️ Heat (${Math.ceil(s.weatherTimer)}s)`
+            : isZh
+              ? '🌤️ 平穩'
+              : '🌤️ Mild';
+
+  const capLine = isZh
+    ? `等級上限：Lv.${s.level}/${s.endlessMode ? '∞' : s.levelCap}（物種躍進基因 ${s.speciesLeapGenes}）`
+    : `Level Cap: Lv.${s.level}/${s.endlessMode ? '∞' : s.levelCap} (Species Leap Genes: ${s.speciesLeapGenes})`;
 
   const envLine = isZh
-    ? `氣候：${weatherText}｜冷熱適應 ${s.thermalAdapt}/100 · 視力 ${s.vision}/100 · 感知力 ${s.perception}/100`
-    : `Weather: ${weatherText} | Thermal ${s.thermalAdapt}/100 · Vision ${s.vision}/100 · Sense ${s.perception}/100`;
+    ? `氣候：${weatherText}｜毛皮 ${s.coldAdapt} · 汗腺 ${s.heatAdapt} · 視力 ${s.vision} · 感知 ${s.perception}`
+    : `Weather: ${weatherText} | Fur ${s.coldAdapt} · Sweat ${s.heatAdapt} · Vision ${s.vision} · Sense ${s.perception}`;
 
   return `
     <div class="pause-status-panel">
       <div class="evo-summary-bar">
         <div class="evo-summary-line">${formLine}</div>
         <div class="evo-summary-sub">${resonanceLine}</div>
+        <div class="evo-summary-sub" style="color:#f9a8d4;">${capLine}</div>
         <div class="evo-summary-sub" style="color:#a5f3fc;">${envLine}</div>
       </div>
       <div class="pause-status-scroll">
@@ -184,34 +197,30 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
           <section class="guide-sec">
             <h3>2. 12 Stats → 15pt Awakening &amp; 30pt Apex Form</h3>
             <ul>
-              <li><strong style="color:#e05a47;">Offense</strong>: <strong>Attack</strong> (15: 3rd-hit Rending / 30: Shockwave), <strong>Lifesteal</strong> (15/30: Overheal Shield), <strong>Crit</strong> (15: 210% Armor-Break / 30: 250% Execution).</li>
-              <li><strong style="color:#d99b26;">Defense</strong>: <strong>HP</strong> (15/30: Heavy/Immortal Shell DR), <strong>Defense</strong> (15: Leather Thorns AoE / 30: Gold-Spiked Knockback), <strong>Shield Rate</strong> (15: Auto Amber Shield / 30: Shatter Heal).</li>
-              <li><strong style="color:#2aa198;">Agility</strong>: <strong>Attack Speed</strong> (15: Gale Cadence / 30: 35% Double-Strike), <strong>Move Speed</strong> (15: Insect Wings 4s Flight / 30: 6s Flight + Wind Blades), <strong>Range</strong> (15: Auto Spines / 30: Piercing Split Spines).</li>
-              <li><strong style="color:#5da649;">Forest</strong>: <strong>Stealth</strong> (slows foe pursuit · 15: 0.3s Bush Ambush / 30: Taunt Decoy), <strong>Friendship</strong> (charm foes · 15: 2 Beetles / 30: 4 Elites + Lethal Save), <strong>Regen</strong> (15: Moss Crown / 30: 6s Heal Pulse).</li>
+              <li><strong style="color:#e05a47;">Offense</strong>: <strong>Attack</strong> (15: 3rd-hit Rending / 30: Shockwave), <strong>Lifesteal</strong> (15/30: Overheal Shield), <strong>Crit</strong> (15: 210% Armor-Break / 30: 250% Execution). <em>High Offense boosts mob kill XP &amp; Hunt Frenzy.</em></li>
+              <li><strong style="color:#d99b26;">Defense</strong>: <strong>HP</strong> (15/30: Heavy/Immortal Shell DR), <strong>Defense</strong> (15: Leather Thorns AoE / 30: Gold-Spiked Knockback), <strong>Shield Rate</strong> (15: Auto Amber Shield / 30: Shatter Heal). <em>Defense ≥ 20 negates Thorn &amp; Rock terrain damage.</em></li>
+              <li><strong style="color:#2aa198;">Agility</strong>: <strong>Attack Speed</strong> (15: Gale Cadence / 30: 35% Double-Strike), <strong>Move Speed</strong> (15: Insect Wings 4s Flight / 30: 6s Flight + Wind Blades), <strong>Range</strong> (15: Auto Spines / 30: Piercing Split Spines). <em>High Agility boosts Owl capture rate.</em></li>
+              <li><strong style="color:#5da649;">Forest</strong>: <strong>Stealth</strong> (slows foe pursuit · 15: 0.3s Bush Ambush / 30: Taunt Decoy), <strong>Friendship</strong> (charm foes · 15: 2 Beetles / 30: 4 Elites + Lethal Save), <strong>Regen</strong> (15: Moss Crown / 30: 6s Heal Pulse). <em>Forest ≥ 10 grants bonus XP &amp; stronger buffs from Fruits.</em></li>
             </ul>
           </section>
 
           <section class="guide-sec">
-            <h3>3. Apex Skill (30pt), Overdrive (45+) &amp; Single Synergy</h3>
+            <h3>3. Fusion Skill, Climate, Day/Night, Vision &amp; Smell Perception</h3>
             <ul>
-              <li><strong>APEX Active Skill</strong>: Primary path total ≥ 30 pts unlocks golden APEX skill (-20% CD, bigger blast).</li>
-              <li><strong>Endless Overdrive</strong>: Every +15 pts past 30 (45/60/75...) stacks +12% all damage &amp; -5% skill CD.</li>
-              <li><strong>Single Active Synergy &amp; 40pt Fusion Skill</strong>: Primary ≥ 15 &amp; Secondary ≥ 10 activates 1 synergy &amp; a 2nd Active Skill button (<strong>Offense ✕ Forest</strong> and <strong>Defense ✕ Agility</strong> are mutually exclusive). When <strong>Primary + Secondary ≥ 40 pts</strong>, your Primary Active Skill upgrades into a <strong>Fusion Skill</strong> (Titan Juggernaut Slam, Crimson Mantis Flash, Thorn Grove Bastion, or Phantom Swarm Volley)!</li>
-              <li><strong>Organic Morphing Body</strong>: You start as an undefined pulsing proto-organism and evolve into a distinct species (Crimson Stag, Rhino-Beetle, Swift Mantis, or Forest Sprite) once a path reaches 10 pts!</li>
-              <li><strong>Swarm Call (Friendship)</strong>: Forest spirit casts a charm ring converting nearby wild enemies into loyal soldiers!</li>
+              <li><strong>Single Synergy &amp; 40pt Fusion Skill</strong>: Primary ≥ 15 &amp; Secondary ≥ 10 activates 1 synergy (Offense ✕ Forest, Defense ✕ Agility excluded); combined ≥ 40 pts unlocks a <strong>Fusion Skill</strong>.</li>
+              <li><strong>Fur (Cold) &amp; Sweat Glands (Heat)</strong>: Cold risks chill slow; Heat risks 0.8s heatstroke stun (8s CD). Extreme Cold/Heat drains % Max HP per second until negated at 75 adapt.</li>
+              <li><strong>15s+ Climate Omen &amp; Smell Perception</strong>: Weather changes warn 15s ahead (+3s per 20 Perception). Higher Perception also reveals hidden <strong>Bush/Tree Ambush animals</strong> by tier (Lv.1/2/3 at 25/50/75).</li>
+              <li><strong>Day/Night &amp; Vision</strong>: Night shrinks sight radius—upgrade Vision to pierce mist &amp; darkness.</li>
+              <li><strong>Icefield (NW) &amp; Volcano (SE)</strong>: Perpetual Extreme Cold/Heat biomes. Defeat or recruit (via Friendship) their center Guardians to obtain a <strong>Species Leap Gene</strong> and raise your <strong>Level Cap (+6)</strong>!</li>
             </ul>
           </section>
 
           <section class="guide-sec">
-            <h3>4. Forest Map, 1:30 Gene Chest &amp; 3/6/9-Min Bosses</h3>
+            <h3>4. Fruits, 1:30 Gene Chest &amp; 3/6/9-Min Bosses</h3>
             <ul>
-              <li><strong>Fruits (Single-Use)</strong>: Heals 25% HP; at <strong>Full HP</strong> grants 5s Sated Frenzy (+30% Attack Speed). Consumed permanently once eaten.</li>
-              <li><strong>Great Trees (Single-Use Flight)</strong>: With Wings (Move Speed ≥ 15), pass through a fresh Great Tree to fly 4s/6s; each tree becomes inactive once used.</li>
-              <li><strong>Owl (40s)</strong>: Follow golden edge arrow for XP shower + <strong>Full-Map Magnet</strong>.</li>
-              <li><strong>1:30 Elite Venom Beetle</strong>: Drops a <strong>Gene Leap Chest</strong> (+10 pts to the stat closest to 15/30!).</li>
-              <li><strong>3:00 Mire Leviathan</strong>: Linear Charge &amp; Cone Slam (drops Gene Leap Chest + heal).</li>
-              <li><strong>6:00 Venom Matriarch</strong>: Radial Poison Ring (10 bolts) &amp; Tri-Volley + Hornet Summons.</li>
-              <li><strong>9:00 Elder Canopy Tyrant</strong>: Cross Fissure, Heavy Charge &amp; 12-Way Thorn Storm—defeat to unlock Endless Overdrive!</li>
+              <li><strong>4 Fruit Types</strong>: Berry (HP/Frenzy), Honey Fig (HP + Shield), Frost Plum (cools heat), Sun Nut (warms cold). Forest ≥ 10 adds bonus XP!</li>
+              <li><strong>Great Trees &amp; Owl</strong>: Pass through fresh Great Trees to fly (Wings); watch for canopy ambushes! Catch Owls for Full-Map Magnet (Agility raises capture chance).</li>
+              <li><strong>1:30 Elite Venom Beetle &amp; 3/6/9-Min Bosses</strong>: Drops Gene Leap Chest (+10 pts); defeat the 9:00 Elder Canopy Tyrant to unlock Endless Overdrive!</li>
             </ul>
           </section>
         </div>
@@ -225,50 +234,44 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
     <div class="card card-nature guide-card">
       <div class="title-block">
         <h2 class="crab-title" style="font-size:22px;">📖 森林之王・遊戲說明書</h2>
-        <p class="game-subtitle">12 項數值驅動演化・15 一階覺醒・30 二階蛻變・45+ 超限</p>
+        <p class="game-subtitle">12 項數值驅動演化・極端氣候與冰原火山突破・日夜視野</p>
       </div>
 
       <div class="guide-scroll">
         <section class="guide-sec">
-          <h3>一、原始生物演化！數值決定你的型態</h3>
-          <p>開局為一團<strong>特徵不明的原始生物</strong>，升級抽卡只會出現<strong>12 項基本數值（每張 +5 點）</strong>與<strong>環境生態卡</strong>。任一路線達 <strong>10 點</strong> 即逐步演化為專屬生物（巨顎赤鉗獸／重裝甲蟲／疾風螳螂蜂／苔蘚森靈）；任一單項數值達 <strong>15 點</strong> 長出跨線器官特徵，達 <strong>30 點</strong> 觸發二階極限蛻變！</p>
-        </section>
-
-        <section class="guide-sec">
-          <h3>二、12 項基本數值 → 15 點覺醒 ＆ 30 點極限蛻變</h3>
+          <h3>一、原始生物演化、器官主動技與四系環境關聯</h3>
+          <p>開局為<strong>原始生物</strong>，升級只出現<strong>12 項基本數值 (+5)</strong>與<strong>環境生態卡</strong>。單項達 15 點覺醒、30 點極限蛻變；主副相容共鳴合計 40 點升級<strong>融合技能</strong>（攻✕森、防✕敏互斥）。主技能依最高特質動態變換（如攻系：巨鉗裂地／<strong>血顎噬咬</strong>／<strong>狂爪連斬</strong>）。</p>
           <ul>
-            <li><strong style="color:#e05a47;">攻（巨鉗）</strong>：<strong>攻擊力</strong>（15 破甲追擊／30 震波劍氣）、<strong>攻擊吸血</strong>（15/30 滿血溢流轉血盾）、<strong>爆擊率</strong>（15 裂甲 210%／30 處決 250%）。</li>
-            <li><strong style="color:#d99b26;">防（棘甲）</strong>：<strong>血量</strong>（15 厚重背甲／30 不滅岩甲）、<strong>防禦力</strong>（15 皮甲棘刺反傷／30 金刺重甲震退）、<strong>護盾生成速度</strong>（15 自動琥珀盾／30 破盾回血反震）。</li>
-            <li><strong style="color:#2aa198;">敏（疾行）</strong>：<strong>攻速</strong>（15 疾風連擊／30 狂嵐雙擊殘影）、<strong>移動速度</strong>（15 昆蟲薄翅飛空 4s／30 疾風皇翼 6s 灑風刃）、<strong>攻擊距離</strong>（15 自動遠程毒針／30 貫穿分裂毒刺）。</li>
-            <li><strong style="color:#5da649;">森（森友）</strong>：<strong>隱匿值</strong>（減緩小怪追蹤速度・15 樹叢 0.3s 伏擊／30 破隱留誘餌）、<strong>友好值</strong>（感化小怪・15 雙甲蟲／30 四菁英甲蟲＋免死護主）、<strong>血量恢復力</strong>（15 苔蘚葉冠／30 每 6 秒生機脈衝）。</li>
+            <li><strong style="color:#e05a47;">攻（綜合數值）</strong>：打敗小怪獲得額外經驗倍率與狩獵亢奮增益。</li>
+            <li><strong style="color:#d99b26;">防（綜合數值）</strong>：減免經過<strong>荊棘／岩石</strong>地形的傷害與緩速（防達 20 完全免疫）。</li>
+            <li><strong style="color:#2aa198;">敏（綜合數值）</strong>：提高<strong>貓頭鷹捕獲機率</strong>（45% 起，高敏可達 100%）。</li>
+            <li><strong style="color:#5da649;">森（綜合數值）</strong>：放大果實回血與增益，森達 10 以上食用果實額外獲得<strong>經驗值</strong>。</li>
           </ul>
         </section>
 
         <section class="guide-sec">
-          <h3>三、12 種器官主動技、共鳴互斥與 40 點融合技能</h3>
+          <h3>二、氣候因子、日夜視野與嗅覺感知</h3>
           <ul>
-            <li><strong>依最高特質動態變換主動技（路線總分＋該特質分數雙重強化）</strong>：
-              <br/>攻：攻擊力「<strong>巨鉗裂地</strong>」／吸血「<strong>血顎噬咬</strong>」／爆擊「<strong>狂爪連斬</strong>」
-              <br/>防：血量「<strong>泰坦衝壓</strong>」／防禦「<strong>棘甲堡壘</strong>」／護盾速「<strong>琥珀晶盾</strong>」
-              <br/>敏：攻速「<strong>疾影閃襲</strong>」／移速「<strong>皇翼升空</strong>」／距離「<strong>萬針齊射（遠程追蹤）</strong>」
-              <br/>森：隱匿「<strong>幽影幻分</strong>」／友好「<strong>森靈呼喚（精靈施法收編小怪）</strong>」／回血「<strong>古樹綻放</strong>」
-            </li>
-            <li><strong>共鳴與互斥規則</strong>：主路線 ≥ 15 且次高路線 ≥ 10 啟動共鳴與共鳴主動技鈕；<strong>「攻與森互斥」、「防與敏互斥」</strong>，僅 4 組有效共鳴（重裝甲蟲、螳螂突襲、荊棘共生、幽影蜂群）。</li>
-            <li><strong>✦ 融合技能升級（主＋副總點 ≥ 40）</strong>：有效共鳴下，主副路線總點合計達 <strong>40 點</strong>，主技能自動升級為專屬融合大招：<strong>重裝震甲裂（攻＋防）</strong>、<strong>緋刃螳螂瞬斬（攻＋敏）</strong>、<strong>荊棘古樹堡壘（防＋森）</strong>、<strong>幽影毒針蜂暴（敏＋森）</strong>！</li>
-            <li><strong>APEX（30）＆ 超限（45+）</strong>：主線總點達 30 升級金色 APEX 主動技；達 45/60/75... 疊加無盡超限（每層 +12% 傷害、-5% CD）。</li>
+            <li><strong>毛皮（抗寒）＆ 汗腺（抗熱）</strong>：熱浪有機率中暑昏迷 0.8s（8s 冷卻），寒流有機率凍僵緩速；<strong>酷熱／極寒</strong>每秒依最大血量比例扣血（對應適應達 75 完全免疫）。</li>
+            <li><strong>氣溫預兆與嗅覺感知</strong>：氣溫變化前 15 秒發出預兆，感知愈高愈早得知；感知達 25/50/75 可依序偵測出樹叢與大樹中潛伏的 Lv.1/2/3 突襲動物！</li>
+            <li><strong>日夜循環與視力</strong>：初始視野與感知極弱，黑夜時視野會進一步縮小，需適時投資視力與感知。</li>
           </ul>
         </section>
 
         <section class="guide-sec">
-          <h3>四、森林互動、1:30 基因躍遷箱與 3/6/9 分鐘首領戰</h3>
+          <h3>三、冰原／火山地形與物種躍進基因（等級突破）</h3>
           <ul>
-            <li><strong>樹木果實（單次消耗）</strong>：未滿血回血 25%；<strong>滿血吃下</strong>觸發 5 秒「飽食狂熱」（攻速 +30%），吃掉後該果實即永久消失。</li>
-            <li><strong>大樹起飛（單次失效）</strong>：移動速度 ≥ 15 長出薄翅後，穿過未使用的翠綠大樹起飛 4s（30 點 6s），起飛後該棵大樹會轉暗失效，無法重複使用。</li>
-            <li><strong>貓頭鷹（每 40 秒）</strong>：跟隨畫面邊緣金色箭頭驚動，掉落大量經驗並觸發<strong>全圖經驗磁鐵</strong>。</li>
-            <li><strong>1:30 菁英毒甲蟲</strong>：必掉「<strong>基因躍遷箱</strong>」，自動將最接近 15/30 門檻的數值直接 <strong>+10 點</strong>！</li>
-            <li><strong>3:00 森海巨顎領主</strong>：直線衝撞＋扇形地裂（擊敗掉落基因躍遷箱並回血）。</li>
-            <li><strong>6:00 毒霧棘皇蛛</strong>：紫色毒環爆裂（10 向毒彈）＋三連毒雨＆召喚黃蜂。</li>
-            <li><strong>9:00 蒼穹古樹暴君</strong>：十字裂地＋巨型衝撞＋12 向荊棘風暴，擊敗即通關並可進入無盡超限模式！</li>
+            <li><strong>角色等級上限</strong>：初始等級上限為 <strong>Lv.12</strong>。</li>
+            <li><strong>極寒冰原（西北）＆ 熾熱火山（東南）</strong>：長年處於極寒／酷熱狀態，中心駐守高階霸主（猛獁霜獸／熔岩巨蠍）。</li>
+            <li><strong>突破方式</strong>：擊敗霸主<strong>或</strong>以高「森林之友（友好值）」靠近收編，即可獲得<strong>物種躍進基因</strong>，每次將等級上限提升 <strong>+6 級</strong>（12 → 18 → 24，無盡模式無上限）！</li>
+          </ul>
+        </section>
+
+        <section class="guide-sec">
+          <h3>四、多種果實、1:30 基因躍遷箱與 3/6/9 分鐘首領戰</h3>
+          <ul>
+            <li><strong>四種果實</strong>：漿果（回血／狂熱）、蜜果（高回血＋護盾）、冰梅（回血＋解除中暑）、暖陽果（回血＋解除凍僵）。</li>
+            <li><strong>1:30 菁英毒甲蟲 ＆ 3/6/9 分鐘首領</strong>：擊敗菁英必掉<strong>基因躍遷箱</strong>（+10 點），依序擊敗三大首領即可通關並進入無盡超限模式！</li>
           </ul>
         </section>
       </div>

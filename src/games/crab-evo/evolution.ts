@@ -1,7 +1,17 @@
-import type { CoreStatId, CrabStats, CreatureForm, EvoCard, EvoPath, SynergyId } from './types';
+import type {
+  CoreStatId,
+  CrabStats,
+  CreatureForm,
+  EvoCard,
+  EvoPath,
+  SynergyId,
+  WeatherKind,
+} from './types';
 
 export const FUSION_COMBINED_THRESHOLD = 40;
 export const CREATURE_MORPH_THRESHOLD = 10;
+export const BASE_LEVEL_CAP = 12;
+export const SPECIES_LEAP_CAP_BONUS = 6;
 
 export const PATH_COLORS: Record<EvoPath, string> = {
   offense: '#e05a47', // 攻
@@ -79,11 +89,12 @@ export const STAT_CARDS: EvoCard[] = [
   { id: 'stat-regen', slot: 'primary-stat', statId: 'regen', path: 'forest', maxStacks: 8, icon: '🌿' },
 ];
 
-// 6 Environment / Eco & Environmental-Factor Adaptation Cards
+// 7 Environment / Eco & Environmental-Factor Adaptation Cards
 export const ECO_CARDS: EvoCard[] = [
-  { id: 'eco-thermal', slot: 'eco', maxStacks: 4, icon: '🌡️' },
+  { id: 'eco-fur', slot: 'eco', maxStacks: 4, icon: '🧥' },
+  { id: 'eco-sweat', slot: 'eco', maxStacks: 4, icon: '💧' },
   { id: 'eco-vision', slot: 'eco', maxStacks: 4, icon: '👁️' },
-  { id: 'eco-perception', slot: 'eco', maxStacks: 4, icon: '📡' },
+  { id: 'eco-perception', slot: 'eco', maxStacks: 4, icon: '👃' },
   { id: 'eco-xpBonus', slot: 'eco', maxStacks: 6, icon: '✨' },
   { id: 'eco-worldRate', slot: 'eco', maxStacks: 6, icon: '🦉' },
   { id: 'eco-magnet', slot: 'eco', maxStacks: 5, icon: '🧲' },
@@ -123,9 +134,10 @@ export function createBaseCrabStats(): CrabStats {
     xpBonus: 1.0,
     ecoSpawnBonus: 1.0,
     pickupRadius: 72,
-    thermalAdapt: 10,
-    vision: 15,
-    perception: 15,
+    coldAdapt: 0,
+    heatAdapt: 0,
+    vision: 0,
+    perception: 0,
     pathPoints: {
       offense: 0,
       defense: 0,
@@ -377,15 +389,44 @@ function pickRandomEligible(
   return eligible[Math.floor(rng() * eligible.length)];
 }
 
+function pickWeightedEcoCard(
+  stats: CrabStats,
+  excludeIds: Set<string>,
+  rng: () => number,
+  weatherHint?: WeatherKind | null,
+): EvoCard | null {
+  const eligible = ECO_CARDS.filter(
+    (c) => (stats.cardStacks[c.id] ?? 0) < c.maxStacks && !excludeIds.has(c.id),
+  );
+  if (eligible.length === 0) return null;
+
+  const isColdHint = weatherHint === 'cold' || weatherHint === 'extreme-cold';
+  const isHeatHint = weatherHint === 'heat' || weatherHint === 'extreme-heat';
+
+  const weights = eligible.map((c) => {
+    if (c.id === 'eco-fur' && isColdHint) return 2.6;
+    if (c.id === 'eco-sweat' && isHeatHint) return 2.6;
+    return 1;
+  });
+  const total = weights.reduce((a, b) => a + b, 0);
+  let r = rng() * total;
+  for (let i = 0; i < eligible.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return eligible[i];
+  }
+  return eligible[eligible.length - 1];
+}
+
 /**
  * 3-slot draft (NO Path Cards — pure Basic Stats & Environment Cards):
  * - Slot 1: Fully random from ALL 12 Basic Stats (no primary/secondary lock for higher roguelite variety)
  * - Slot 2: Random Basic Stat (preferring a different path than Slot 1)
- * - Slot 3: Environment / Eco card (or fallback stat card)
+ * - Slot 3: Environment / Eco card (weighted by active/upcoming climate, or fallback stat card)
  */
 export function rollEvolutionChoices(
   stats: CrabStats,
   rng: () => number = Math.random,
+  weatherHint?: WeatherKind | null,
 ): EvoCard[] {
   const chosen: EvoCard[] = [];
   const used = new Set<string>();
@@ -408,7 +449,7 @@ export function rollEvolutionChoices(
   }
 
   const s3 =
-    pickRandomEligible(ECO_CARDS, stats, used, rng) ??
+    pickWeightedEcoCard(stats, used, rng, weatherHint) ??
     pickRandomEligible(STAT_CARDS, stats, used, rng);
   if (s3) {
     chosen.push({ ...s3, slot: s3.slot === 'eco' ? 'eco' : 'cross-stat' });
@@ -432,8 +473,11 @@ export function applyEvolutionCard(stats: CrabStats, cardId: string): boolean {
   }
 
   switch (card.id) {
-    case 'eco-thermal':
-      stats.thermalAdapt = Math.min(100, stats.thermalAdapt + 25);
+    case 'eco-fur':
+      stats.coldAdapt = Math.min(100, stats.coldAdapt + 25);
+      break;
+    case 'eco-sweat':
+      stats.heatAdapt = Math.min(100, stats.heatAdapt + 25);
       break;
     case 'eco-vision':
       stats.vision = Math.min(100, stats.vision + 25);
@@ -455,40 +499,142 @@ export function applyEvolutionCard(stats: CrabStats, cardId: string): boolean {
 }
 
 /**
- * Returns the remaining extreme-weather penalty multiplier (1.0 -> 0.0).
- * At thermalAdapt >= 75, extreme cold/heat penalties are completely negated.
+ * Character level cap: starts at BASE_LEVEL_CAP (12), raised by +6 per Species Leap Gene
+ * obtained from Icefield / Volcano guardians. Unlimited in Endless Overdrive mode.
  */
-export function computeWeatherPenaltyFactor(thermalAdapt: number): number {
-  const clamped = Math.max(0, Math.min(100, thermalAdapt));
+export function computeLevelCap(speciesLeapGenes: number, endlessMode = false): number {
+  if (endlessMode) return 999;
+  return BASE_LEVEL_CAP + Math.max(0, speciesLeapGenes) * SPECIES_LEAP_CAP_BONUS;
+}
+
+/**
+ * Returns the remaining cold/heat penalty multiplier (1.0 -> 0.0).
+ * At coldAdapt/heatAdapt >= 75, penalties for that temperature extreme are negated.
+ */
+export function computeWeatherPenaltyFactor(adapt: number): number {
+  const clamped = Math.max(0, Math.min(100, adapt));
   return Number(Math.max(0, 1 - clamped / 75).toFixed(3));
 }
 
 /**
+ * Climate change omen lead time in seconds:
+ * Base 15s warning, plus +3s per 20 perception (up to 30s at 100 perception).
+ */
+export function computeWeatherForecastLead(perception: number): number {
+  const clamped = Math.max(0, Math.min(100, perception));
+  return 15 + Math.floor(clamped / 20) * 3;
+}
+
+/**
+ * Day/Night cycle factor (0 = full day, 1 = full night) on a 90s cycle:
+ * 0..48s Day -> 48..56s Dusk -> 56..82s Night -> 82..90s Dawn.
+ */
+export function computeNightFactor(survivalTime: number): number {
+  const t = ((survivalTime % 90) + 90) % 90;
+  if (t < 48) return 0;
+  if (t < 56) return Number(((t - 48) / 8).toFixed(3));
+  if (t < 82) return 1;
+  return Number(((90 - t) / 8).toFixed(3));
+}
+
+/**
  * Returns visual clarity parameters (clear sight radius in px and edge mist opacity).
+ * Initial vision (0) starts narrow & misty; nightFactor further shrinks clear sight.
  */
 export function computeVisionClarity(
   vision: number,
   isFlying: boolean,
+  nightFactor = 0,
 ): { clearRadius: number; fogAlpha: number } {
   const clamped = Math.max(0, Math.min(100, vision));
-  const clearRadius = Math.round(150 + clamped * 3.4 + (isFlying ? 140 : 0));
-  const fogAlpha = Number(Math.max(0.06, 0.68 - clamped * 0.0068).toFixed(3));
+  const night = Math.max(0, Math.min(1, nightFactor));
+  const dayRadius = 104 + clamped * 3.8 + (isFlying ? 130 : 0);
+  const clearRadius = Math.max(74, Math.round(dayRadius * (1 - 0.34 * night)));
+  const fogAlpha = Number(
+    Math.min(0.92, Math.max(0.08, 0.84 - clamped * 0.0072 + 0.1 * night)).toFixed(3),
+  );
   return { clearRadius, fogAlpha };
 }
 
 /**
- * Returns off-screen danger & owl sensing distance in world px.
+ * Returns off-screen owl/danger sensing range, climate forecast lead, and
+ * maximum bush/tree ambush tier detectable by smell/perception.
  */
 export function computePerceptionRange(perception: number): {
   owlRange: number;
   dangerRange: number;
   detectRegularThreats: boolean;
+  maxAmbushDetectTier: 0 | 1 | 2 | 3;
+  forecastLeadSeconds: number;
 } {
   const clamped = Math.max(0, Math.min(100, perception));
+  const maxAmbushDetectTier: 0 | 1 | 2 | 3 =
+    clamped >= 75 ? 3 : clamped >= 50 ? 2 : clamped >= 25 ? 1 : 0;
   return {
-    owlRange: Math.round(480 + clamped * 14),
-    dangerRange: Math.round(380 + clamped * 12),
+    owlRange: Math.round(220 + clamped * 16),
+    dangerRange: Math.round(240 + clamped * 13),
     detectRegularThreats: clamped >= 40,
+    maxAmbushDetectTier,
+    forecastLeadSeconds: computeWeatherForecastLead(clamped),
+  };
+}
+
+/**
+ * Agility composite score (pathPoints.agility) boosts Owl capture probability (45% -> 100%).
+ */
+export function computeOwlCaptureChance(agilityPts: number): number {
+  return Number(Math.min(1, 0.45 + Math.max(0, agilityPts) * 0.016).toFixed(3));
+}
+
+/**
+ * Forest composite score (pathPoints.forest) amplifies fruit/plant healing, buff duration,
+ * and unlocks bonus XP from eating fruits once forestPts >= 10.
+ */
+export function computeForestFruitBonus(forestPts: number): {
+  healMult: number;
+  buffMult: number;
+  bonusXp: number;
+} {
+  const pts = Math.max(0, forestPts);
+  return {
+    healMult: Number((1 + pts * 0.018).toFixed(2)),
+    buffMult: Number((1 + pts * 0.015).toFixed(2)),
+    bonusXp: pts >= 10 ? Math.round(10 + (pts - 10) * 1.1) : 0,
+  };
+}
+
+/**
+ * Defense composite score (pathPoints.defense) reduces thorn/rock terrain hazard damage & slow;
+ * becomes completely immune at defensePts >= 20.
+ */
+export function computeHazardMitigation(defensePts: number): {
+  immune: boolean;
+  damageMult: number;
+  slowFactor: number;
+} {
+  const pts = Math.max(0, defensePts);
+  if (pts >= 20) {
+    return { immune: true, damageMult: 0, slowFactor: 1 };
+  }
+  const ratio = pts / 20;
+  return {
+    immune: false,
+    damageMult: Number((1 - ratio * 0.8).toFixed(2)),
+    slowFactor: Number((0.72 + ratio * 0.24).toFixed(2)),
+  };
+}
+
+/**
+ * Offense composite score (pathPoints.offense) increases mob defeat rewards (XP & hunt buff).
+ */
+export function computeOffenseKillBonus(offensePts: number): {
+  xpMult: number;
+  huntBuffDuration: number;
+} {
+  const pts = Math.max(0, offensePts);
+  return {
+    xpMult: Number(Math.min(1.6, 1 + pts * 0.015).toFixed(3)),
+    huntBuffDuration: pts >= 10 ? Number(Math.min(4.0, 1.8 + pts * 0.05).toFixed(2)) : 0,
   };
 }
 

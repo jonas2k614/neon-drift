@@ -44,10 +44,20 @@ export type SynergyId =
   | 'thorn-symbiosis'
   | 'phantom-swarm';
 
-export type WeatherKind = 'normal' | 'cold' | 'heat';
+export type WeatherKind = 'normal' | 'cold' | 'heat' | 'extreme-cold' | 'extreme-heat';
+export type BiomeKind = 'forest' | 'icefield' | 'volcano';
+export type FruitKind = 'berry' | 'honey-fig' | 'frost-plum' | 'sun-nut';
+export type HazardKind = 'thorn' | 'rock';
 
 export type CrabPhase = 'menu' | 'playing' | 'levelup' | 'paused' | 'victory' | 'gameover';
-export type EnemyKind = 'mite' | 'hornet' | 'beetle-brute' | 'elite-venom' | 'boss';
+export type EnemyKind =
+  | 'mite'
+  | 'hornet'
+  | 'beetle-brute'
+  | 'elite-venom'
+  | 'ice-guardian'
+  | 'fire-guardian'
+  | 'boss';
 export type BossTier = 1 | 2 | 3;
 
 export interface EvoCard {
@@ -85,13 +95,14 @@ export interface CrabStats {
   friendship: number; // 0..100: charm/ally probability
   hpRegen: number; // HP/sec
 
-  // Environment / Eco multipliers & 3 Environmental Factors (0..100)
+  // Environment / Eco multipliers & 4 Environmental Factors (0..100)
   xpBonus: number;
   ecoSpawnBonus: number;
   pickupRadius: number;
-  thermalAdapt: number; // 0..100: resists extreme cold/heat weather
-  vision: number; // 0..100: clears forest mist & widens sight clarity
-  perception: number; // 0..100: senses owls & dangerous off-screen enemies
+  coldAdapt: number; // 0..100 (Fur): resists cold slow & extreme cold HP drain
+  heatAdapt: number; // 0..100 (Sweat Glands): resists heat stun & extreme heat HP drain
+  vision: number; // 0..100: clears forest mist & night darkness
+  perception: number; // 0..100 (Smell/Sense): senses owls, weather forecast, ambushes & threats
 
   // Derived Path & Synergy Progression
   pathPoints: Record<EvoPath, number>;
@@ -124,6 +135,7 @@ export interface Enemy {
   aggroLostTimer: number;
   shootTimer: number;
   bossTier?: BossTier;
+  biomeId?: string;
 }
 
 export interface ForestAlly {
@@ -136,7 +148,7 @@ export interface ForestAlly {
   attackCooldown: number;
   life: number; // -1 = permanent, >0 = temporary
   tint: string;
-  elite?: boolean; // 30pt Friendship Apex beetle
+  elite?: boolean; // 30pt Friendship Apex beetle or recruited biome guardian
 }
 
 export interface MossDecoy {
@@ -221,8 +233,15 @@ export interface BossTelegraph {
   bossTier: BossTier;
 }
 
+export interface AmbushEncounter {
+  tier: 1 | 2 | 3;
+  kind: 'mite' | 'hornet' | 'beetle-brute';
+  triggered: boolean;
+}
+
 export interface MapFruit {
   id: number;
+  kind: FruitKind;
   x: number;
   y: number;
   consumed: boolean;
@@ -233,6 +252,7 @@ export interface MapBush {
   x: number;
   y: number;
   radius: number;
+  ambush?: AmbushEncounter;
 }
 
 export interface MapGreatTree {
@@ -241,6 +261,25 @@ export interface MapGreatTree {
   y: number;
   radius: number;
   used: boolean;
+  ambush?: AmbushEncounter;
+}
+
+export interface MapHazard {
+  id: number;
+  kind: HazardKind;
+  x: number;
+  y: number;
+  radius: number;
+}
+
+export interface MapBiomeZone {
+  id: string;
+  kind: 'icefield' | 'volcano';
+  x: number;
+  y: number;
+  radius: number;
+  guardianSpawned: boolean;
+  geneCollected: boolean;
 }
 
 export interface MapOwl {
@@ -249,6 +288,7 @@ export interface MapOwl {
   y: number;
   life: number;
   bob: number;
+  fleeCooldown?: number;
 }
 
 export interface CrabRunSummary {
@@ -256,6 +296,8 @@ export interface CrabRunSummary {
   survivalTime: number;
   kills: number;
   level: number;
+  levelCap: number;
+  speciesLeapGenes: number;
   dominantPath: EvoPath;
   secondaryPath: EvoPath | null;
   activeSynergy: SynergyId | null;
@@ -286,7 +328,14 @@ export interface CrabRunSummary {
   activeBossTier: BossTier | null;
   weather: WeatherKind;
   weatherTimer: number;
-  thermalAdapt: number;
+  forecastWeather: WeatherKind | null;
+  forecastCountdown: number;
+  biome: BiomeKind;
+  nightFactor: number;
+  heatStunTimer: number;
+  chillSlowTimer: number;
+  coldAdapt: number;
+  heatAdapt: number;
   vision: number;
   perception: number;
   pathPoints: Record<EvoPath, number>;

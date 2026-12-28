@@ -50,6 +50,10 @@ export class CreatureRenderer {
       this.drawBeetleBrute(ctx, e.radius, isHit);
     } else if (e.kind === 'elite-venom') {
       this.drawEliteVenom(ctx, e.radius, isHit, survivalTime);
+    } else if (e.kind === 'ice-guardian') {
+      this.drawBiomeGuardian(ctx, e.radius, isHit, true);
+    } else if (e.kind === 'fire-guardian') {
+      this.drawBiomeGuardian(ctx, e.radius, isHit, false);
     } else if (e.bossTier === 1) {
       this.drawBossMireLeviathan(ctx, e.radius, isHit);
     } else if (e.bossTier === 2) {
@@ -60,10 +64,16 @@ export class CreatureRenderer {
 
     ctx.restore();
 
-    // Clean rounded HP bar for Brute / Elite / Boss
-    if (e.kind === 'beetle-brute' || e.kind === 'elite-venom' || e.kind === 'boss') {
+    // Clean rounded HP bar for Brute / Elite / Biome Guardian / Boss
+    if (
+      e.kind === 'beetle-brute' ||
+      e.kind === 'elite-venom' ||
+      e.kind === 'ice-guardian' ||
+      e.kind === 'fire-guardian' ||
+      e.kind === 'boss'
+    ) {
       const bw = Math.max(30, e.radius * 1.65);
-      const bh = e.kind === 'boss' ? 6 : 4.5;
+      const bh = e.kind === 'boss' ? 6 : 5;
       const by = -e.radius - 13;
       ctx.fillStyle = 'rgba(20, 30, 22, 0.72)';
       ctx.strokeStyle = CHIBI_INK;
@@ -74,7 +84,16 @@ export class CreatureRenderer {
       ctx.stroke();
 
       const ratio = Math.max(0, Math.min(1, e.hp / Math.max(1, e.maxHp)));
-      ctx.fillStyle = e.kind === 'boss' ? '#f59e0b' : e.kind === 'elite-venom' ? '#34d399' : '#ef4444';
+      ctx.fillStyle =
+        e.kind === 'boss'
+          ? '#f59e0b'
+          : e.kind === 'ice-guardian'
+            ? '#38bdf8'
+            : e.kind === 'fire-guardian'
+              ? '#f97316'
+              : e.kind === 'elite-venom'
+                ? '#34d399'
+                : '#ef4444';
       if (ratio > 0) {
         ctx.beginPath();
         ctx.roundRect(-bw * 0.5 + 1, by + 1, Math.max(2, (bw - 2) * ratio), bh - 2, 2);
@@ -83,6 +102,52 @@ export class CreatureRenderer {
     }
 
     ctx.restore();
+  }
+
+  private drawBiomeGuardian(
+    ctx: CanvasRenderingContext2D,
+    r: number,
+    isHit: boolean,
+    isIce: boolean,
+  ): void {
+    // Elemental crystal/horn crown
+    ctx.fillStyle = isHit ? '#ffffff' : isIce ? '#bae6fd' : '#fde047';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.4;
+    for (const dir of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(dir * r * 0.35, -r * 0.55);
+      ctx.lineTo(dir * r * 0.95, -r * 1.05);
+      ctx.lineTo(dir * r * 0.7, -r * 0.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Armored body
+    ctx.fillStyle = isHit ? '#ffffff' : isIce ? '#0284c7' : '#c2410c';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.05, r * 0.88, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner frost/lava carapace plate
+    ctx.fillStyle = isHit ? '#ffffff' : isIce ? '#7dd3fc' : '#fb923c';
+    ctx.beginPath();
+    ctx.ellipse(0, -r * 0.08, r * 0.68, r * 0.52, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Glowing fierce eyes
+    ctx.fillStyle = isIce ? '#f0f9ff' : '#fef08a';
+    ctx.beginPath();
+    ctx.arc(-r * 0.28, -r * 0.14, r * 0.16, 0, Math.PI * 2);
+    ctx.arc(r * 0.28, -r * 0.14, r * 0.16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = CHIBI_INK;
+    ctx.beginPath();
+    ctx.arc(-r * 0.26, -r * 0.14, r * 0.08, 0, Math.PI * 2);
+    ctx.arc(r * 0.26, -r * 0.14, r * 0.08, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   private drawMite(ctx: CanvasRenderingContext2D, r: number, isHit: boolean): void {

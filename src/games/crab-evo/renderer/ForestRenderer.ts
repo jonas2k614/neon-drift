@@ -48,11 +48,14 @@ export class ForestRenderer {
     ctx.scale(zoom, zoom);
     ctx.translate(-state.playerX, -state.playerY);
 
-    // Layer 1: Meadow Ground & Sunlight
+    // Layer 1: Meadow Ground, Extreme Biomes (Icefield / Volcano) & Sunlight
     this.env.renderGround(ctx, camX, camY, viewW, viewH, state.survivalTime);
+    this.env.renderBiomes(ctx, state.biomes, state.survivalTime);
 
-    // Layer 2: Ground Decals — Telegraphs, Low Bushes, Gems, & Contact Shadows
+    // Layer 2: Ground Decals — Telegraphs, Hazards, Low Bushes, Gems, & Contact Shadows
+    const perc = computePerceptionRange(state.stats.perception);
     this.vfx.renderBossTelegraphs(ctx, state.bossTelegraphs);
+    this.env.renderHazards(ctx, state.hazards, state.stats.pathPoints.defense);
     this.env.renderBushes(
       ctx,
       state.bushes,
@@ -60,6 +63,7 @@ export class ForestRenderer {
       state.playerY,
       state.flightTimer,
       state.survivalTime,
+      perc.maxAmbushDetectTier,
     );
     this.env.renderGems(ctx, state.gems, state.survivalTime);
 
@@ -122,7 +126,7 @@ export class ForestRenderer {
     }
 
     // Layer 4: Tree Canopies (above ground entities, auto-transparent when occluding player/boss)
-    this.env.renderTreeCanopies(ctx, state);
+    this.env.renderTreeCanopies(ctx, state, perc.maxAmbushDetectTier);
 
     // Layer 5: Airborne Layer & Combat VFX
     this.env.renderOwl(ctx, state.owl, isFlying, state.survivalTime, state.playerX, state.playerY);
@@ -142,7 +146,7 @@ export class ForestRenderer {
 
     ctx.restore();
 
-    // Layer 6: Vision Mist, Extreme Weather, Perception Edge Indicators, & Joystick
+    // Layer 6: Vision Mist, Night Veil, Extreme Weather, Perception Edge Indicators, & Joystick
     if (state.phase === 'playing') {
       this.renderVisionAndWeather(ctx, state, isFlying);
       this.renderEdgeIndicators(ctx, state, zoom);
@@ -161,9 +165,16 @@ export class ForestRenderer {
     const cy = state.height * 0.5;
     const outerR = Math.max(state.width, state.height) * 0.78;
 
-    // 1. Vision Factor: canopy mist radial vignette
-    const { clearRadius, fogAlpha } = computeVisionClarity(state.stats.vision, isFlying);
-    const innerR = Math.min(outerR * 0.85, clearRadius * 0.65);
+    // 1. Vision Factor + Day/Night Darkness radial vignette
+    const { clearRadius, fogAlpha } = computeVisionClarity(
+      state.stats.vision,
+      isFlying,
+      state.nightFactor,
+    );
+    const innerR = Math.min(outerR * 0.85, clearRadius * 0.62);
+    const rCol = Math.round(12 - 6 * state.nightFactor);
+    const gCol = Math.round(24 - 14 * state.nightFactor);
+    const bCol = Math.round(16 + 22 * state.nightFactor);
     const grad = ctx.createRadialGradient(
       cx,
       cy,
@@ -172,38 +183,60 @@ export class ForestRenderer {
       cy,
       Math.max(innerR + 40, clearRadius),
     );
-    grad.addColorStop(0, 'rgba(12, 24, 16, 0)');
-    grad.addColorStop(1, `rgba(12, 24, 16, ${fogAlpha})`);
+    grad.addColorStop(0, `rgba(${rCol}, ${gCol}, ${bCol}, ${0.08 * state.nightFactor})`);
+    grad.addColorStop(1, `rgba(${rCol}, ${gCol}, ${bCol}, ${fogAlpha})`);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, state.width, state.height);
 
-    // 2. Extreme Weather Overlay (Cold snow / Heat ember shimmer)
+    // 2. Climate & Extreme Weather Overlay (Cold snow / Heat ember shimmer)
     if (state.weather !== 'normal') {
-      const isCold = state.weather === 'cold';
-      const wGrad = ctx.createRadialGradient(cx, cy, outerR * 0.45, cx, cy, outerR);
+      const isCold = state.weather === 'cold' || state.weather === 'extreme-cold';
+      const isExtreme =
+        state.weather === 'extreme-cold' || state.weather === 'extreme-heat';
+      const edgeAlpha = isExtreme ? 0.38 : 0.22;
+      const wGrad = ctx.createRadialGradient(cx, cy, outerR * 0.4, cx, cy, outerR);
       wGrad.addColorStop(0, 'rgba(0,0,0,0)');
-      wGrad.addColorStop(1, isCold ? 'rgba(56, 189, 248, 0.24)' : 'rgba(249, 115, 22, 0.24)');
+      wGrad.addColorStop(
+        1,
+        isCold ? `rgba(56, 189, 248, ${edgeAlpha})` : `rgba(249, 115, 22, ${edgeAlpha})`,
+      );
       ctx.fillStyle = wGrad;
       ctx.fillRect(0, 0, state.width, state.height);
 
-      ctx.fillStyle = isCold ? 'rgba(224, 242, 254, 0.65)' : 'rgba(253, 186, 116, 0.48)';
-      for (let i = 0; i < 16; i++) {
+      const particleCount = isExtreme ? 28 : 16;
+      ctx.fillStyle = isCold ? 'rgba(224, 242, 254, 0.75)' : 'rgba(253, 186, 116, 0.58)';
+      for (let i = 0; i < particleCount; i++) {
         const sx =
-          (((i * 97 + state.survivalTime * (isCold ? 32 : -18)) % (state.width + 40)) +
+          (((i * 97 + state.survivalTime * (isCold ? 40 : -22)) % (state.width + 40)) +
             state.width +
             40) %
             (state.width + 40) -
           20;
         const sy =
-          (((i * 131 + state.survivalTime * (isCold ? 78 : -64)) % (state.height + 40)) +
+          (((i * 131 + state.survivalTime * (isCold ? 92 : -76)) % (state.height + 40)) +
             state.height +
             40) %
             (state.height + 40) -
           20;
         ctx.beginPath();
-        ctx.arc(sx, sy, isCold ? 2.5 : 2.1, 0, Math.PI * 2);
+        ctx.arc(sx, sy, isCold ? (isExtreme ? 3.1 : 2.4) : 2.3, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+
+    // 3. Brief visual feedback when heat-stunned
+    if (state.heatStunTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(251, 146, 60, 0.85)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy - 26, 14, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('💫', cx, cy - 22);
+      ctx.restore();
     }
   }
 
@@ -248,9 +281,40 @@ export class ForestRenderer {
       }
     }
 
+    // Compass arrows to uncollected Icefield / Volcano zones when at level cap or perception >= 25
+    if (state.levelAtCap || state.stats.perception >= 25) {
+      for (const b of state.biomes) {
+        if (b.geneCollected) continue;
+        const arrow = computeEdgeArrow(
+          b.x,
+          b.y,
+          state.playerX,
+          state.playerY,
+          state.width,
+          state.height,
+          zoom,
+          36,
+        );
+        if (arrow.visible) {
+          this.vfx.renderEdgeArrow(
+            ctx,
+            arrow.screenX,
+            arrow.screenY,
+            arrow.angle,
+            b.kind === 'icefield' ? '#38bdf8' : '#f97316',
+            b.kind === 'icefield' ? '❄️' : '🌋',
+          );
+        }
+      }
+    }
+
     let regularShown = 0;
     for (const e of state.enemies) {
-      const isMajor = e.kind === 'boss' || e.kind === 'elite-venom';
+      const isMajor =
+        e.kind === 'boss' ||
+        e.kind === 'elite-venom' ||
+        e.kind === 'ice-guardian' ||
+        e.kind === 'fire-guardian';
       const isMinorThreat =
         perc.detectRegularThreats &&
         (e.kind === 'beetle-brute' || e.kind === 'hornet') &&
@@ -270,8 +334,25 @@ export class ForestRenderer {
       );
       if (arrow.visible) {
         const color =
-          e.kind === 'boss' ? '#ef4444' : e.kind === 'elite-venom' ? '#34d399' : '#f97316';
-        const icon = e.kind === 'boss' ? '👑' : e.kind === 'elite-venom' ? '⚠️' : '!';
+          e.kind === 'boss'
+            ? '#ef4444'
+            : e.kind === 'ice-guardian'
+              ? '#38bdf8'
+              : e.kind === 'fire-guardian'
+                ? '#f97316'
+                : e.kind === 'elite-venom'
+                  ? '#34d399'
+                  : '#f97316';
+        const icon =
+          e.kind === 'boss'
+            ? '👑'
+            : e.kind === 'ice-guardian'
+              ? '❄️'
+              : e.kind === 'fire-guardian'
+                ? '🌋'
+                : e.kind === 'elite-venom'
+                  ? '⚠️'
+                  : '!';
         this.vfx.renderEdgeArrow(ctx, arrow.screenX, arrow.screenY, arrow.angle, color, icon);
         if (!isMajor) regularShown += 1;
       }

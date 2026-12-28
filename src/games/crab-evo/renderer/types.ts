@@ -1,6 +1,7 @@
 import type { JoystickVisualState, ParticleSystem } from '../../../engine';
 import type {
   Afterimage,
+  BiomeKind,
   BossTelegraph,
   CrabDebugOptions,
   CrabPhase,
@@ -8,9 +9,11 @@ import type {
   Enemy,
   FloatingNum,
   ForestAlly,
+  MapBiomeZone,
   MapBush,
   MapFruit,
   MapGreatTree,
+  MapHazard,
   MapOwl,
   MossDecoy,
   PathChest,
@@ -31,6 +34,11 @@ export interface ForestRenderState {
   phase: CrabPhase;
   survivalTime: number;
   weather: WeatherKind;
+  nightFactor: number;
+  biome: BiomeKind;
+  heatStunTimer: number;
+  chillSlowTimer: number;
+  levelAtCap: boolean;
   playerX: number;
   playerY: number;
   facingAngle: number;
@@ -48,6 +56,8 @@ export interface ForestRenderState {
   bushes: MapBush[];
   greatTrees: MapGreatTree[];
   fruits: MapFruit[];
+  hazards: MapHazard[];
+  biomes: MapBiomeZone[];
   owl: MapOwl;
   enemies: Enemy[];
   allies: ForestAlly[];

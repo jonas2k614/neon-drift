@@ -9,11 +9,18 @@ import {
   computeDeaggroDuration,
   computeEnemyDetectRadius,
   computeEnemyTrackingSpeedFactor,
+  computeForestFruitBonus,
+  computeHazardMitigation,
+  computeLevelCap,
   computeMantisMeleeBonus,
+  computeNightFactor,
+  computeOffenseKillBonus,
   computeOrganSkillPower,
   computeOverdriveDamageMult,
+  computeOwlCaptureChance,
   computePermanentAllyCap,
   computeThornsDamage,
+  computeWeatherForecastLead,
   computeWeatherPenaltyFactor,
   createBaseCrabStats,
   getCreatureForm,
@@ -31,6 +38,8 @@ import {
 import { ForestRenderer } from './renderer/ForestRenderer';
 import type {
   Afterimage,
+  AmbushEncounter,
+  BiomeKind,
   BossTelegraph,
   BossTier,
   CoreStatId,
@@ -44,9 +53,11 @@ import type {
   EvoCard,
   FloatingNum,
   ForestAlly,
+  MapBiomeZone,
   MapBush,
   MapFruit,
   MapGreatTree,
+  MapHazard,
   MapOwl,
   MossDecoy,
   PathChest,
@@ -56,7 +67,7 @@ import type {
   WeatherKind,
   XpGem,
 } from './types';
-import { generateForestWorld } from './world';
+import { generateForestWorld, getBiomeAt } from './world';
 
 export interface CrabGameCallbacks {
   onPhaseChange: (phase: CrabPhase, summary: CrabRunSummary, choices?: EvoCard[]) => void;
@@ -103,6 +114,8 @@ export class CrabEvoGame {
   private kills = 0;
   private level = 1;
   private xp = 0;
+  private speciesLeapGenes = 0;
+  private levelCapNotified = false;
   private eliteSpawned = false;
   private bossesSpawnedCount = 0;
   private bossDefeated = false;
@@ -117,6 +130,7 @@ export class CrabEvoGame {
   private stealthTimer = 0;
   private fortressTimer = 0;
   private frenzyTimer = 0;
+  private huntBuffTimer = 0;
   private flightTimer = 0;
   private ambushStacks = 0;
   private skillCooldown = 0;
@@ -133,15 +147,26 @@ export class CrabEvoGame {
   private regenPulseTimer = 6;
   private guardianSaveCooldown = 0;
 
-  // Forest World & Flight Camera
+  // Forest World, Biomes, Climate & Flight Camera
   private bushes: MapBush[] = [];
   private greatTrees: MapGreatTree[] = [];
   private fruits: MapFruit[] = [];
-  private owl: MapOwl = { active: false, x: 0, y: 0, life: 0, bob: 0 };
+  private hazards: MapHazard[] = [];
+  private biomes: MapBiomeZone[] = [];
+  private currentBiome: BiomeKind = 'forest';
+  private owl: MapOwl = { active: false, x: 0, y: 0, life: 0, bob: 0, fleeCooldown: 0 };
   private owlSpawnTimer = 40;
   private weather: WeatherKind = 'normal';
+  private upcomingWeather: WeatherKind = 'cold';
   private weatherTimer = 0;
-  private nextWeatherTimer = 34;
+  private nextWeatherTimer = 45;
+  private weatherForecastAnnounced = false;
+  private climateCheckTimer = 1.6;
+  private heatStunTimer = 0;
+  private heatStunCooldown = 0;
+  private chillSlowTimer = 0;
+  private hazardDamageCooldown = 0;
+  private hazardSlowFactor = 1;
   private bushDwellTimer = 0;
   private bushAmbushGranted = false;
   private inBush = false;
@@ -182,6 +207,8 @@ export class CrabEvoGame {
     this.bushes = previewWorld.bushes;
     this.greatTrees = previewWorld.greatTrees;
     this.fruits = previewWorld.fruits;
+    this.hazards = previewWorld.hazards;
+    this.biomes = previewWorld.biomes;
 
     this.resize();
     window.addEventListener('resize', this.resize);
@@ -219,6 +246,8 @@ export class CrabEvoGame {
     this.kills = 0;
     this.level = 1;
     this.xp = 0;
+    this.speciesLeapGenes = 0;
+    this.levelCapNotified = false;
     this.eliteSpawned = false;
     this.bossesSpawnedCount = 0;
     this.bossDefeated = false;
@@ -232,6 +261,7 @@ export class CrabEvoGame {
     this.stealthTimer = 0;
     this.fortressTimer = 0;
     this.frenzyTimer = 0;
+    this.huntBuffTimer = 0;
     this.flightTimer = 0;
     this.ambushStacks = 0;
     this.skillCooldown = 0;
@@ -252,11 +282,22 @@ export class CrabEvoGame {
     this.bushes = world.bushes;
     this.greatTrees = world.greatTrees;
     this.fruits = world.fruits;
-    this.owl = { active: false, x: 0, y: 0, life: 0, bob: 0 };
+    this.hazards = world.hazards;
+    this.biomes = world.biomes;
+    this.currentBiome = 'forest';
+    this.owl = { active: false, x: 0, y: 0, life: 0, bob: 0, fleeCooldown: 0 };
     this.owlSpawnTimer = 40;
     this.weather = 'normal';
+    this.upcomingWeather = Math.random() < 0.5 ? 'cold' : 'heat';
     this.weatherTimer = 0;
-    this.nextWeatherTimer = 60;
+    this.nextWeatherTimer = 45;
+    this.weatherForecastAnnounced = false;
+    this.climateCheckTimer = 1.6;
+    this.heatStunTimer = 0;
+    this.heatStunCooldown = 0;
+    this.chillSlowTimer = 0;
+    this.hazardDamageCooldown = 0;
+    this.hazardSlowFactor = 1;
     this.bushDwellTimer = 0;
     this.bushAmbushGranted = false;
     this.inBush = false;
@@ -1049,20 +1090,41 @@ export class CrabEvoGame {
 
   debugCycleWeather(): void {
     if (this.phase !== 'playing') return;
-    if (this.weather === 'normal') {
-      this.weather = 'cold';
-      this.weatherTimer = 16;
-      this.spawnFloat(this.playerX, this.playerY - 40, '❄️ 極寒寒流來襲！', '#38bdf8');
-    } else if (this.weather === 'cold') {
-      this.weather = 'heat';
-      this.weatherTimer = 16;
-      this.spawnFloat(this.playerX, this.playerY - 40, '🔥 酷熱熱浪來襲！', '#fb923c');
-    } else {
-      this.weather = 'normal';
-      this.weatherTimer = 0;
+    const order: WeatherKind[] = ['normal', 'cold', 'heat', 'extreme-cold', 'extreme-heat'];
+    const idx = order.indexOf(this.weather);
+    const next = order[(idx + 1) % order.length];
+    this.weather = next;
+    this.weatherTimer = next === 'normal' ? 0 : 16;
+    if (next === 'normal') {
       this.nextWeatherTimer = 36;
+      this.weatherForecastAnnounced = false;
       this.spawnFloat(this.playerX, this.playerY - 40, '氣候恢復平穩', '#86efac');
+    } else if (next === 'cold') {
+      this.spawnFloat(this.playerX, this.playerY - 40, '❄️ 寒流來襲！', '#38bdf8');
+    } else if (next === 'heat') {
+      this.spawnFloat(this.playerX, this.playerY - 40, '☀️ 熱浪來襲！', '#fb923c');
+    } else if (next === 'extreme-cold') {
+      this.spawnFloat(this.playerX, this.playerY - 40, '🥶 極寒暴雪來襲！', '#7dd3fc');
+    } else {
+      this.spawnFloat(this.playerX, this.playerY - 40, '🔥 酷熱焚風來襲！', '#f97316');
     }
+  }
+
+  private getEffectiveWeather(): WeatherKind {
+    if (this.currentBiome === 'icefield') return 'extreme-cold';
+    if (this.currentBiome === 'volcano') return 'extreme-heat';
+    return this.weather;
+  }
+
+  private getForecastState(): { forecastWeather: WeatherKind | null; forecastCountdown: number } {
+    if (this.currentBiome !== 'forest' || this.weather !== 'normal') {
+      return { forecastWeather: null, forecastCountdown: 0 };
+    }
+    const lead = computeWeatherForecastLead(this.stats.perception);
+    if (this.nextWeatherTimer <= lead && this.nextWeatherTimer > 0) {
+      return { forecastWeather: this.upcomingWeather, forecastCountdown: this.nextWeatherTimer };
+    }
+    return { forecastWeather: null, forecastCountdown: 0 };
   }
 
   setDebugOptions(opts: Partial<CrabDebugOptions>): void {
@@ -1081,11 +1143,15 @@ export class CrabEvoGame {
     const boss = this.enemies.find((e) => e.kind === 'boss');
     const primary = getDominantPath(this.stats);
     const secondary = getSecondaryPath(this.stats);
+    const effectiveWeather = this.getEffectiveWeather();
+    const { forecastWeather, forecastCountdown } = this.getForecastState();
     return {
       difficulty: this.difficulty,
       survivalTime: this.survivalTime,
       kills: this.kills,
       level: this.level,
+      levelCap: computeLevelCap(this.speciesLeapGenes, this.endlessMode),
+      speciesLeapGenes: this.speciesLeapGenes,
       dominantPath: primary,
       secondaryPath: secondary,
       activeSynergy: this.stats.activeSynergy,
@@ -1117,9 +1183,16 @@ export class CrabEvoGame {
       hasWings: hasInsectWings(this.stats),
       bossHpRatio: boss ? Math.max(0, boss.hp / boss.maxHp) : null,
       activeBossTier: boss?.bossTier ?? null,
-      weather: this.weather,
-      weatherTimer: this.weatherTimer,
-      thermalAdapt: this.stats.thermalAdapt,
+      weather: effectiveWeather,
+      weatherTimer: this.currentBiome === 'forest' ? this.weatherTimer : 0,
+      forecastWeather,
+      forecastCountdown,
+      biome: this.currentBiome,
+      nightFactor: computeNightFactor(this.survivalTime),
+      heatStunTimer: this.heatStunTimer,
+      chillSlowTimer: this.chillSlowTimer,
+      coldAdapt: this.stats.coldAdapt,
+      heatAdapt: this.stats.heatAdapt,
       vision: this.stats.vision,
       perception: this.stats.perception,
       pathPoints: { ...this.stats.pathPoints },
@@ -1204,10 +1277,32 @@ export class CrabEvoGame {
     if (this.stealthTimer > 0) this.stealthTimer = Math.max(0, this.stealthTimer - dt);
     if (this.fortressTimer > 0) this.fortressTimer = Math.max(0, this.fortressTimer - dt);
     if (this.frenzyTimer > 0) this.frenzyTimer = Math.max(0, this.frenzyTimer - dt);
+    if (this.huntBuffTimer > 0) this.huntBuffTimer = Math.max(0, this.huntBuffTimer - dt);
     if (this.flightTimer > 0) this.flightTimer = Math.max(0, this.flightTimer - dt);
     if (this.flightCooldown > 0) this.flightCooldown = Math.max(0, this.flightCooldown - dt);
     if (this.guardianSaveCooldown > 0) {
       this.guardianSaveCooldown = Math.max(0, this.guardianSaveCooldown - dt);
+    }
+    if (this.heatStunTimer > 0) this.heatStunTimer = Math.max(0, this.heatStunTimer - dt);
+    if (this.heatStunCooldown > 0) {
+      this.heatStunCooldown = Math.max(0, this.heatStunCooldown - dt);
+    }
+    if (this.chillSlowTimer > 0) this.chillSlowTimer = Math.max(0, this.chillSlowTimer - dt);
+    if (this.hazardDamageCooldown > 0) {
+      this.hazardDamageCooldown = Math.max(0, this.hazardDamageCooldown - dt);
+    }
+
+    // Detect current biome (Forest / Icefield / Volcano)
+    const prevBiome = this.currentBiome;
+    this.currentBiome = getBiomeAt(this.playerX, this.playerY, this.biomes);
+    if (this.currentBiome !== prevBiome) {
+      if (this.currentBiome === 'icefield') {
+        this.spawnFloat(this.playerX, this.playerY - 42, '❄️ 進入極寒冰原！', '#7dd3fc');
+      } else if (this.currentBiome === 'volcano') {
+        this.spawnFloat(this.playerX, this.playerY - 42, '🌋 進入熾熱火山！', '#fb923c');
+      } else {
+        this.spawnFloat(this.playerX, this.playerY - 40, '🌲 返回翠綠森林', '#86efac');
+      }
     }
 
     // Shield Rate Tier 1 (15pt) / Tier 2 (30pt): Auto Amber Shell Barrier
@@ -1225,39 +1320,130 @@ export class CrabEvoGame {
       }
     }
 
-    // Extreme Temperature Weather Cycle (random Cold / Heat waves over time, mitigated by thermalAdapt)
+    // Climate Cycle with 15s+ Omen Forecast (extended by Perception)
     if (this.weather === 'normal') {
       this.nextWeatherTimer -= dt;
-      if (this.nextWeatherTimer <= 0) {
-        this.weather = Math.random() < 0.5 ? 'cold' : 'heat';
-        this.weatherTimer = 16;
-        this.nextWeatherTimer = 34 + Math.random() * 14;
+      const forecastLead = computeWeatherForecastLead(this.stats.perception);
+      if (
+        !this.weatherForecastAnnounced &&
+        this.currentBiome === 'forest' &&
+        this.nextWeatherTimer <= forecastLead &&
+        this.nextWeatherTimer > 0
+      ) {
+        this.weatherForecastAnnounced = true;
+        const isColdNext =
+          this.upcomingWeather === 'cold' || this.upcomingWeather === 'extreme-cold';
+        const isExtremeNext =
+          this.upcomingWeather === 'extreme-cold' || this.upcomingWeather === 'extreme-heat';
         this.spawnFloat(
           this.playerX,
-          this.playerY - 40,
-          this.weather === 'cold' ? '❄️ 極寒寒流來襲！' : '🔥 酷熱熱浪來襲！',
-          this.weather === 'cold' ? '#38bdf8' : '#fb923c',
+          this.playerY - 42,
+          isColdNext
+            ? isExtremeNext
+              ? `🥶 預兆：${Math.ceil(this.nextWeatherTimer)}s 後極寒暴雪！`
+              : `❄️ 預兆：${Math.ceil(this.nextWeatherTimer)}s 後寒流降溫`
+            : isExtremeNext
+              ? `🔥 預兆：${Math.ceil(this.nextWeatherTimer)}s 後酷熱焚風！`
+              : `☀️ 預兆：${Math.ceil(this.nextWeatherTimer)}s 後熱浪升溫`,
+          isColdNext ? '#7dd3fc' : '#fdba74',
         );
+      }
+      if (this.nextWeatherTimer <= 0) {
+        this.weather = this.upcomingWeather;
+        this.weatherTimer = 18;
+        this.nextWeatherTimer = 36 + Math.random() * 12;
+        this.weatherForecastAnnounced = false;
+        const canExtreme = this.survivalTime >= 90;
+        const coldNext = Math.random() < 0.5;
+        const extremeNext = canExtreme && Math.random() < 0.45;
+        this.upcomingWeather = coldNext
+          ? extremeNext
+            ? 'extreme-cold'
+            : 'cold'
+          : extremeNext
+            ? 'extreme-heat'
+            : 'heat';
+        if (this.currentBiome === 'forest') {
+          const msg =
+            this.weather === 'extreme-cold'
+              ? '🥶 極寒暴雪來襲！'
+              : this.weather === 'cold'
+                ? '❄️ 寒流來襲！'
+                : this.weather === 'extreme-heat'
+                  ? '🔥 酷熱焚風來襲！'
+                  : '☀️ 熱浪來襲！';
+          const col =
+            this.weather === 'cold' || this.weather === 'extreme-cold' ? '#38bdf8' : '#fb923c';
+          this.spawnFloat(this.playerX, this.playerY - 40, msg, col);
+        }
       }
     } else {
       this.weatherTimer -= dt;
       if (this.weatherTimer <= 0) {
         this.weather = 'normal';
         this.weatherTimer = 0;
-        this.spawnFloat(this.playerX, this.playerY - 36, '氣候恢復平穩', '#86efac');
+        if (this.currentBiome === 'forest') {
+          this.spawnFloat(this.playerX, this.playerY - 36, '氣候恢復平穩', '#86efac');
+        }
       }
     }
-    const weatherPenalty = computeWeatherPenaltyFactor(this.stats.thermalAdapt);
 
-    // HP Regen (base + regen stat + stealth bonus + heat dampening + 30pt Ancient Tree healing pulse)
-    const heatRegenMult = this.weather === 'heat' ? 1 - 0.5 * weatherPenalty : 1;
+    const effectiveWeather = this.getEffectiveWeather();
+    const isCold = effectiveWeather === 'cold' || effectiveWeather === 'extreme-cold';
+    const isHeat = effectiveWeather === 'heat' || effectiveWeather === 'extreme-heat';
+    const isExtremeCold = effectiveWeather === 'extreme-cold';
+    const isExtremeHeat = effectiveWeather === 'extreme-heat';
+    const coldPenalty = computeWeatherPenaltyFactor(this.stats.coldAdapt);
+    const heatPenalty = computeWeatherPenaltyFactor(this.stats.heatAdapt);
+
+    // Periodic Climate Status Checks: Heat -> 0.8s Stun (8s CD), Cold -> Chill Slow
+    if ((isHeat && heatPenalty > 0) || (isCold && coldPenalty > 0)) {
+      this.climateCheckTimer -= dt;
+      if (this.climateCheckTimer <= 0) {
+        this.climateCheckTimer = 1.8;
+        if (isHeat && heatPenalty > 0 && this.heatStunCooldown <= 0 && !this.debug.godMode) {
+          const stunChance = (isExtremeHeat ? 0.42 : 0.22) * heatPenalty;
+          if (Math.random() < stunChance) {
+            this.heatStunTimer = 0.8;
+            this.heatStunCooldown = 8.0;
+            this.spawnFloat(this.playerX, this.playerY - 34, '💫 中暑昏迷 0.8s!', '#fb923c');
+          }
+        }
+        if (isCold && coldPenalty > 0 && !this.debug.godMode) {
+          const chillChance = (isExtremeCold ? 0.58 : 0.35) * coldPenalty;
+          if (Math.random() < chillChance) {
+            this.chillSlowTimer = 2.6;
+            this.spawnFloat(this.playerX, this.playerY - 32, '🥶 凍僵緩速!', '#7dd3fc');
+          }
+        }
+      }
+    } else {
+      this.climateCheckTimer = 1.4;
+    }
+
+    // HP Regen & Extreme Climate % MaxHP Drain
+    const heatRegenMult = isHeat ? 1 - 0.5 * heatPenalty : 1;
     const totalRegen = (this.stats.hpRegen + (this.stealthTimer > 0 ? 2.5 : 0)) * heatRegenMult;
     if (totalRegen > 0 && this.stats.hp < this.stats.maxHp) {
       this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + totalRegen * dt);
     }
-    if (this.weather === 'heat' && weatherPenalty > 0 && !this.debug.godMode) {
-      const heatDrain = 1.8 * weatherPenalty * dt;
-      this.stats.hp = Math.max(1, this.stats.hp - heatDrain);
+    if (!this.debug.godMode) {
+      if (isExtremeHeat && heatPenalty > 0) {
+        const drain = this.stats.maxHp * 0.03 * heatPenalty * dt;
+        this.stats.hp = Math.max(0, this.stats.hp - drain);
+      } else if (isExtremeCold && coldPenalty > 0) {
+        const drain = this.stats.maxHp * 0.028 * coldPenalty * dt;
+        this.stats.hp = Math.max(0, this.stats.hp - drain);
+      }
+      if (this.stats.hp <= 0) {
+        this.phase = 'gameover';
+        this.audio.playGameOver();
+        this.loop.setPaused(true);
+        const summary = this.getSummary();
+        this.callbacks.onRunFinished(summary);
+        this.callbacks.onPhaseChange(this.phase, summary);
+        return;
+      }
     }
     if (getStatTier(this.stats, 'regen') >= 2) {
       this.regenPulseTimer -= dt;
@@ -1300,20 +1486,32 @@ export class CrabEvoGame {
 
     this.updateWorldInteractions(dt);
 
-    // Movement (Cold weather slows movement based on thermalAdapt)
+    // Movement (Heat Stun halts movement; Cold / Chill / Hazards slow movement)
     const prevX = this.playerX;
     const prevY = this.playerY;
-    if (this.dashTimer > 0) {
+    if (this.heatStunTimer > 0) {
+      // Stunned by heatstroke for 0.8s
+    } else if (this.dashTimer > 0) {
       this.dashTimer -= dt;
       this.playerX += this.dashVx * dt;
       this.playerY += this.dashVy * dt;
     } else {
       const vec = this.joystick.getVector();
       const stealthBoost = this.stealthTimer > 0 ? 1.2 : 1;
-      const coldSlow = this.weather === 'cold' ? 1 - 0.26 * weatherPenalty : 1;
+      const huntSpeedBoost = this.huntBuffTimer > 0 ? 1.1 : 1;
+      const baseColdSlow = isCold ? 1 - (isExtremeCold ? 0.24 : 0.14) * coldPenalty : 1;
+      const chillMult = this.chillSlowTimer > 0 ? 0.68 : 1;
+      const hazardMult = this.flightTimer > 0 ? 1 : this.hazardSlowFactor;
       if (vec.magnitude > 0.01) {
-        this.playerX += vec.x * this.stats.moveSpeed * stealthBoost * coldSlow * dt;
-        this.playerY += vec.y * this.stats.moveSpeed * stealthBoost * coldSlow * dt;
+        const effSpd =
+          this.stats.moveSpeed *
+          stealthBoost *
+          huntSpeedBoost *
+          baseColdSlow *
+          chillMult *
+          hazardMult;
+        this.playerX += vec.x * effSpd * dt;
+        this.playerY += vec.y * effSpd * dt;
         this.facingAngle = vec.angle;
         this.walkCycle += dt * 11 * vec.magnitude;
       }
@@ -1393,6 +1591,7 @@ export class CrabEvoGame {
       this.stats.attackSpeed *
       speedTierBonus *
       (this.frenzyTimer > 0 ? 1.3 : 1) *
+      (this.huntBuffTimer > 0 ? 1.12 : 1) *
       (this.mirageFrenzyTimer > 0 ? 1.45 : 1);
 
     // Auto Melee Claw Attack
@@ -1979,10 +2178,22 @@ export class CrabEvoGame {
   private handleEnemyKilled(enemy: Enemy): void {
     this.kills += 1;
 
+    // Offense composite stat bonus on defeating regular/ambush mobs
+    const isSpecial =
+      enemy.kind === 'boss' ||
+      enemy.kind === 'ice-guardian' ||
+      enemy.kind === 'fire-guardian';
+    const offBonus = !isSpecial
+      ? computeOffenseKillBonus(this.stats.pathPoints.offense)
+      : { xpMult: 1, huntBuffDuration: 0 };
+    if (offBonus.huntBuffDuration > 0) {
+      this.huntBuffTimer = Math.max(this.huntBuffTimer, offBonus.huntBuffDuration);
+    }
+
     // Friendship charm chance: convert defeated small foes into temporary forest allies!
     const charmChance = Math.min(0.42, this.stats.friendship * 0.004);
     if (
-      enemy.kind !== 'boss' &&
+      !isSpecial &&
       charmChance > 0 &&
       this.allies.length < 9 &&
       Math.random() < charmChance
@@ -2005,25 +2216,48 @@ export class CrabEvoGame {
     this.particles.emitBurst(
       enemy.x,
       enemy.y,
-      enemy.kind === 'boss' ? '#f59e0b' : '#a3e635',
-      enemy.kind === 'boss' ? 30 : 8,
+      enemy.kind === 'boss'
+        ? '#f59e0b'
+        : enemy.kind === 'ice-guardian'
+          ? '#7dd3fc'
+          : enemy.kind === 'fire-guardian'
+            ? '#fb923c'
+            : '#a3e635',
+      isSpecial ? 30 : 8,
       50,
       200,
       3,
       5.5,
       0.45,
-      enemy.kind === 'boss' ? 'spark' : 'leaf',
+      isSpecial ? 'spark' : 'leaf',
     );
-    if (enemy.kind === 'boss' || enemy.kind === 'elite-venom') {
-      this.particles.emitRing(enemy.x, enemy.y, enemy.kind === 'boss' ? '#fde047' : '#34d399', 68, 0.38);
+    if (isSpecial || enemy.kind === 'elite-venom') {
+      this.particles.emitRing(
+        enemy.x,
+        enemy.y,
+        enemy.kind === 'ice-guardian'
+          ? '#38bdf8'
+          : enemy.kind === 'fire-guardian'
+            ? '#f97316'
+            : enemy.kind === 'boss'
+              ? '#fde047'
+              : '#34d399',
+        68,
+        0.38,
+      );
     }
     this.gems.push({
       id: this.nextId++,
       x: enemy.x,
       y: enemy.y,
-      value: enemy.xpValue,
+      value: Math.round(enemy.xpValue * offBonus.xpMult),
       magnetized: false,
     });
+
+    if (enemy.kind === 'ice-guardian' || enemy.kind === 'fire-guardian') {
+      this.grantSpeciesLeapGene(enemy.biomeId, enemy.x, enemy.y, false);
+      return;
+    }
 
     if (enemy.kind === 'elite-venom') {
       this.pathChests.push({ id: this.nextId++, x: enemy.x, y: enemy.y, pulse: 0 });
@@ -2162,64 +2396,141 @@ export class CrabEvoGame {
     const swarmEcoBoost = this.survivalTime >= 120 ? 1.45 : 1;
     const ecoRate = this.stats.ecoSpawnBonus * swarmEcoBoost;
 
-    // 1. Fruits (single-use: once eaten, permanently consumed)
+    // 1. Diverse Fruits (HP restore + special effect + Forest composite stat XP & buff amplification)
+    const forestBonus = computeForestFruitBonus(this.stats.pathPoints.forest);
     for (const fruit of this.fruits) {
       if (fruit.consumed) continue;
       if (Math.hypot(this.playerX - fruit.x, this.playerY - fruit.y) <= 26) {
         fruit.consumed = true;
         this.audio.playPickup('shield');
+
+        const baseHealRatio =
+          fruit.kind === 'honey-fig'
+            ? 0.32
+            : fruit.kind === 'frost-plum' || fruit.kind === 'sun-nut'
+              ? 0.24
+              : 0.22;
+        const heal = Math.round(this.stats.maxHp * baseHealRatio * forestBonus.healMult);
+
         if (this.stats.hp < this.stats.maxHp) {
-          const heal = Math.round(this.stats.maxHp * 0.25);
           this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
           this.particles.emitBurst(fruit.x, fruit.y, '#4ade80', 14, 50, 160, 2.5, 5, 0.4);
           this.spawnFloat(fruit.x, fruit.y - 18, `+${heal} HP`, '#4ade80');
         } else {
-          this.frenzyTimer = 5.0;
+          const frenzyDur = Number((5.0 * forestBonus.buffMult).toFixed(1));
+          this.frenzyTimer = Math.max(this.frenzyTimer, frenzyDur);
           this.particles.emitBurst(fruit.x, fruit.y, '#fb923c', 18, 70, 210, 3, 5.5, 0.45);
-          this.spawnFloat(fruit.x, fruit.y - 20, '飽食狂熱 +30% 攻速!', '#fb923c');
+          this.spawnFloat(fruit.x, fruit.y - 20, `飽食狂熱 ${frenzyDur}s!`, '#fb923c');
+        }
+
+        if (fruit.kind === 'honey-fig') {
+          const bonusShield = Math.round(this.stats.maxHp * 0.1 * forestBonus.buffMult);
+          this.barrierShield = Math.max(this.barrierShield, bonusShield);
+          this.spawnFloat(fruit.x, fruit.y - 34, `蜜果護盾 +${bonusShield}`, '#fde047');
+        } else if (fruit.kind === 'frost-plum') {
+          this.heatStunTimer = 0;
+          this.heatStunCooldown = Math.max(this.heatStunCooldown, 6);
+          this.spawnFloat(fruit.x, fruit.y - 34, '❄️ 冰梅降溫！', '#7dd3fc');
+        } else if (fruit.kind === 'sun-nut') {
+          this.chillSlowTimer = 0;
+          this.spawnFloat(fruit.x, fruit.y - 34, '☀️ 暖陽果驅寒！', '#fdba74');
+        }
+
+        if (forestBonus.bonusXp > 0) {
+          this.xp += forestBonus.bonusXp;
+          this.spawnFloat(fruit.x, fruit.y - 48, `森之滋養 +${forestBonus.bonusXp} XP`, '#86efac');
+          this.checkLevelUp();
         }
       }
     }
 
-    // 2. Owl (40s cycle -> XP burst + Full-Map Magnet)
+    // 2. Owl (40s cycle -> Agility composite score governs capture probability)
     if (this.owl.active) {
       this.owl.bob += dt * 5;
       this.owl.life -= dt;
+      if ((this.owl.fleeCooldown ?? 0) > 0) {
+        this.owl.fleeCooldown = Math.max(0, (this.owl.fleeCooldown ?? 0) - dt);
+      }
       if (this.owl.life <= 0) {
         this.owl.active = false;
-      } else if (Math.hypot(this.playerX - this.owl.x, this.playerY - this.owl.y) <= 58) {
-        this.owl.active = false;
-        this.audio.playVictory();
-        this.particles.emitBurst(this.owl.x, this.owl.y, '#fde047', 26, 80, 260, 3, 6, 0.55);
-        this.spawnFloat(this.owl.x, this.owl.y - 24, 'OWL MAGNET!', '#fde047');
-        for (let i = 0; i < 8; i++) {
-          const a = (i * Math.PI * 2) / 8;
-          this.gems.push({
-            id: this.nextId++,
-            x: this.owl.x + Math.cos(a) * 28,
-            y: this.owl.y + Math.sin(a) * 28,
-            value: 12,
-            magnetized: true,
-          });
+      } else if (
+        (this.owl.fleeCooldown ?? 0) <= 0 &&
+        Math.hypot(this.playerX - this.owl.x, this.playerY - this.owl.y) <= 58
+      ) {
+        const captureChance = computeOwlCaptureChance(this.stats.pathPoints.agility);
+        if (Math.random() < captureChance) {
+          this.owl.active = false;
+          this.audio.playVictory();
+          this.particles.emitBurst(this.owl.x, this.owl.y, '#fde047', 26, 80, 260, 3, 6, 0.55);
+          this.spawnFloat(this.owl.x, this.owl.y - 24, '🦉 捕獲成功！全圖磁鐵', '#fde047');
+          for (let i = 0; i < 8; i++) {
+            const a = (i * Math.PI * 2) / 8;
+            this.gems.push({
+              id: this.nextId++,
+              x: this.owl.x + Math.cos(a) * 28,
+              y: this.owl.y + Math.sin(a) * 28,
+              value: 12,
+              magnetized: true,
+            });
+          }
+          for (const g of this.gems) g.magnetized = true;
+        } else {
+          // Owl startled and flees to another great tree, dropping 2 consolation feather XP gems
+          const otherTrees = this.greatTrees.filter(
+            (t) => Math.hypot(t.x - this.owl.x, t.y - this.owl.y) > 160,
+          );
+          const nextTree =
+            otherTrees.length > 0
+              ? otherTrees[Math.floor(Math.random() * otherTrees.length)]
+              : null;
+          for (let i = 0; i < 2; i++) {
+            this.gems.push({
+              id: this.nextId++,
+              x: this.owl.x + (i === 0 ? -14 : 14),
+              y: this.owl.y,
+              value: 8,
+              magnetized: true,
+            });
+          }
+          this.spawnFloat(this.owl.x, this.owl.y - 24, '🦉 貓頭鷹驚飛了！（提升敏增加捕獲率）', '#fef08a');
+          if (nextTree) {
+            this.owl.x = nextTree.x;
+            this.owl.y = nextTree.y - 16;
+            this.owl.fleeCooldown = 1.4;
+          } else {
+            this.owl.active = false;
+          }
         }
-        for (const g of this.gems) g.magnetized = true;
       }
     } else {
       this.owlSpawnTimer -= dt * ecoRate;
       if (this.owlSpawnTimer <= 0 && this.greatTrees.length > 0) {
         this.owlSpawnTimer = 40;
         const tree = this.greatTrees[Math.floor(Math.random() * this.greatTrees.length)];
-        this.owl = { active: true, x: tree.x, y: tree.y - 16, life: 26, bob: 0 };
+        this.owl = { active: true, x: tree.x, y: tree.y - 16, life: 26, bob: 0, fleeCooldown: 0 };
         this.spawnFloat(this.playerX, this.playerY - 36, '貓頭鷹現身！', '#fde047');
       }
     }
 
-    // 3. Bushes (0.5s dwell -> 0.3s at Stealth >= 15 pts)
+    // 3. Bushes (Stealth ambush + Wild Animal Ambush Encounter!)
     const bushThreshold = getStatTier(this.stats, 'stealth') >= 1 ? 0.3 : 0.5;
-    const inBush = this.bushes.some(
-      (b) => Math.hypot(this.playerX - b.x, this.playerY - b.y) <= b.radius,
-    );
-    this.inBush = inBush && this.flightTimer <= 0;
+    let inAnyBush = false;
+    for (const b of this.bushes) {
+      const dist = Math.hypot(this.playerX - b.x, this.playerY - b.y);
+      if (dist <= b.radius) {
+        inAnyBush = true;
+      }
+      if (
+        this.flightTimer <= 0 &&
+        b.ambush &&
+        !b.ambush.triggered &&
+        dist <= b.radius + 14
+      ) {
+        b.ambush.triggered = true;
+        this.spawnAmbushEnemy(b.x, b.y, b.ambush);
+      }
+    }
+    this.inBush = inAnyBush && this.flightTimer <= 0;
     if (this.inBush) {
       this.bushDwellTimer += dt;
       if (this.bushDwellTimer >= bushThreshold && !this.bushAmbushGranted) {
@@ -2238,7 +2549,19 @@ export class CrabEvoGame {
       this.bushAmbushGranted = false;
     }
 
-    // 4. Great Trees + Wings (single-use per tree: once used to take off, tree becomes inactive)
+    // 4. Great Trees (Canopy Ambush Encounter + Single-use Winged Flight)
+    for (const t of this.greatTrees) {
+      const dist = Math.hypot(this.playerX - t.x, this.playerY - t.y);
+      if (
+        this.flightTimer <= 0 &&
+        t.ambush &&
+        !t.ambush.triggered &&
+        dist <= t.radius + 18
+      ) {
+        t.ambush.triggered = true;
+        this.spawnAmbushEnemy(t.x, t.y, t.ambush);
+      }
+    }
     if (hasInsectWings(this.stats) && this.flightTimer <= 0 && this.flightCooldown <= 0) {
       const hitTree = this.greatTrees.find(
         (t) => !t.used && Math.hypot(this.playerX - t.x, this.playerY - t.y) <= t.radius + 14,
@@ -2258,15 +2581,203 @@ export class CrabEvoGame {
         );
       }
     }
+
+    // 5. Thorn & Rock Terrain Hazards (mitigated / negated by Defense composite score)
+    this.hazardSlowFactor = 1;
+    if (this.flightTimer <= 0) {
+      const hazardMit = computeHazardMitigation(this.stats.pathPoints.defense);
+      for (const h of this.hazards) {
+        const dist = Math.hypot(this.playerX - h.x, this.playerY - h.y);
+        if (dist <= h.radius + 10) {
+          if (!hazardMit.immune) {
+            this.hazardSlowFactor = Math.min(this.hazardSlowFactor, hazardMit.slowFactor);
+            if (this.hazardDamageCooldown <= 0 && !this.debug.godMode) {
+              this.hazardDamageCooldown = 0.85;
+              const baseDmg = h.kind === 'thorn' ? 9 : 7;
+              const dmg = Math.max(1, Math.round(baseDmg * hazardMit.damageMult));
+              this.applyDirectPlayerDamage(dmg);
+              this.spawnFloat(
+                this.playerX,
+                this.playerY - 30,
+                h.kind === 'thorn' ? `🌿 荊棘刺傷 -${dmg}` : `🪨 岩石擦傷 -${dmg}`,
+                '#fca5a5',
+              );
+            }
+          }
+          break;
+        }
+      }
+    }
+
+    // 6. Extreme Biomes (Icefield & Volcano): Spawn Center Guardian & Allow Forest Friend Recruitment
+    for (const biome of this.biomes) {
+      if (biome.geneCollected) continue;
+      const distToCenter = Math.hypot(this.playerX - biome.x, this.playerY - biome.y);
+      if (!biome.guardianSpawned && distToCenter <= biome.radius + 120) {
+        biome.guardianSpawned = true;
+        this.spawnBiomeGuardian(biome);
+      }
+    }
+
+    // Forest Friend recruitment check for Biome Guardians
+    if (this.stats.friendship >= 28 || this.stats.pathPoints.forest >= 15) {
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const e = this.enemies[i];
+        if (e.kind !== 'ice-guardian' && e.kind !== 'fire-guardian') continue;
+        const dist = Math.hypot(this.playerX - e.x, this.playerY - e.y);
+        const canDirectCharm = this.stats.friendship >= 55;
+        const hpRatio = e.hp / Math.max(1, e.maxHp);
+        if (dist <= 92 && (canDirectCharm || hpRatio <= 0.65)) {
+          this.enemies.splice(i, 1);
+          this.allies.push({
+            id: this.nextId++,
+            x: e.x,
+            y: e.y,
+            radius: 15,
+            damage: Math.round(this.stats.attack * 1.1),
+            orbitAngle: Math.random() * Math.PI * 2,
+            attackCooldown: 0,
+            life: -1,
+            tint: e.kind === 'ice-guardian' ? '#38bdf8' : '#f97316',
+            elite: true,
+          });
+          this.grantSpeciesLeapGene(e.biomeId, e.x, e.y, true);
+        }
+      }
+    }
+  }
+
+  private spawnAmbushEnemy(x: number, y: number, ambush: AmbushEncounter): void {
+    const diff = getDifficultyConfig(this.difficulty);
+    const tierScale = ambush.tier === 3 ? 1.85 : ambush.tier === 2 ? 1.35 : 1.0;
+    const baseHp = ambush.kind === 'beetle-brute' ? 95 : ambush.kind === 'hornet' ? 42 : 34;
+    const hp = Math.round(baseHp * tierScale * diff.enemyHpMult);
+    const speed = ambush.kind === 'hornet' ? 142 : ambush.kind === 'beetle-brute' ? 86 : 104;
+    const radius = ambush.kind === 'beetle-brute' ? 21 : ambush.kind === 'hornet' ? 13 : 14;
+    const dmg = Math.round((ambush.kind === 'beetle-brute' ? 20 : 13) * tierScale * diff.enemyDamageMult);
+
+    this.enemies.push({
+      id: this.nextId++,
+      kind: ambush.kind,
+      x: x + (Math.random() - 0.5) * 16,
+      y: y + (Math.random() - 0.5) * 16,
+      vx: 0,
+      vy: 0,
+      radius,
+      hp,
+      maxHp: hp,
+      speed: speed * diff.enemySpeedMult,
+      damage: dmg,
+      xpValue: ambush.tier * 10,
+      hitFlash: 0,
+      wobble: 0,
+      markedTimer: 0,
+      vulnerableTimer: 0,
+      aggroLostTimer: 0,
+      shootTimer: 1.8,
+    });
+    this.particles.emitBurst(x, y, '#fb7185', 14, 50, 170, 2.5, 5, 0.35, 'leaf');
+    this.spawnFloat(x, y - 28, `⚠️ Lv.${ambush.tier} 伏擊突襲！`, '#fb7185', true);
+  }
+
+  private spawnBiomeGuardian(biome: MapBiomeZone): void {
+    const diff = getDifficultyConfig(this.difficulty);
+    const isIce = biome.kind === 'icefield';
+    const hp = Math.round(680 * diff.bossHpMult);
+    this.audio.playBossSpawn();
+    this.enemies.push({
+      id: this.nextId++,
+      kind: isIce ? 'ice-guardian' : 'fire-guardian',
+      x: biome.x,
+      y: biome.y,
+      vx: 0,
+      vy: 0,
+      radius: 30,
+      hp,
+      maxHp: hp,
+      speed: 78 * diff.enemySpeedMult,
+      damage: Math.round(24 * diff.enemyDamageMult),
+      xpValue: 55,
+      hitFlash: 0,
+      wobble: 0,
+      markedTimer: 0,
+      vulnerableTimer: 0,
+      aggroLostTimer: 0,
+      shootTimer: 2.2,
+      biomeId: biome.id,
+    });
+    this.spawnFloat(
+      biome.x,
+      biome.y - 44,
+      isIce ? '❄️ 冰原霸主・猛獁霜獸現身！' : '🌋 火山霸主・熔岩巨蠍現身！',
+      isIce ? '#7dd3fc' : '#fb923c',
+      true,
+    );
+  }
+
+  private grantSpeciesLeapGene(
+    biomeId: string | undefined,
+    x: number,
+    y: number,
+    recruited: boolean,
+  ): void {
+    const biome = this.biomes.find((b) => b.id === biomeId);
+    if (biome && biome.geneCollected) return;
+    if (biome) biome.geneCollected = true;
+
+    this.speciesLeapGenes += 1;
+    this.levelCapNotified = false;
+    const newCap = computeLevelCap(this.speciesLeapGenes, this.endlessMode);
+    this.audio.playVictory();
+    this.particles.emitRing(x, y, '#f472b6', 96, 0.55);
+    this.particles.emitBurst(x, y, '#fde047', 30, 80, 260, 3, 6, 0.55, 'spark');
+
+    const heal = Math.round(this.stats.maxHp * 0.35);
+    this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
+    const boostStat = pickGeneLeapStat(this.stats);
+    addStatPoints(this.stats, boostStat, 5);
+    this.syncPermanentAllies();
+
+    this.spawnFloat(
+      x,
+      y - 38,
+      recruited
+        ? `🧬 收編霸主！物種躍進基因（上限 Lv.${newCap}）`
+        : `🧬 獲得物種躍進基因！（上限 Lv.${newCap}）`,
+      '#f472b6',
+      true,
+    );
+    this.checkLevelUp();
   }
 
   private checkLevelUp(): void {
     const needed = xpForNextLevel(this.level);
     if (this.xp < needed) return;
+
+    const cap = computeLevelCap(this.speciesLeapGenes, this.endlessMode);
+    if (this.level >= cap) {
+      this.xp = needed;
+      if (!this.levelCapNotified) {
+        this.levelCapNotified = true;
+        this.spawnFloat(
+          this.playerX,
+          this.playerY - 40,
+          `🔒 已達 Lv.${cap} 上限！前往冰原/火山獲取躍進基因`,
+          '#f472b6',
+          true,
+        );
+      }
+      return;
+    }
+
     this.xp -= needed;
     this.level += 1;
 
-    const choices = rollEvolutionChoices(this.stats);
+    const weatherHint =
+      this.getEffectiveWeather() !== 'normal'
+        ? this.getEffectiveWeather()
+        : this.getForecastState().forecastWeather;
+    const choices = rollEvolutionChoices(this.stats, Math.random, weatherHint);
     if (choices.length === 0) {
       this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + 25);
       return;
@@ -2546,6 +3057,7 @@ export class CrabEvoGame {
   }
 
   private render(): void {
+    const cap = computeLevelCap(this.speciesLeapGenes, this.endlessMode);
     this.renderer.render(this.ctx, {
       width: this.width,
       height: this.height,
@@ -2553,7 +3065,12 @@ export class CrabEvoGame {
       shakeTimer: this.shakeTimer,
       phase: this.phase,
       survivalTime: this.survivalTime,
-      weather: this.weather,
+      weather: this.getEffectiveWeather(),
+      nightFactor: computeNightFactor(this.survivalTime),
+      biome: this.currentBiome,
+      heatStunTimer: this.heatStunTimer,
+      chillSlowTimer: this.chillSlowTimer,
+      levelAtCap: this.level >= cap,
       playerX: this.playerX,
       playerY: this.playerY,
       facingAngle: this.facingAngle,
@@ -2571,6 +3088,8 @@ export class CrabEvoGame {
       bushes: this.bushes,
       greatTrees: this.greatTrees,
       fruits: this.fruits,
+      hazards: this.hazards,
+      biomes: this.biomes,
       owl: this.owl,
       enemies: this.enemies,
       allies: this.allies,

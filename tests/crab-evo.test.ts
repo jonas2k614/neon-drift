@@ -264,12 +264,18 @@ describe('Forest King World & Game Guide', () => {
     const world = generateForestWorld();
     expect(world.fruits.every((f) => f.consumed === false)).toBe(true);
     expect(world.greatTrees.every((t) => t.used === false)).toBe(true);
+    expect(world.hazards.length).toBeGreaterThan(0);
+    expect(world.biomes.map((b) => b.kind)).toEqual(['icefield', 'volcano']);
+    expect(world.bushes.some((b) => b.ambush !== undefined)).toBe(true);
+    expect(world.greatTrees.some((t) => t.ambush !== undefined)).toBe(true);
 
     const mockSummary = {
       difficulty: 'normal' as const,
       survivalTime: 90,
       kills: 42,
       level: 8,
+      levelCap: 12,
+      speciesLeapGenes: 0,
       dominantPath: 'offense' as const,
       secondaryPath: 'defense' as const,
       activeSynergy: 'heavy-beetle' as const,
@@ -300,7 +306,14 @@ describe('Forest King World & Game Guide', () => {
       activeBossTier: null,
       weather: 'cold' as const,
       weatherTimer: 12,
-      thermalAdapt: 35,
+      forecastWeather: null,
+      forecastCountdown: 0,
+      biome: 'forest' as const,
+      nightFactor: 0,
+      heatStunTimer: 0,
+      chillSlowTimer: 0,
+      coldAdapt: 25,
+      heatAdapt: 50,
       vision: 40,
       perception: 40,
       pathPoints: { offense: 20, defense: 15, agility: 5, forest: 0 },
@@ -324,29 +337,78 @@ describe('Forest King World & Game Guide', () => {
     expect(html).toContain('35/40');
     expect(html).toContain('✓ 15 破甲追擊');
     expect(html).toContain('互斥');
-    expect(html).toContain('冷熱適應 35/100');
+    expect(html).toContain('毛皮 25 · 汗腺 50');
+    expect(html).toContain('Lv.8/12');
   });
 
-  it('upgrades environmental factors (thermalAdapt, vision, perception) via eco adaptation cards', async () => {
+  it('upgrades Fur/Sweat, Vision (day & night), Perception (forecast & ambush tiers), Biomes, Level Cap, and 4-path environment bonuses', async () => {
     const {
+      computeForestFruitBonus,
+      computeHazardMitigation,
+      computeLevelCap,
+      computeNightFactor,
+      computeOffenseKillBonus,
+      computeOwlCaptureChance,
       computePerceptionRange,
       computeVisionClarity,
+      computeWeatherForecastLead,
       computeWeatherPenaltyFactor,
     } = await import('../src/games/crab-evo/evolution');
-    const s = createBaseCrabStats();
-    const basePenalty = computeWeatherPenaltyFactor(s.thermalAdapt);
-    const baseVision = computeVisionClarity(s.vision, false);
-    const basePerc = computePerceptionRange(s.perception);
+    const { getBiomeAt } = await import('../src/games/crab-evo/world');
 
-    expect(applyEvolutionCard(s, 'eco-thermal')).toBe(true);
+    const s = createBaseCrabStats();
+    expect(s.coldAdapt).toBe(0);
+    expect(s.heatAdapt).toBe(0);
+    expect(s.vision).toBe(0);
+    expect(s.perception).toBe(0);
+
+    const baseColdPenalty = computeWeatherPenaltyFactor(s.coldAdapt);
+    const baseHeatPenalty = computeWeatherPenaltyFactor(s.heatAdapt);
+    const baseDayVision = computeVisionClarity(s.vision, false, 0);
+    const baseNightVision = computeVisionClarity(s.vision, false, 1);
+    expect(baseNightVision.clearRadius).toBeLessThan(baseDayVision.clearRadius);
+    expect(computeNightFactor(20)).toBe(0);
+    expect(computeNightFactor(65)).toBe(1);
+
+    const basePerc = computePerceptionRange(s.perception);
+    expect(basePerc.maxAmbushDetectTier).toBe(0);
+    expect(computeWeatherForecastLead(0)).toBe(15);
+
+    expect(applyEvolutionCard(s, 'eco-fur')).toBe(true);
+    expect(applyEvolutionCard(s, 'eco-sweat')).toBe(true);
     expect(applyEvolutionCard(s, 'eco-vision')).toBe(true);
     expect(applyEvolutionCard(s, 'eco-perception')).toBe(true);
+    expect(applyEvolutionCard(s, 'eco-perception')).toBe(true);
 
-    expect(computeWeatherPenaltyFactor(s.thermalAdapt)).toBeLessThan(basePenalty);
-    expect(computeVisionClarity(s.vision, false).clearRadius).toBeGreaterThan(baseVision.clearRadius);
-    expect(computeVisionClarity(s.vision, false).fogAlpha).toBeLessThan(baseVision.fogAlpha);
-    expect(computePerceptionRange(s.perception).dangerRange).toBeGreaterThan(basePerc.dangerRange);
-    expect(computePerceptionRange(s.perception).detectRegularThreats).toBe(true);
+    expect(computeWeatherPenaltyFactor(s.coldAdapt)).toBeLessThan(baseColdPenalty);
+    expect(computeWeatherPenaltyFactor(s.heatAdapt)).toBeLessThan(baseHeatPenalty);
+    expect(computeVisionClarity(s.vision, false, 0).clearRadius).toBeGreaterThan(baseDayVision.clearRadius);
+    expect(computeVisionClarity(s.vision, false, 0).fogAlpha).toBeLessThan(baseDayVision.fogAlpha);
+
+    const upgradedPerc = computePerceptionRange(s.perception);
+    expect(upgradedPerc.dangerRange).toBeGreaterThan(basePerc.dangerRange);
+    expect(upgradedPerc.detectRegularThreats).toBe(true);
+    expect(upgradedPerc.maxAmbushDetectTier).toBe(2);
+    expect(upgradedPerc.forecastLeadSeconds).toBeGreaterThan(15);
+
+    // Level cap & Biomes
+    expect(computeLevelCap(0, false)).toBe(12);
+    expect(computeLevelCap(1, false)).toBe(18);
+    expect(computeLevelCap(2, false)).toBe(24);
+    expect(computeLevelCap(0, true)).toBe(999);
+    const world = generateForestWorld();
+    expect(getBiomeAt(0, 0, world.biomes)).toBe('forest');
+    expect(getBiomeAt(world.biomes[0].x, world.biomes[0].y, world.biomes)).toBe('icefield');
+    expect(getBiomeAt(world.biomes[1].x, world.biomes[1].y, world.biomes)).toBe('volcano');
+
+    // 4-path environment synergies
+    expect(computeOwlCaptureChance(35)).toBeGreaterThan(computeOwlCaptureChance(0));
+    expect(computeForestFruitBonus(0).bonusXp).toBe(0);
+    expect(computeForestFruitBonus(15).bonusXp).toBeGreaterThan(0);
+    expect(computeHazardMitigation(0).immune).toBe(false);
+    expect(computeHazardMitigation(20).immune).toBe(true);
+    expect(computeOffenseKillBonus(20).xpMult).toBeGreaterThan(1);
+    expect(computeOffenseKillBonus(20).huntBuffDuration).toBeGreaterThan(0);
   });
 
   it('scales difficulty presets monotonically and validates difficulty ids', () => {

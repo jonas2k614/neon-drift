@@ -80,8 +80,10 @@ export type CrabTextKey =
   | 'card_stat-friendship_desc'
   | 'card_stat-regen_name'
   | 'card_stat-regen_desc'
-  | 'card_eco-thermal_name'
-  | 'card_eco-thermal_desc'
+  | 'card_eco-fur_name'
+  | 'card_eco-fur_desc'
+  | 'card_eco-sweat_name'
+  | 'card_eco-sweat_desc'
   | 'card_eco-vision_name'
   | 'card_eco-vision_desc'
   | 'card_eco-perception_name'
@@ -183,12 +185,14 @@ export const CRAB_LOCALES: Record<HubLocale, Record<CrabTextKey, string>> = {
     'card_stat-friendship_desc': '提高感化小怪機率｜15 點：2 隻甲蟲護衛｜30 點：4 隻菁英甲蟲＋免死護主',
     'card_stat-regen_name': '血量恢復力 (+5 森)',
     'card_stat-regen_desc': '回血 +1.8/s｜15 點：苔蘚葉冠再生｜30 點：每 6 秒古樹生機脈衝',
-    'card_eco-thermal_name': '環境適應：冷熱適應力',
-    'card_eco-thermal_desc': '冷熱適應力 +25｜減免寒流減速與熱浪扣血（達 75 完全免疫極端氣候）',
+    'card_eco-fur_name': '環境適應：厚實毛皮（抗寒）',
+    'card_eco-fur_desc': '抗寒 +25｜減免寒流緩速與極寒每秒扣血（達 75 完全免疫極寒與冰原）',
+    'card_eco-sweat_name': '環境適應：發達汗腺（抗熱）',
+    'card_eco-sweat_desc': '抗熱 +25｜降低熱浪昏迷機率與酷熱每秒扣血（達 75 完全免疫酷熱與火山）',
     'card_eco-vision_name': '環境適應：林間視力',
-    'card_eco-vision_desc': '視力 +25｜大幅擴大林間清晰視野半徑並驅散周圍迷霧',
-    'card_eco-perception_name': '環境適應：危機感知力',
-    'card_eco-perception_desc': '感知力 +25｜擴大貓頭鷹與首領／菁英方位感應，達 40 額外預警危險小怪',
+    'card_eco-vision_desc': '視力 +25｜擴大林間與黑夜清晰視野半徑並驅散周圍濃霧',
+    'card_eco-perception_name': '環境適應：嗅覺感知力',
+    'card_eco-perception_desc': '感知 +25｜提早預知氣溫變化、擴大貓頭鷹追蹤，並依等級識破樹叢／大樹伏擊野怪',
     'card_eco-xpBonus_name': '環境：豐饒經驗',
     'card_eco-xpBonus_desc': '所有經驗球獲取量 +25%',
     'card_eco-worldRate_name': '環境：生態繁盛',
@@ -285,12 +289,14 @@ export const CRAB_LOCALES: Record<HubLocale, Record<CrabTextKey, string>> = {
     'card_stat-friendship_desc': 'Boosts charm rate | 15: 2 Beetle Guards | 30: 4 Elites + Lethal Save',
     'card_stat-regen_name': 'HP Regen (+5 For)',
     'card_stat-regen_desc': '+1.8 HP/s | 15: Moss Crown Regen | 30: 6s Ancient Heal Pulse',
-    'card_eco-thermal_name': 'Adapt: Thermal Resist',
-    'card_eco-thermal_desc': '+25 Thermal Adapt | Mitigates Cold slow & Heat drain (immune at 75)',
+    'card_eco-fur_name': 'Adapt: Thick Fur (Cold)',
+    'card_eco-fur_desc': '+25 Cold Resist | Mitigates Cold slow & Extreme Cold HP drain (immune at 75)',
+    'card_eco-sweat_name': 'Adapt: Sweat Glands (Heat)',
+    'card_eco-sweat_desc': '+25 Heat Resist | Lowers Heat stun chance & Extreme Heat HP drain (immune at 75)',
     'card_eco-vision_name': 'Adapt: Forest Vision',
-    'card_eco-vision_desc': '+25 Vision | Clears forest mist & widens sight clarity radius',
-    'card_eco-perception_name': 'Adapt: Danger Sense',
-    'card_eco-perception_desc': '+25 Perception | Extends Owl & Boss/Elite arrows (40+: warns brutes)',
+    'card_eco-vision_desc': '+25 Vision | Widens clear sight radius in daytime mist and night darkness',
+    'card_eco-perception_name': 'Adapt: Smell & Sense',
+    'card_eco-perception_desc': '+25 Sense | Earlier climate forecast, Owl tracking & reveals hidden Bush/Tree ambushes by tier',
     'card_eco-xpBonus_name': 'World: Rich XP',
     'card_eco-xpBonus_desc': '+25% XP gained from all gems',
     'card_eco-worldRate_name': 'World: Lush Forest',

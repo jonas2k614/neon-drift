@@ -159,14 +159,44 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
         : '';
 
     const weatherBadge =
-      s.weather === 'cold'
-        ? `<span class="badge badge-nature" style="color:#38bdf8;border-color:#38bdf8;">❄️ 寒流 ${Math.ceil(s.weatherTimer)}s</span>`
-        : s.weather === 'heat'
-          ? `<span class="badge badge-nature" style="color:#fb923c;border-color:#fb923c;">🔥 熱浪 ${Math.ceil(s.weatherTimer)}s</span>`
+      s.weather === 'extreme-cold'
+        ? `<span class="badge badge-nature" style="color:#7dd3fc;border-color:#38bdf8;">🥶 極寒${s.weatherTimer > 0 ? ` ${Math.ceil(s.weatherTimer)}s` : ''}</span>`
+        : s.weather === 'cold'
+          ? `<span class="badge badge-nature" style="color:#38bdf8;border-color:#38bdf8;">❄️ 寒流 ${Math.ceil(s.weatherTimer)}s</span>`
+          : s.weather === 'extreme-heat'
+            ? `<span class="badge badge-nature" style="color:#fb923c;border-color:#f97316;">🔥 酷熱${s.weatherTimer > 0 ? ` ${Math.ceil(s.weatherTimer)}s` : ''}</span>`
+            : s.weather === 'heat'
+              ? `<span class="badge badge-nature" style="color:#fdba74;border-color:#fb923c;">☀️ 熱浪 ${Math.ceil(s.weatherTimer)}s</span>`
+              : s.forecastWeather
+                ? `<span class="badge badge-nature" style="color:#fef08a;border-color:#eab308;">${
+                    s.forecastWeather === 'cold' || s.forecastWeather === 'extreme-cold' ? '❄️' : '🔥'
+                  } 預兆 ${Math.ceil(s.forecastCountdown)}s</span>`
+                : '';
+
+    const nightBadge =
+      s.nightFactor >= 0.45
+        ? `<span class="badge badge-nature" style="color:#c7d2fe;border-color:#818cf8;">🌙 黑夜</span>`
+        : '';
+
+    const biomeBadge =
+      s.biome === 'icefield'
+        ? `<span class="badge badge-nature" style="color:#bae6fd;border-color:#38bdf8;">❄️ 冰原</span>`
+        : s.biome === 'volcano'
+          ? `<span class="badge badge-nature" style="color:#fed7aa;border-color:#f97316;">🌋 火山</span>`
           : '';
 
+    const capLocked = !s.endlessMode && s.level >= s.levelCap;
+    const capBadge = capLocked
+      ? `<span class="badge badge-nature" style="color:#f472b6;border-color:#f472b6;">🔒 上限 Lv.${s.levelCap} · 往冰原/火山突破</span>`
+      : '';
+
     const statusBadges = [
+      biomeBadge,
       weatherBadge,
+      nightBadge,
+      capBadge,
+      s.heatStunTimer > 0 ? `<span class="badge badge-nature" style="color:#fb923c;border-color:#f97316;">💫 昏迷</span>` : '',
+      s.chillSlowTimer > 0 ? `<span class="badge badge-nature" style="color:#7dd3fc;border-color:#38bdf8;">🥶 緩速</span>` : '',
       s.overdriveStacks > 0 ? `<span class="badge badge-nature" style="color:#fda4af;border-color:#f43f5e;">超限 x${s.overdriveStacks}</span>` : '',
       s.barrierShield > 0 ? `<span class="badge badge-nature" style="color:#fde68a;border-color:#fbbf24;">🛡️ ${s.barrierShield}</span>` : '',
       s.frenzyTimer > 0 ? `<span class="badge badge-nature" style="color:#fed7aa;border-color:#fb923c;">飽食+30%</span>` : '',
@@ -179,7 +209,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
         <div class="hud-row">
           <div class="hud-score-box">
             <div class="crab-timer">⏱ ${formatTime(s.survivalTime)}${s.endlessMode ? ' ∞' : ' / 9:00'}</div>
-            <div class="crab-hud-sub">Lv.${s.level} · ${i18n.t('kills')} ${s.kills} · <span style="color:${diffCfg.color};">${i18n.t(`diff_${s.difficulty}` as CrabTextKey)}</span></div>
+            <div class="crab-hud-sub">Lv.${s.level}${s.endlessMode ? '' : `/${s.levelCap}`} · ${i18n.t('kills')} ${s.kills} · <span style="color:${diffCfg.color};">${i18n.t(`diff_${s.difficulty}` as CrabTextKey)}</span></div>
           </div>
           <div class="hud-badges">
             <span class="badge badge-nature" style="color:${pathColor};border-color:${pathColor};">${formName}${primaryPts > 0 ? ` ${primaryPts}` : ''}</span>

@@ -1,9 +1,20 @@
-import type { MapBush, MapFruit, MapGreatTree } from './types';
+import type {
+  AmbushEncounter,
+  BiomeKind,
+  FruitKind,
+  MapBiomeZone,
+  MapBush,
+  MapFruit,
+  MapGreatTree,
+  MapHazard,
+} from './types';
 
 export interface ForestWorldObjects {
   bushes: MapBush[];
   greatTrees: MapGreatTree[];
   fruits: MapFruit[];
+  hazards: MapHazard[];
+  biomes: MapBiomeZone[];
 }
 
 export interface EdgeArrowIndicator {
@@ -13,72 +24,163 @@ export interface EdgeArrowIndicator {
   angle: number;
 }
 
+const FRUIT_KINDS: FruitKind[] = ['berry', 'honey-fig', 'frost-plum', 'sun-nut'];
+
+function createAmbush(tier: 1 | 2 | 3): AmbushEncounter {
+  const kind: AmbushEncounter['kind'] =
+    tier === 1 ? 'mite' : tier === 2 ? 'hornet' : 'beetle-brute';
+  return { tier, kind, triggered: false };
+}
+
 /**
- * Generates deterministic-ring organic forest landmarks around the starting clearing
- * so players immediately encounter bushes, fruit trees, and great trees.
+ * Generates deterministic-ring organic forest landmarks around the starting clearing,
+ * including ambush-enabled bushes/great trees, multi-type fruits, thorn/rock hazards,
+ * and distant Icefield (NW) & Volcano (SE) extreme biome zones.
  */
 export function generateForestWorld(): ForestWorldObjects {
   const bushes: MapBush[] = [];
   const greatTrees: MapGreatTree[] = [];
   const fruits: MapFruit[] = [];
+  const hazards: MapHazard[] = [];
   let id = 1;
 
-  // Inner & outer rings of bushes for tactical ambush play
-  const bushRings = [
-    { count: 6, radius: 220 },
-    { count: 10, radius: 520 },
-    { count: 12, radius: 860 },
+  // Inner & outer rings of bushes for tactical ambush play (and wild animal ambush risks)
+  const bushRings: Array<{ count: number; radius: number; tier: 1 | 2 | 3 }> = [
+    { count: 6, radius: 220, tier: 1 },
+    { count: 10, radius: 520, tier: 2 },
+    { count: 12, radius: 860, tier: 3 },
   ];
   for (const ring of bushRings) {
     for (let i = 0; i < ring.count; i++) {
       const a = (i * Math.PI * 2) / ring.count + (ring.radius % 7) * 0.15;
+      const hasAmbush = i % 3 === 1;
       bushes.push({
         id: id++,
         x: Math.cos(a) * ring.radius,
         y: Math.sin(a) * ring.radius,
         radius: 44,
+        ambush: hasAmbush ? createAmbush(ring.tier) : undefined,
       });
     }
   }
 
-  // Great Trees (single-use take-off points for winged flight & Owl perches)
-  const treeRings = [
-    { count: 5, radius: 340 },
-    { count: 8, radius: 700 },
-    { count: 10, radius: 1060 },
+  // Great Trees (single-use take-off points for winged flight, Owl perches, and canopy ambushes)
+  const treeRings: Array<{ count: number; radius: number; tier: 1 | 2 | 3 }> = [
+    { count: 5, radius: 340, tier: 1 },
+    { count: 8, radius: 700, tier: 2 },
+    { count: 10, radius: 1060, tier: 3 },
   ];
   for (const ring of treeRings) {
     for (let i = 0; i < ring.count; i++) {
       const a = (i * Math.PI * 2) / ring.count + 0.42;
+      const hasAmbush = i % 3 === 2;
       greatTrees.push({
         id: id++,
         x: Math.cos(a) * ring.radius,
         y: Math.sin(a) * ring.radius,
         radius: 38,
         used: false,
+        ambush: hasAmbush ? createAmbush(ring.tier) : undefined,
       });
     }
   }
 
-  // Fruit nodes near clearings & trees (single-use)
+  // Diverse Fruit nodes near clearings & trees (single-use)
   const fruitRings = [
     { count: 6, radius: 280 },
     { count: 10, radius: 600 },
     { count: 12, radius: 960 },
   ];
+  let fruitIdx = 0;
   for (const ring of fruitRings) {
     for (let i = 0; i < ring.count; i++) {
       const a = (i * Math.PI * 2) / ring.count + 0.22;
       fruits.push({
         id: id++,
+        kind: FRUIT_KINDS[fruitIdx % FRUIT_KINDS.length],
         x: Math.cos(a) * ring.radius,
         y: Math.sin(a) * ring.radius,
         consumed: false,
       });
+      fruitIdx += 1;
     }
   }
 
-  return { bushes, greatTrees, fruits };
+  // Thorn & Rock terrain hazards (mitigated / negated by Defense composite pathPoints)
+  const hazardRings = [
+    { count: 6, radius: 390 },
+    { count: 10, radius: 760 },
+    { count: 12, radius: 1120 },
+  ];
+  let hazardIdx = 0;
+  for (const ring of hazardRings) {
+    for (let i = 0; i < ring.count; i++) {
+      const a = (i * Math.PI * 2) / ring.count + 0.65;
+      hazards.push({
+        id: id++,
+        kind: hazardIdx % 2 === 0 ? 'thorn' : 'rock',
+        x: Math.cos(a) * ring.radius,
+        y: Math.sin(a) * ring.radius,
+        radius: hazardIdx % 2 === 0 ? 34 : 30,
+      });
+      hazardIdx += 1;
+    }
+  }
+
+  // Two Extreme Biomes: Icefield (NW, perpetual extreme-cold) & Volcano (SE, perpetual extreme-heat)
+  const biomes: MapBiomeZone[] = [
+    {
+      id: 'biome-icefield',
+      kind: 'icefield',
+      x: -1320,
+      y: -880,
+      radius: 480,
+      guardianSpawned: false,
+      geneCollected: false,
+    },
+    {
+      id: 'biome-volcano',
+      kind: 'volcano',
+      x: 1320,
+      y: 880,
+      radius: 480,
+      guardianSpawned: false,
+      geneCollected: false,
+    },
+  ];
+
+  // Add bonus biome fruits around the edges of Icefield & Volcano
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI * 2) / 4 + 0.3;
+    fruits.push({
+      id: id++,
+      kind: 'sun-nut',
+      x: biomes[0].x + Math.cos(a) * (biomes[0].radius * 0.72),
+      y: biomes[0].y + Math.sin(a) * (biomes[0].radius * 0.72),
+      consumed: false,
+    });
+    fruits.push({
+      id: id++,
+      kind: 'frost-plum',
+      x: biomes[1].x + Math.cos(a) * (biomes[1].radius * 0.72),
+      y: biomes[1].y + Math.sin(a) * (biomes[1].radius * 0.72),
+      consumed: false,
+    });
+  }
+
+  return { bushes, greatTrees, fruits, hazards, biomes };
+}
+
+/**
+ * Returns the biome at world coordinates (x, y).
+ */
+export function getBiomeAt(x: number, y: number, biomes: MapBiomeZone[]): BiomeKind {
+  for (const b of biomes) {
+    if (Math.hypot(x - b.x, y - b.y) <= b.radius) {
+      return b.kind;
+    }
+  }
+  return 'forest';
 }
 
 /**

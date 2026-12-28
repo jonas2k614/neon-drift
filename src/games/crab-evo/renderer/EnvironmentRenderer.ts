@@ -1,5 +1,14 @@
-import { hasInsectWings } from '../evolution';
-import type { MapBush, MapFruit, MapGreatTree, MapOwl, PathChest, XpGem } from '../types';
+import { computeHazardMitigation, hasInsectWings } from '../evolution';
+import type {
+  MapBiomeZone,
+  MapBush,
+  MapFruit,
+  MapGreatTree,
+  MapHazard,
+  MapOwl,
+  PathChest,
+  XpGem,
+} from '../types';
 import { CHIBI_INK, SHADOW_COLOR } from './types';
 import type { ForestRenderState } from './types';
 
@@ -7,6 +16,7 @@ const TILE_SIZE = 256;
 
 /**
  * Renders the bright minimalist Q-style forest floor (offscreen tiled cache),
+ * extreme biome zones (Icefield / Volcano), thorn/rock hazards,
  * bushes, fruits, gems, chests, tree trunks, anti-occlusion canopies, and perched owl.
  */
 export class EnvironmentRenderer {
@@ -154,6 +164,138 @@ export class EnvironmentRenderer {
   }
 
   /**
+   * Renders distant Icefield (NW) and Volcano (SE) extreme biome grounds.
+   */
+  renderBiomes(
+    ctx: CanvasRenderingContext2D,
+    biomes: MapBiomeZone[],
+    survivalTime: number,
+  ): void {
+    const pulse = 0.5 + Math.sin(survivalTime * 3.2) * 0.5;
+    for (const b of biomes) {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      const isIce = b.kind === 'icefield';
+
+      const grad = ctx.createRadialGradient(0, 0, b.radius * 0.15, 0, 0, b.radius);
+      if (isIce) {
+        grad.addColorStop(0, 'rgba(224, 242, 254, 0.96)');
+        grad.addColorStop(0.72, 'rgba(125, 211, 252, 0.88)');
+        grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      } else {
+        grad.addColorStop(0, 'rgba(124, 45, 18, 0.96)');
+        grad.addColorStop(0.65, 'rgba(67, 20, 7, 0.9)');
+        grad.addColorStop(1, 'rgba(154, 52, 18, 0)');
+      }
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Center sanctuary / gene shrine ring
+      ctx.strokeStyle = b.geneCollected
+        ? 'rgba(148, 163, 184, 0.45)'
+        : isIce
+          ? `rgba(56, 189, 248, ${0.55 + pulse * 0.35})`
+          : `rgba(251, 146, 60, ${0.55 + pulse * 0.35})`;
+      ctx.lineWidth = 4;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 96, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Biome terrain accents (ice crystals / magma cracks)
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI * 2) / 8 + 0.3;
+        const r = b.radius * 0.52;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (isIce) {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+          ctx.strokeStyle = '#0284c7';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(px, py - 14);
+          ctx.lineTo(px + 9, py);
+          ctx.lineTo(px, py + 12);
+          ctx.lineTo(px - 9, py);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = `rgba(251, 146, 60, ${0.5 + pulse * 0.35})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(px - 16, py - 6);
+          ctx.lineTo(px, py + 4);
+          ctx.lineTo(px + 18, py - 8);
+          ctx.stroke();
+        }
+      }
+
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Renders thorn patches and jagged rocks (mitigated/negated by Defense pathPoints).
+   */
+  renderHazards(
+    ctx: CanvasRenderingContext2D,
+    hazards: MapHazard[],
+    defensePts: number,
+  ): void {
+    const mit = computeHazardMitigation(defensePts);
+    for (const h of hazards) {
+      ctx.save();
+      ctx.translate(h.x, h.y);
+      if (mit.immune) ctx.globalAlpha = 0.55;
+
+      if (h.kind === 'thorn') {
+        ctx.fillStyle = '#3f2e26';
+        ctx.strokeStyle = CHIBI_INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(0, 2, h.radius, h.radius * 0.72, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Spiky purple-crimson brambles
+        ctx.strokeStyle = mit.immune ? '#94a3b8' : '#be123c';
+        ctx.lineWidth = 2.4;
+        for (let i = 0; i < 7; i++) {
+          const a = (i * Math.PI * 2) / 7;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * 6, Math.sin(a) * 5);
+          ctx.lineTo(Math.cos(a) * (h.radius - 3), Math.sin(a) * (h.radius * 0.68 - 2));
+          ctx.stroke();
+        }
+      } else {
+        // Jagged rock cluster
+        ctx.fillStyle = SHADOW_COLOR;
+        ctx.beginPath();
+        ctx.ellipse(2, 8, h.radius * 0.95, h.radius * 0.56, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#64748b';
+        ctx.strokeStyle = CHIBI_INK;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-h.radius * 0.85, 6);
+        ctx.lineTo(-h.radius * 0.4, -h.radius * 0.68);
+        ctx.lineTo(h.radius * 0.12, -h.radius * 0.45);
+        ctx.lineTo(h.radius * 0.5, -h.radius * 0.72);
+        ctx.lineTo(h.radius * 0.85, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  /**
    * Low cushioned bushes drawn under entities so players remain 100% readable when hiding.
    */
   renderBushes(
@@ -163,7 +305,9 @@ export class EnvironmentRenderer {
     playerY: number,
     flightTimer: number,
     survivalTime: number,
+    maxAmbushDetectTier = 0,
   ): void {
+    const pulse = 0.5 + Math.sin(survivalTime * 7) * 0.5;
     for (const b of bushes) {
       const playerInside =
         flightTimer <= 0 && Math.hypot(playerX - b.x, playerY - b.y) <= b.radius;
@@ -211,6 +355,20 @@ export class EnvironmentRenderer {
         ctx.arc(br.x, br.y, br.r, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+      }
+
+      // Perception smell detection indicator if an untriggered ambush animal is inside
+      if (b.ambush && !b.ambush.triggered && maxAmbushDetectTier >= b.ambush.tier) {
+        ctx.strokeStyle = `rgba(251, 113, 133, ${0.55 + pulse * 0.4})`;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, b.radius + 4 + pulse * 4, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#fb7185';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`👃! Lv.${b.ambush.tier}`, 0, -b.radius - 6);
       }
 
       // Subtle ambush stealth ring when player is inside
@@ -291,7 +449,11 @@ export class EnvironmentRenderer {
    * Layer 4: Tree canopies drawn ABOVE ground entities, with automatic
    * transparency when the ground player or any boss/elite walks beneath!
    */
-  renderTreeCanopies(ctx: CanvasRenderingContext2D, state: ForestRenderState): void {
+  renderTreeCanopies(
+    ctx: CanvasRenderingContext2D,
+    state: ForestRenderState,
+    maxAmbushDetectTier = 0,
+  ): void {
     const winged = hasInsectWings(state.stats);
     const pulse = 0.5 + Math.sin(state.survivalTime * 5.5) * 0.3;
 
@@ -334,6 +496,21 @@ export class EnvironmentRenderer {
       ctx.ellipse(-canopyR * 0.26, -canopyR * 0.3, canopyR * 0.34, canopyR * 0.24, -0.35, 0, Math.PI * 2);
       ctx.fill();
 
+      // Perception smell detection for hidden canopy ambush creature
+      if (tree.ambush && !tree.ambush.triggered && maxAmbushDetectTier >= tree.ambush.tier) {
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = `rgba(251, 113, 133, ${0.55 + pulse * 0.4})`;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, canopyR + 6 + pulse * 4, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#fb7185';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`👃! Lv.${tree.ambush.tier}`, 0, -canopyR - 8);
+      }
+
       ctx.restore();
     }
   }
@@ -347,6 +524,15 @@ export class EnvironmentRenderer {
     if (f.consumed) return;
     const bob = Math.sin(survivalTime * 3.5 + f.id) * 1.4;
     const pulse = 0.55 + Math.sin(survivalTime * 6) * 0.35;
+
+    const palette =
+      f.kind === 'honey-fig'
+        ? { body: '#eab308', hi: '#fef08a', leaf: '#a3e635' }
+        : f.kind === 'frost-plum'
+          ? { body: '#38bdf8', hi: '#e0f2fe', leaf: '#67e8f9' }
+          : f.kind === 'sun-nut'
+            ? { body: '#f97316', hi: '#fed7aa', leaf: '#fde047' }
+            : { body: '#f43f5e', hi: '#fecdd3', leaf: '#84cc16' };
 
     ctx.save();
     ctx.translate(f.x, f.y);
@@ -366,9 +552,9 @@ export class EnvironmentRenderer {
       ctx.stroke();
     }
 
-    // Juicy round cartoon orange fruit
+    // Juicy round cartoon fruit
     ctx.translate(0, bob);
-    ctx.fillStyle = '#f97316';
+    ctx.fillStyle = palette.body;
     ctx.strokeStyle = CHIBI_INK;
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -377,13 +563,13 @@ export class EnvironmentRenderer {
     ctx.stroke();
 
     // Cel highlight
-    ctx.fillStyle = '#fed7aa';
+    ctx.fillStyle = palette.hi;
     ctx.beginPath();
     ctx.ellipse(-3.5, -3.5, 3, 2, -0.5, 0, Math.PI * 2);
     ctx.fill();
 
     // Cute leaf on top
-    ctx.fillStyle = '#84cc16';
+    ctx.fillStyle = palette.leaf;
     ctx.strokeStyle = CHIBI_INK;
     ctx.lineWidth = 1.4;
     ctx.beginPath();
