@@ -4,7 +4,31 @@ import { SafeStorage, SynthAudio } from './engine';
 import { MINI_GAMES } from './hub/registry';
 import type { HubLocale, HubSharedSettings, MiniGameEntry, MiniGameHandle } from './hub/types';
 
-registerSW({ immediate: true });
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let reloadedForUpdate = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloadedForUpdate) return;
+    reloadedForUpdate = true;
+    window.location.reload();
+  });
+}
+
+registerSW({
+  immediate: true,
+  onRegisteredSW(_swUrl, registration) {
+    if (!registration) return;
+    const checkUpdate = () => {
+      registration.update().catch(() => {});
+    };
+    checkUpdate();
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') checkUpdate();
+      });
+    }
+  },
+});
 
 function detectInitialLocale(): HubLocale {
   if (typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('zh')) {
@@ -121,6 +145,7 @@ function renderHub(): void {
 
       <div class="hub-footer">
         <span>Build #${__APP_COMMIT__} · MIT Open Source</span>
+        <button class="hub-pill" id="hub-refresh" style="margin-left:8px;padding:2px 8px;font-size:11px;">🔄 ${isZh ? '強制更新' : 'Refresh'}</button>
       </div>
     </div>
   `;
@@ -132,6 +157,22 @@ function renderHub(): void {
     });
   });
 
+  document.getElementById('hub-refresh')?.addEventListener('click', async () => {
+    audio.playClick();
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch {
+      // Ignore cache API failures in restricted contexts
+    }
+    window.location.reload();
+  });
   document.getElementById('hub-lang')?.addEventListener('click', () => {
     audio.playClick();
     updateSharedSettings({ locale: isZh ? 'en' : 'zh-TW' });

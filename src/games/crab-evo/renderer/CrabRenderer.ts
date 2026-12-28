@@ -21,10 +21,9 @@ const CHIBI_SHELL_COLORS = {
 
 /**
  * Minimalist Q-style Chibi Forest Beast Hero renderer.
- * Supports proto-sprout -> 4 Forest Beast species morphing (Crimson Saber-Lynx,
- * Aegis Pangolin, Gale Sugar-Glider, Elder Grove-Stag), stackable environmental
- * organs (fur, sweat, vision, whiskers), 12-stat organs, fusion aura,
- * and offscreen alpha compositing for zero stealth/blink ghosting.
+ * Draws dramatically distinct silhouettes & 3-stage progressive growth (10/15/30pt)
+ * for Proto-Sprout -> Crimson Saber-Lynx, Aegis Pangolin, Gale Sugar-Glider,
+ * Elder Grove-Stag, plus 40pt Dual-Path Hybrid forms and stackable environmental organs.
  */
 export class CrabRenderer {
   private alphaBuffer: HTMLCanvasElement | null = null;
@@ -33,19 +32,32 @@ export class CrabRenderer {
     if (this.alphaBuffer) return this.alphaBuffer;
     if (typeof document === 'undefined') return null;
     const c = document.createElement('canvas');
-    c.width = 240;
-    c.height = 240;
+    // Expanded 320x320 (@2x) buffer so 30pt Apex antlers, lion manes & glider wings never clip
+    c.width = 320;
+    c.height = 320;
     this.alphaBuffer = c;
     return c;
   }
 
   renderGroundShadow(ctx: CanvasRenderingContext2D, state: ForestRenderState): void {
     const isFlying = state.flightTimer > 0;
+    const form = getCreatureForm(state.stats);
+    const dominant = getDominantPath(state.stats);
+    const pts = state.stats.pathPoints[dominant];
+    const stageScale = form === 'proto' ? 0.9 : pts >= 30 ? 1.24 : pts >= 15 ? 1.12 : 1.02;
     ctx.save();
-    ctx.translate(state.playerX, state.playerY + 12);
+    ctx.translate(state.playerX, state.playerY + 13 * stageScale);
     ctx.fillStyle = isFlying ? 'rgba(20, 38, 22, 0.2)' : SHADOW_COLOR;
     ctx.beginPath();
-    ctx.ellipse(0, 0, isFlying ? 15 : 21, isFlying ? 7.5 : 10.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(
+      0,
+      0,
+      (isFlying ? 15 : 22) * stageScale,
+      (isFlying ? 7.5 : 10.5) * stageScale,
+      0,
+      0,
+      Math.PI * 2,
+    );
     ctx.fill();
     ctx.restore();
   }
@@ -65,12 +77,6 @@ export class CrabRenderer {
       ctx.beginPath();
       ctx.ellipse(0, 0, 18, 14, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.beginPath();
-      ctx.arc(-15, 7, 6.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(15, 7, 6.5, 0, Math.PI * 2);
-      ctx.fill();
       ctx.restore();
     }
   }
@@ -78,7 +84,7 @@ export class CrabRenderer {
   renderCrab(ctx: CanvasRenderingContext2D, state: ForestRenderState): void {
     const isStealth = state.stealthTimer > 0;
     const isBlink = state.hitInvuln > 0 && Math.floor(state.hitInvuln * 16) % 2 === 0;
-    const targetAlpha = isStealth ? 0.54 : isBlink ? 0.62 : 1;
+    const targetAlpha = isStealth ? 0.56 : isBlink ? 0.64 : 1;
 
     if (targetAlpha < 1) {
       const buf = this.getAlphaBuffer();
@@ -88,14 +94,14 @@ export class CrabRenderer {
         bctx.clearRect(0, 0, buf.width, buf.height);
         bctx.save();
         bctx.scale(2, 2);
-        bctx.translate(60, 60);
+        bctx.translate(80, 80);
         this.drawCrabLocal(bctx, state);
         bctx.restore();
 
         ctx.save();
         ctx.translate(state.playerX, state.playerY);
         ctx.globalAlpha = targetAlpha;
-        ctx.drawImage(buf, -60, -60, 120, 120);
+        ctx.drawImage(buf, -80, -80, 160, 160);
         ctx.restore();
         return;
       }
@@ -113,18 +119,26 @@ export class CrabRenderer {
     const isFlying = state.flightTimer > 0;
     const form = getCreatureForm(stats);
     const dominant = getDominantPath(stats);
+    const dominantPts = stats.pathPoints[dominant];
     const dominantAffinity = getDominantBehaviorAffinity(stats);
     const shellColor = stats.primaryPath
       ? (CHIBI_SHELL_COLORS[dominant] ?? PATH_COLORS[dominant])
       : '#8fe3c4';
+
+    const stageTier: 0 | 1 | 2 | 3 =
+      form === 'proto' ? 0 : dominantPts >= 30 ? 3 : dominantPts >= 15 ? 2 : 1;
+    const stageScale =
+      stageTier === 3 ? 1.24 : stageTier === 2 ? 1.13 : stageTier === 1 ? 1.03 : 0.9;
 
     const atkTier = getStatTier(stats, 'attack');
     const defTier = getStatTier(stats, 'defense');
     const regenTier = getStatTier(stats, 'regen');
     const isHeavyBeetle = hasSynergy(stats, 'heavy-beetle');
     const isMantis = hasSynergy(stats, 'mantis-raid');
-    const isAmbushJaws = hasSynergy(stats, 'ambush-jaws');
+    const isThornSymbiosis = hasSynergy(stats, 'thorn-symbiosis');
+    const isPhantomSwarm = hasSynergy(stats, 'phantom-swarm');
     const isVenomStorm = hasSynergy(stats, 'venom-storm');
+    const isFusion = Boolean(stats.fusionSkill);
 
     const maxTier = Math.max(
       atkTier,
@@ -135,91 +149,115 @@ export class CrabRenderer {
       getStatTier(stats, 'attackRange'),
       regenTier,
     );
-    const moodTier = stats.isApexSkill || maxTier >= 2 ? 2 : maxTier >= 1 ? 1 : 0;
+    const moodTier = stats.isApexSkill || stageTier >= 3 || maxTier >= 2 ? 2 : stageTier >= 2 || maxTier >= 1 ? 1 : 0;
 
-    const squash = Math.sin(state.walkCycle * 1.6 + survivalTime * 4) * 0.045;
+    const squash = Math.sin(state.walkCycle * 1.6 + survivalTime * 4) * 0.04;
     if (isFlying) {
       const hover = Math.sin(survivalTime * 9) * 3.5;
       ctx.translate(0, -26 + hover);
-      ctx.scale(1.12, 1.12);
+      ctx.scale(1.12 * stageScale, 1.12 * stageScale);
       this.renderFlightBreeze(ctx, survivalTime);
     } else {
-      ctx.scale(1 + squash, 1 - squash);
+      ctx.scale((1 + squash) * stageScale, (1 - squash) * stageScale);
     }
 
     const lean = Math.cos(state.facingAngle) * 0.08;
     ctx.rotate(lean);
 
-    // 1. Overdrive orbiting 4-point sparkle stars (outermost r=41)
+    // 1. Overdrive orbiting 4-point sparkle stars (outermost)
     if (stats.overdriveStacks > 0) {
       const starCount = Math.min(4, stats.overdriveStacks + 2);
       ctx.save();
       ctx.fillStyle = '#fde047';
       for (let i = 0; i < starCount; i++) {
         const a = (i * Math.PI * 2) / starCount + survivalTime * 2.2;
-        const sx = Math.cos(a) * 41;
-        const sy = Math.sin(a) * 36;
+        const sx = Math.cos(a) * 38;
+        const sy = Math.sin(a) * 33;
         ctx.beginPath();
-        ctx.moveTo(sx, sy - 4.5);
-        ctx.lineTo(sx + 1.6, sy - 1.6);
-        ctx.lineTo(sx + 4.5, sy);
-        ctx.lineTo(sx + 1.6, sy + 1.6);
-        ctx.lineTo(sx, sy + 4.5);
-        ctx.lineTo(sx - 1.6, sy + 1.6);
-        ctx.lineTo(sx - 4.5, sy);
-        ctx.lineTo(sx - 1.6, sy - 1.6);
+        ctx.moveTo(sx, sy - 4.2);
+        ctx.lineTo(sx + 1.5, sy - 1.5);
+        ctx.lineTo(sx + 4.2, sy);
+        ctx.lineTo(sx + 1.5, sy + 1.5);
+        ctx.lineTo(sx, sy + 4.2);
+        ctx.lineTo(sx - 1.5, sy + 1.5);
+        ctx.lineTo(sx - 4.2, sy);
+        ctx.lineTo(sx - 1.5, sy - 1.5);
         ctx.closePath();
         ctx.fill();
       }
       ctx.restore();
     }
 
-    // 1b. 40pt Fusion Skill prismatic dashed aura (r=33)
-    if (stats.fusionSkill) {
+    // 1b. 40pt Fusion Skill prismatic aura ring
+    if (isFusion) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(244, 114, 182, 0.78)';
-      ctx.lineWidth = 2.2;
-      ctx.setLineDash([6, 5]);
+      ctx.strokeStyle =
+        stats.fusionSkill === 'heavy-beetle'
+          ? 'rgba(251, 191, 36, 0.88)'
+          : stats.fusionSkill === 'mantis-raid'
+            ? 'rgba(251, 113, 133, 0.88)'
+            : stats.fusionSkill === 'thorn-symbiosis'
+              ? 'rgba(163, 230, 53, 0.88)'
+              : 'rgba(45, 212, 191, 0.88)';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([7, 4]);
       ctx.beginPath();
-      ctx.arc(0, 0, 33, survivalTime * 1.4, survivalTime * 1.4 + Math.PI * 2);
+      ctx.arc(0, 0, 32, survivalTime * 1.6, survivalTime * 1.6 + Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
     }
 
-    // 2. Sated Frenzy curved motion arcs (r=38)
+    // 2. Sated Frenzy curved motion arcs
     if (state.frenzyTimer > 0) {
       ctx.save();
       ctx.strokeStyle = 'rgba(251, 146, 60, 0.88)';
-      ctx.lineWidth = 2.6;
+      ctx.lineWidth = 2.4;
       ctx.lineCap = 'round';
       for (let i = 0; i < 3; i++) {
         const baseA = survivalTime * 4.2 + (i * Math.PI * 2) / 3;
         ctx.beginPath();
-        ctx.arc(0, 0, 38, baseA, baseA + 0.55);
+        ctx.arc(0, 0, 35, baseA, baseA + 0.55);
         ctx.stroke();
       }
       ctx.restore();
     }
 
-    // 3. Defense Thorn Ring (r=24..29)
-    if (defTier >= 1 || state.fortressTimer > 0) {
+    // 3. Defense Thorn Ring
+    if (defTier >= 1 || state.fortressTimer > 0 || (form === 'armored-beetle' && stageTier >= 2)) {
       this.renderThornRing(
         ctx,
-        defTier,
-        isHeavyBeetle,
-        isVenomStorm,
+        Math.max(defTier, form === 'armored-beetle' && stageTier >= 3 ? 2 : 1),
+        isHeavyBeetle || stats.fusionSkill === 'heavy-beetle',
+        isVenomStorm || isThornSymbiosis,
         state.fortressTimer > 0,
         survivalTime,
       );
     }
 
-    // 4. Agility Gliding Wings (Sugar-Glider membranes / Tempest dual wings)
-    if (hasInsectWings(stats)) {
-      this.renderGliderWings(ctx, hasApexWings(stats), isMantis, survivalTime);
+    // 4. Gliding Wings: ALWAYS visible for Gale Sugar-Glider (10pt+), or MoveSpeed 15+, or Moonwing Hybrid
+    const showGliderWings =
+      form === 'swift-mantis' ||
+      hasInsectWings(stats) ||
+      stats.fusionSkill === 'phantom-swarm' ||
+      stats.fusionSkill === 'mantis-raid';
+    if (showGliderWings) {
+      const wingTier: 1 | 2 | 3 =
+        hasApexWings(stats) || (form === 'swift-mantis' && stageTier >= 3) || isFusion
+          ? 3
+          : hasInsectWings(stats) || (form === 'swift-mantis' && stageTier >= 2)
+            ? 2
+            : 1;
+      const wingStyle =
+        isMantis || stats.fusionSkill === 'mantis-raid'
+          ? 'crimson'
+          : isPhantomSwarm || stats.fusionSkill === 'phantom-swarm'
+            ? 'moon'
+            : 'gale';
+      this.renderGliderWings(ctx, wingTier, wingStyle, survivalTime);
     }
 
-    // === PROTO-SPROUT FORM (cute wobbling hatchling with emerging behavior affinity hint) ===
+    // === FORM 0: PROTO-SPROUT (translucent mint jelly hatchling before 10pt evolution) ===
     if (form === 'proto') {
       const pts = 24;
       ctx.fillStyle = shellColor;
@@ -231,7 +269,7 @@ export class CrabRenderer {
         const wob =
           Math.sin(a * 3 + survivalTime * 4.2) * 1.8 +
           Math.cos(a * 5 - survivalTime * 3.1) * 1.1;
-        const r = 16 + wob;
+        const r = 15.5 + wob;
         const px = Math.cos(a) * r;
         const py = Math.sin(a) * r * 0.9;
         if (i === 0) ctx.moveTo(px, py);
@@ -241,18 +279,14 @@ export class CrabRenderer {
       ctx.fill();
       ctx.stroke();
 
-      // Soft cel-shaded inner nucleus shine
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
       ctx.beginPath();
       ctx.ellipse(-5, -5.5, 5.2, 3, -0.35, 0, Math.PI * 2);
       ctx.fill();
 
-      // Subtle emerging behavior-affinity trait on Proto-Sprout
       this.renderProtoAffinityHint(ctx, dominantAffinity, survivalTime);
-
-      // Stackable environmental organs (visible even before 10pt evolution)
       this.renderEnvOrgans(ctx, stats, survivalTime);
-      this.renderFace(ctx, state.facingAngle, 0, stats.vision >= 25, state.nightFactor, false);
+      this.renderFace(ctx, state.facingAngle, 0, stats.vision >= 25, state.nightFactor, 'proto', 0);
 
       if (state.barrierShield > 0) {
         this.renderShieldBubble(ctx, stats.statPoints.lifesteal >= 15 && defTier === 0);
@@ -260,103 +294,661 @@ export class CrabRenderer {
       return;
     }
 
-    // === EVOLVED FOREST BEAST SPECIES (Lynx / Pangolin / Sugar-Glider / Grove-Stag) ===
-    // 5. Rear tail (Pangolin plated tail / Sugar-Glider wind tail / Lynx agile tail)
-    this.renderSpeciesTail(ctx, form, shellColor, state.facingAngle, survivalTime);
-
-    // 5b. Four cute animated Forest Beast paws
-    this.renderBeastPaws(ctx, form, shellColor, state.walkCycle, stats.statPoints.moveSpeed);
-
-    // 5c. Fiery lion mane halo for 30pt Crimson Saber-King (Offense apex)
-    if (form === 'stag-crab' && (stats.pathPoints.offense >= 30 || atkTier >= 2)) {
-      this.renderApexMane(ctx, survivalTime);
+    // === EVOLVED FOREST BEAST SPECIES (4 genuinely distinct animal silhouettes) ===
+    const evolvedStage: 1 | 2 | 3 = stageTier === 3 ? 3 : stageTier === 2 ? 2 : 1;
+    if (form === 'stag-crab') {
+      this.renderCrimsonSaberLynx(ctx, state, evolvedStage, moodTier, isHeavyBeetle || stats.fusionSkill === 'heavy-beetle');
+    } else if (form === 'armored-beetle') {
+      this.renderAegisPangolin(ctx, state, evolvedStage, moodTier, isThornSymbiosis || stats.fusionSkill === 'thorn-symbiosis');
+    } else if (form === 'swift-mantis') {
+      this.renderGaleSugarGlider(ctx, state, evolvedStage, moodTier, isMantis || stats.fusionSkill === 'mantis-raid');
+    } else {
+      this.renderElderGroveStag(ctx, state, evolvedStage, moodTier, isPhantomSwarm || stats.fusionSkill === 'phantom-swarm');
     }
 
-    // 6. Species ears & antlers/crest (behind/above head)
-    this.renderSpeciesHeadgear(ctx, form, stats, shellColor, survivalTime);
-
-    // 7. Plump cel-shaded Forest Beast body
-    const bodyRx = form === 'swift-mantis' ? 17.5 : form === 'armored-beetle' ? 20 : 19;
-    const bodyRy = form === 'swift-mantis' ? 14 : 15;
-    ctx.fillStyle = shellColor;
-    ctx.strokeStyle = CHIBI_INK;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, bodyRx, bodyRy, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Soft bottom cel-shadow, top-left gloss & species body markings clipped inside body
-    ctx.save();
-    ctx.beginPath();
-    ctx.ellipse(0, 0, bodyRx - 1, bodyRy - 1, 0, 0, Math.PI * 2);
-    ctx.clip();
-    ctx.fillStyle = 'rgba(20, 30, 22, 0.18)';
-    ctx.beginPath();
-    ctx.ellipse(0, 11, bodyRx + 2, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    this.renderSpeciesMarkings(ctx, form, stats);
-
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
-    ctx.beginPath();
-    ctx.ellipse(-6.5, -7.5, 5.8, 3, -0.35, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Crisp outline (+ golden obsidian armor rim at Defense >= 15 or Aegis Pangolin)
-    if (defTier >= 1 || form === 'armored-beetle') {
-      const isTitan = defTier >= 2 || stats.pathPoints.defense >= 30;
-      ctx.strokeStyle = isTitan ? '#fde047' : '#fbbf24';
-      ctx.lineWidth = isTitan ? 4.4 : 3.8;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, bodyRx, bodyRy, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = CHIBI_INK;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, bodyRx, bodyRy, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // 7b. Stackable Environmental Adaptation Organs (Thick Fur collar, Sweat droplets, Whiskers)
+    // Stackable Environmental Adaptation Organs (visible on top of any species!)
     this.renderEnvOrgans(ctx, stats, survivalTime);
 
-    // 8. Forest Blossom / Moss Crown (for non-stag forms with Forest regen) + Apex Mini Crown
-    const hasMoss = form !== 'forest-spirit' && (regenTier >= 1 || stats.pathPoints.forest >= 15);
-    if (hasMoss) {
+    // Cross-path Blossom / Moss sprout for non-stag forms that invested in Forest regen
+    if (form !== 'forest-spirit' && (regenTier >= 1 || stats.pathPoints.forest >= 15)) {
       this.renderMossCrown(ctx, regenTier >= 2 || stats.pathPoints.forest >= 30);
     }
-    if (stats.isApexSkill || atkTier >= 2) {
-      const crownY = form === 'forest-spirit' ? -22 : hasMoss ? -21 : -16;
+
+    // Apex Golden Crown at 30pt or Apex Skill
+    if (stats.isApexSkill || stageTier >= 3) {
+      const crownY = form === 'forest-spirit' ? -24 : form === 'stag-crab' ? -24 : -21;
       this.renderApexCrown(ctx, crownY, dominant === 'offense');
     }
 
-    // 9. Expressive Q-style Eyes, Night-Vision Glint & Saber Fangs
-    const hasSaberFangs =
-      form === 'stag-crab' && (stats.pathPoints.offense >= 15 || atkTier >= 1);
+    // Glossy Barrier Bubble
+    if (state.barrierShield > 0) {
+      this.renderShieldBubble(ctx, stats.statPoints.lifesteal >= 15 && defTier === 0);
+    }
+  }
+
+  /**
+   * OFFENSE SPECIES: 緋爪劍齒山貓 (Crimson Saber-Lynx)
+   * 10pt 幼爪山貓 -> 15pt 血紋獵貓 (big saber fangs & fiery claws) -> 30pt 緋皇劍齒虎 (blazing lion mane!)
+   * 40pt Hybrid (heavy-beetle): 熔甲劍齒戰獅 (golden-obsidian magma shoulder armor!)
+   */
+  private renderCrimsonSaberLynx(
+    ctx: CanvasRenderingContext2D,
+    state: ForestRenderState,
+    stageTier: 1 | 2 | 3,
+    moodTier: number,
+    isMoltenLionHybrid: boolean,
+  ): void {
+    const { stats, survivalTime } = state;
+    const wag = Math.sin(survivalTime * 7) * 0.25;
+    const backSide = Math.cos(state.facingAngle) >= 0 ? -1 : 1;
+
+    // 1. Agile bobbed predator tail with dark crimson tip
+    ctx.save();
+    ctx.translate(backSide * 15, 7);
+    ctx.rotate(backSide * (0.35 + wag));
+    ctx.fillStyle = '#e05a47';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.ellipse(backSide * 7, -3, 8, 3.6, backSide * -0.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#7f1d1d';
+    ctx.beginPath();
+    ctx.arc(backSide * 12, -5.5, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 2. Hind feline paws
+    this.renderSimplePaws(ctx, '#b91c1c', state.walkCycle, stats.statPoints.moveSpeed, 13, 12);
+
+    // 3. Stage 3 (30pt 緋皇劍齒虎): Dramatic blazing spiked lion mane halo!
+    if (stageTier >= 3 || isMoltenLionHybrid) {
+      ctx.save();
+      const spikes = 14;
+      ctx.fillStyle = isMoltenLionHybrid ? '#f59e0b' : '#ea580c';
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (let i = 0; i < spikes * 2; i++) {
+        const a = (i * Math.PI) / spikes + Math.sin(survivalTime * 5) * 0.04;
+        const r = i % 2 === 0 ? 28.5 : 20.5;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r * 0.9;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4. Tall unmistakable triangular Lynx ears with dark tufts
+    ctx.save();
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.2;
+    ctx.lineJoin = 'round';
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = '#e05a47';
+      ctx.beginPath();
+      ctx.moveTo(side * 5, -11);
+      ctx.lineTo(side * 15, -27);
+      ctx.lineTo(side * 19, -7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Dark crimson inner ear
+      ctx.fillStyle = '#7f1d1d';
+      ctx.beginPath();
+      ctx.moveTo(side * 8.5, -12);
+      ctx.lineTo(side * 14, -22.5);
+      ctx.lineTo(side * 16, -10);
+      ctx.closePath();
+      ctx.fill();
+      // Sharp black ear-tip lynx tuft
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(side * 15, -26);
+      ctx.lineTo(side * 17.5, -30.5);
+      ctx.stroke();
+      ctx.lineWidth = 2.2;
+    }
+    ctx.restore();
+
+    // 5. Angular broad-shouldered feline head/body
+    ctx.fillStyle = '#e05a47';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-18, -3);
+    ctx.quadraticCurveTo(-19, -15, 0, -16);
+    ctx.quadraticCurveTo(19, -15, 18, -3);
+    ctx.quadraticCurveTo(21, 9, 12, 15);
+    ctx.quadraticCurveTo(0, 17, -12, 15);
+    ctx.quadraticCurveTo(-21, 9, -18, -3);
+    ctx.closePath();
+    ctx.fill();
+
+    // Bold crimson tiger stripes & cream chest fur inside body
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = '#fef3c7';
+    ctx.beginPath();
+    ctx.ellipse(0, 11, 11, 7.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#7f1d1d';
+    // Forehead predator V-stripes
+    ctx.fillRect(-2, -16, 4, 6.5);
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(side * 15, -6, 6, 2.2, side * 0.3, 0, Math.PI * 2);
+      ctx.ellipse(side * 16, 1, 6.5, 2.2, side * 0.15, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    // Molten Aegis-Lion hybrid golden armor shoulder plates!
+    if (isMoltenLionHybrid) {
+      ctx.fillStyle = '#fbbf24';
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 2.0;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(side * 11, 2);
+        ctx.lineTo(side * 22, 6);
+        ctx.lineTo(side * 17, 14);
+        ctx.lineTo(side * 9, 11);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // 6. Fierce feline face + gleaming ivory SABER FANGS (from Stage 2 / 15pt+)
+    this.renderFace(
+      ctx,
+      state.facingAngle,
+      Math.max(1, moodTier),
+      stats.vision >= 25,
+      state.nightFactor,
+      'stag-crab',
+      stageTier,
+    );
+
+    // 7. Forward slashing Crimson Lynx Claws (compact feline slash paws, NOT sideways crab pincers!)
+    const clawScale = stageTier >= 3 ? 1.28 : stageTier >= 2 ? 1.14 : 0.96;
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side * 13.5, 11.5);
+      ctx.scale(side * clawScale, clawScale);
+      ctx.fillStyle = stageTier >= 2 ? '#dc2626' : '#f97316';
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 5.2, 4.2, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Gleaming downward-curved slash blades
+      ctx.fillStyle = '#fef3c7';
+      for (const cx of [-2.4, 0.4, 3.2]) {
+        ctx.beginPath();
+        ctx.moveTo(cx - 1, 2.4);
+        ctx.lineTo(cx + 1.5, 8.6);
+        ctx.lineTo(cx + 1.8, 2.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  /**
+   * DEFENSE SPECIES: 岩鱗穿山甲 (Aegis Pangolin)
+   * 10pt 硬殼幼穿山甲 -> 15pt 棘鱗重甲獸 -> 30pt 黃金不滅泰坦甲獸 (obsidian-gold diamond armor!)
+   * 40pt Hybrid (thorn-symbiosis): 古樹棘甲森龜 (blooming emerald vines & rose thorns on rock shell!)
+   */
+  private renderAegisPangolin(
+    ctx: CanvasRenderingContext2D,
+    state: ForestRenderState,
+    stageTier: 1 | 2 | 3,
+    moodTier: number,
+    isCanopyTortoiseHybrid: boolean,
+  ): void {
+    const { stats, survivalTime } = state;
+    const isTitan = stageTier >= 3;
+    const wag = Math.sin(survivalTime * 4.5) * 0.14;
+    const backSide = Math.cos(state.facingAngle) >= 0 ? -1 : 1;
+
+    // 1. Thick broad plated Pangolin Shield-Tail wrapping prominently behind
+    ctx.save();
+    ctx.translate(backSide * 15, 7);
+    ctx.rotate(backSide * (-0.32 + wag));
+    ctx.fillStyle = isTitan ? '#1e293b' : '#92400e';
+    ctx.strokeStyle = isTitan ? '#fde047' : CHIBI_INK;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(0, -5);
+    ctx.quadraticCurveTo(backSide * 16, -7, backSide * 24, 1);
+    ctx.quadraticCurveTo(backSide * 16, 9, 0, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Overlapping armor chevrons on tail
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 1.6;
+    for (const tx of [7, 13, 19]) {
+      ctx.beginPath();
+      ctx.moveTo(backSide * tx, -4);
+      ctx.lineTo(backSide * (tx + 2.5), 1);
+      ctx.lineTo(backSide * tx, 5.5);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 2. Sturdy armored digging paws tucked underneath
+    this.renderSimplePaws(ctx, isTitan ? '#334155' : '#92400e', state.walkCycle, stats.statPoints.moveSpeed, 14, 12.5);
+
+    // 3. Heavy armored Pangolin dome shell (distinct broad flat-bottom turtle/pangolin fortress profile)
+    ctx.fillStyle = isTitan ? '#1e293b' : '#d99b26';
+    ctx.strokeStyle = isTitan ? '#fde047' : CHIBI_INK;
+    ctx.lineWidth = isTitan ? 3.2 : 2.6;
+    ctx.beginPath();
+    ctx.moveTo(-22, 6);
+    ctx.quadraticCurveTo(-22, -18, 0, -19);
+    ctx.quadraticCurveTo(22, -18, 22, 6);
+    ctx.quadraticCurveTo(20, 15, 0, 15);
+    ctx.quadraticCurveTo(-20, 15, -22, 6);
+    ctx.closePath();
+    ctx.fill();
+
+    // Bold high-contrast overlapping diamond rock scales!
+    ctx.save();
+    ctx.clip();
+    const scaleFill = isTitan ? '#334155' : '#b45309';
+    const scaleStroke = isTitan ? '#fde047' : '#fef3c7';
+    ctx.fillStyle = scaleFill;
+    ctx.strokeStyle = scaleStroke;
+    ctx.lineWidth = 1.5;
+    const rows = [
+      { y: -13, xs: [-9, 0, 9] },
+      { y: -7, xs: [-14, -5, 5, 14] },
+      { y: -1, xs: [-17, 17] },
+    ];
+    for (const row of rows) {
+      for (const ox of row.xs) {
+        ctx.beginPath();
+        ctx.moveTo(ox, row.y - 4.2);
+        ctx.lineTo(ox + 4.8, row.y);
+        ctx.lineTo(ox, row.y + 4.4);
+        ctx.lineTo(ox - 4.8, row.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    // Warm belly plate under face
+    ctx.fillStyle = isTitan ? '#475569' : '#fde68a';
+    ctx.beginPath();
+    ctx.ellipse(0, 10, 14, 6.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.strokeStyle = isTitan ? '#fde047' : '#fbbf24';
+    ctx.lineWidth = isTitan ? 4.2 : 3.2;
+    ctx.stroke();
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    // 4. Solid V-shaped Amber Brow Shield + Stage 2/3 Dorsal Spikes
+    ctx.fillStyle = isTitan ? '#fde047' : '#f59e0b';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(-11, -13);
+    ctx.lineTo(0, -24);
+    ctx.lineTo(11, -13);
+    ctx.lineTo(0, -9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    if (stageTier >= 2) {
+      // Prominent protruding dorsal scale spikes around upper carapace
+      ctx.fillStyle = isTitan ? '#fde047' : '#fbbf24';
+      for (const ang of [-2.45, -2.0, -1.14, -0.69]) {
+        const bx = Math.cos(ang) * 20;
+        const by = Math.sin(ang) * 16;
+        const tx = Math.cos(ang) * 28;
+        const ty = Math.sin(ang) * 23;
+        ctx.beginPath();
+        ctx.moveTo(bx - 3, by);
+        ctx.lineTo(tx, ty);
+        ctx.lineTo(bx + 3, by);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // Thorn-Canopy Tortoise 40pt hybrid: blooming emerald vines & rose blossoms on the rock shell!
+    if (isCanopyTortoiseHybrid) {
+      ctx.strokeStyle = '#84cc16';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, -4, 19, Math.PI * 1.1, Math.PI * 1.9);
+      ctx.stroke();
+      for (const [rx, ry] of [
+        [-13, -14],
+        [0, -19],
+        [13, -14],
+      ]) {
+        ctx.fillStyle = '#f43f5e';
+        ctx.strokeStyle = CHIBI_INK;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(rx, ry, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(rx, ry, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
     this.renderFace(
       ctx,
       state.facingAngle,
       moodTier,
       stats.vision >= 25,
       state.nightFactor,
-      hasSaberFangs,
+      'armored-beetle',
+      stageTier,
     );
+  }
 
-    // 10. Front Claws / Forelimbs (Crimson Saber Claws for Lynx, Armored Claws for Pangolin, Swift Blades for Glider)
-    this.renderBeastClaws(
-      ctx,
-      form,
-      atkTier,
-      isHeavyBeetle,
-      isMantis || form === 'swift-mantis',
-      isAmbushJaws,
-    );
+  /**
+   * AGILITY SPECIES: 疾翼蒼風飛鼯 (Gale Sugar-Glider)
+   * 10pt 輕足林鼬 -> 15pt 蒼風滑翔飛鼯 -> 30pt 皇翼迅雷天鼯
+   * 40pt Hybrid (mantis-raid): 赤翼迅雷獵隼 (blazing crimson falcon blade-wings!)
+   */
+  private renderGaleSugarGlider(
+    ctx: CanvasRenderingContext2D,
+    state: ForestRenderState,
+    stageTier: 1 | 2 | 3,
+    moodTier: number,
+    isCrimsonFalconHybrid: boolean,
+  ): void {
+    const { stats, survivalTime } = state;
+    const wag = Math.sin(survivalTime * 9) * 0.28;
+    const backSide = Math.cos(state.facingAngle) >= 0 ? -1 : 1;
 
-    // 11. Glossy Amber / Blood Barrier Bubble
-    if (state.barrierShield > 0) {
-      this.renderShieldBubble(ctx, stats.statPoints.lifesteal >= 15 && defTier === 0);
+    // 1. Long fluffy wind-striped Sugar-Glider streaming tail!
+    ctx.save();
+    ctx.translate(backSide * 10, 8);
+    ctx.rotate(backSide * (-0.35 + wag));
+    ctx.fillStyle = isCrimsonFalconHybrid ? '#fb7185' : '#0ea5e9';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(0, -3);
+    ctx.quadraticCurveTo(backSide * 16, -11, backSide * 29, -2);
+    ctx.quadraticCurveTo(backSide * 18, 9, 0, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Bright aqua/gold speed stripe along tail
+    ctx.fillStyle = isCrimsonFalconHybrid ? '#fef08a' : '#99f6e4';
+    ctx.beginPath();
+    ctx.ellipse(backSide * 18, -1.5, 7, 2.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 2. Nimble small glider hind feet
+    this.renderSimplePaws(ctx, '#0f766e', state.walkCycle, stats.statPoints.moveSpeed, 11, 13);
+
+    // 3. HUGE unmistakable round alert Sugar-Glider ears!
+    ctx.save();
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.2;
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = isCrimsonFalconHybrid ? '#e11d48' : '#2aa198';
+      ctx.beginPath();
+      ctx.ellipse(side * 14, -14, 7.6, 8.8, side * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = isCrimsonFalconHybrid ? '#fecdd3' : '#99f6e4';
+      ctx.beginPath();
+      ctx.ellipse(side * 14, -14, 4.2, 5.2, side * 0.35, 0, Math.PI * 2);
+      ctx.fill();
     }
+    ctx.restore();
+
+    // 4. Sleek streamlined teardrop Glider body (noticeably trimmer than Pangolin/Lynx!)
+    ctx.fillStyle = isCrimsonFalconHybrid ? '#e11d48' : '#2aa198';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 15.5, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sugar-glider signature dark dorsal stripe & bright white-aqua belly
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = '#ccfbf1';
+    ctx.beginPath();
+    ctx.ellipse(0, 7, 11, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.ellipse(0, -12, 3.2, 7.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.stroke();
+
+    // 5. Tiny forepaws tucked along gliding edges
+    ctx.fillStyle = '#ccfbf1';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 1.6;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(side * 13.5, 5, 3.8, 2.8, side * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    this.renderFace(
+      ctx,
+      state.facingAngle,
+      moodTier,
+      stats.vision >= 25,
+      state.nightFactor,
+      'swift-mantis',
+      stageTier,
+    );
+  }
+
+  /**
+   * FOREST SPECIES: 古木森靈鹿 (Elder Grove-Stag)
+   * 10pt 嫩芽幼鹿 -> 15pt 花冠森靈鹿 -> 30pt 蒼穹古樹鹿王 (giant glowing canopy antlers!)
+   * 40pt Hybrid (phantom-swarm): 月影螢翼靈鹿 (moonlight wings + starlit antlers!)
+   */
+  private renderElderGroveStag(
+    ctx: CanvasRenderingContext2D,
+    state: ForestRenderState,
+    stageTier: 1 | 2 | 3,
+    moodTier: number,
+    isMoonwingHybrid: boolean,
+  ): void {
+    const { stats, survivalTime } = state;
+
+    // 1. Delicate brown deer hooves (NO crab pincers!)
+    this.renderSimplePaws(ctx, '#78350f', state.walkCycle, stats.statPoints.moveSpeed, 11, 13.5);
+
+    // 2. Gentle lateral leaf-shaped stag ears
+    ctx.save();
+    ctx.fillStyle = isMoonwingHybrid ? '#2dd4bf' : '#5da649';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.0;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(side * 16.5, -8, 6.8, 3.3, side * -0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fef9c3';
+      ctx.beginPath();
+      ctx.ellipse(side * 16.5, -8, 3.6, 1.4, side * -0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = isMoonwingHybrid ? '#2dd4bf' : '#5da649';
+    }
+    ctx.restore();
+
+    // 3. TOWERING UNMISTAKABLE BRANCHING STAG ANTLERS (grows dramatically across 10 / 15 / 30pt!)
+    this.renderStagAntlers(ctx, stageTier, isMoonwingHybrid, survivalTime);
+
+    // 4. Graceful slender Fawn / Stag body + leaf-moss shoulder mantle
+    ctx.fillStyle = isMoonwingHybrid ? '#2dd4bf' : '#5da649';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    ctx.ellipse(0, 1, 16.5, 14.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cream chest fluff & signature white fawn spots
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = '#fefce8';
+    ctx.beginPath();
+    ctx.ellipse(0, 11, 10, 6.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(254, 249, 195, 0.85)';
+    for (const [fx, fy] of [
+      [-10, -4],
+      [10, -4],
+      [-12, 2],
+      [12, 2],
+      [-7, 4],
+      [7, 4],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(fx, fy, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.stroke();
+
+    // Lush emerald leaf-cape ruff across shoulders
+    ctx.fillStyle = '#84cc16';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 1.6;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(side * 12, 8, 6.2, 3.2, side * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    this.renderFace(
+      ctx,
+      state.facingAngle,
+      moodTier,
+      stats.vision >= 25,
+      state.nightFactor,
+      'forest-spirit',
+      stageTier,
+    );
+  }
+
+  private renderStagAntlers(
+    ctx: CanvasRenderingContext2D,
+    stageTier: 1 | 2 | 3,
+    isMoonwingHybrid: boolean,
+    t: number,
+  ): void {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const tipY = stageTier >= 3 ? -36 : stageTier >= 2 ? -30 : -24;
+    const spreadX = stageTier >= 3 ? 21 : stageTier >= 2 ? 16 : 12;
+
+    // Stage 3 (30pt 蒼穹古樹鹿王): Glowing miniature ancient tree foliage crown behind antlers!
+    if (stageTier >= 3) {
+      ctx.fillStyle = isMoonwingHybrid ? 'rgba(94, 234, 212, 0.78)' : 'rgba(132, 204, 22, 0.85)';
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 2.0;
+      for (const [cx, cy, r] of [
+        [-14, -31, 8.5],
+        [0, -35, 10],
+        [14, -31, 8.5],
+      ]) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    for (const side of [-1, 1]) {
+      // Dark ink outline + warm wood / starlight interior
+      for (const pass of [0, 1]) {
+        ctx.strokeStyle =
+          pass === 0 ? CHIBI_INK : isMoonwingHybrid ? '#e0f2fe' : stageTier >= 3 ? '#fef08a' : '#92400e';
+        ctx.lineWidth = pass === 0 ? 6.0 : 3.0;
+        ctx.beginPath();
+        ctx.moveTo(side * 5, -12);
+        ctx.quadraticCurveTo(side * 9, -22, side * spreadX, tipY);
+        // Inner tine
+        ctx.moveTo(side * 9, -20);
+        ctx.lineTo(side * (spreadX * 0.5), tipY + 2);
+        if (stageTier >= 2) {
+          // Outer tine
+          ctx.moveTo(side * 12, -23);
+          ctx.lineTo(side * (spreadX + 6), tipY + 7);
+        }
+        ctx.stroke();
+      }
+
+      // Vivid sprout leaves on tips
+      ctx.fillStyle = '#84cc16';
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(side * (spreadX - 1), tipY + 3, 5.2, 2.7, side * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Stage 2+ Blossoms & Forest Berries!
+      if (stageTier >= 2) {
+        ctx.fillStyle = isMoonwingHybrid ? '#bae6fd' : '#f472b6';
+        ctx.beginPath();
+        ctx.arc(side * (spreadX * 0.55), tipY + 2, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(side * (spreadX * 0.55), tipY + 2, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Stage 3 Floating Golden Life Orbs!
+      if (stageTier >= 3) {
+        const bob = Math.sin(t * 4.5 + side) * 2.5;
+        ctx.fillStyle = isMoonwingHybrid ? '#e0f2fe' : '#fef08a';
+        ctx.beginPath();
+        ctx.arc(side * (spreadX + 4), tipY - 2 + bob, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
   }
 
   private renderProtoAffinityHint(
@@ -367,47 +959,43 @@ export class CrabRenderer {
     if (!affinity) return;
     ctx.save();
     if (affinity === 'offense') {
-      // Tiny crimson ear buds + small predator fangs
       ctx.fillStyle = '#e05a47';
       ctx.strokeStyle = CHIBI_INK;
       ctx.lineWidth = 1.6;
       for (const side of [-1, 1]) {
         ctx.beginPath();
-        ctx.moveTo(side * 6, -13);
-        ctx.lineTo(side * 10, -19);
-        ctx.lineTo(side * 12, -11);
+        ctx.moveTo(side * 6, -12);
+        ctx.lineTo(side * 11, -20);
+        ctx.lineTo(side * 13, -10);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
       }
     } else if (affinity === 'defense') {
-      // Three tiny amber rock scales across brow
       ctx.fillStyle = '#fbbf24';
       ctx.strokeStyle = CHIBI_INK;
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.5;
       for (const ox of [-6, 0, 6]) {
         ctx.beginPath();
-        ctx.moveTo(ox, -14);
-        ctx.lineTo(ox + 3, -10.5);
+        ctx.moveTo(ox, -15);
+        ctx.lineTo(ox + 3.4, -11);
         ctx.lineTo(ox, -7.5);
-        ctx.lineTo(ox - 3, -10.5);
+        ctx.lineTo(ox - 3.4, -11);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
       }
     } else if (affinity === 'agility') {
-      // Tiny cyan wind-tuft ears
       ctx.fillStyle = '#5eead4';
       ctx.strokeStyle = CHIBI_INK;
       ctx.lineWidth = 1.5;
       for (const side of [-1, 1]) {
         ctx.beginPath();
-        ctx.ellipse(side * 11, -12, 4.5, 2.5, side * -0.5, 0, Math.PI * 2);
+        ctx.ellipse(side * 12, -12, 5.2, 3.2, side * -0.45, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
     } else if (affinity === 'forest') {
-      // Cute swaying green sprout leaf on crown
       const sway = Math.sin(t * 4) * 0.16;
       ctx.translate(0, -14);
       ctx.rotate(sway);
@@ -415,305 +1003,29 @@ export class CrabRenderer {
       ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.moveTo(0, 1);
-      ctx.lineTo(0, -6);
+      ctx.lineTo(0, -7);
       ctx.stroke();
       ctx.fillStyle = '#84cc16';
       ctx.beginPath();
-      ctx.ellipse(4, -7, 4.5, 2.4, -0.4, 0, Math.PI * 2);
+      ctx.ellipse(4.5, -8, 5, 2.7, -0.4, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
     ctx.restore();
-  }
-
-  private renderSpeciesTail(
-    ctx: CanvasRenderingContext2D,
-    form: CreatureForm,
-    shellColor: string,
-    facingAngle: number,
-    t: number,
-  ): void {
-    const wag = Math.sin(t * 6) * 0.22;
-    const backSide = Math.cos(facingAngle) >= 0 ? -1 : 1;
-    ctx.save();
-    ctx.strokeStyle = CHIBI_INK;
-    ctx.lineCap = 'round';
-    if (form === 'armored-beetle') {
-      // Broad plated pangolin shield tail
-      ctx.translate(backSide * 15, 7);
-      ctx.rotate(backSide * (-0.35 + wag * 0.5));
-      ctx.fillStyle = '#b45309';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.ellipse(backSide * 8, 1, 9.5, 4.8, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // Scale bands on tail
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(backSide * 6, -3);
-      ctx.lineTo(backSide * 6, 4.5);
-      ctx.moveTo(backSide * 11, -2.5);
-      ctx.lineTo(backSide * 11, 4);
-      ctx.stroke();
-    } else if (form === 'swift-mantis') {
-      // Flowing azure-striped sugar-glider wind tail
-      ctx.translate(backSide * 13, 6);
-      ctx.rotate(backSide * (-0.4 + wag));
-      ctx.fillStyle = '#0ea5e9';
-      ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.moveTo(0, -2.5);
-      ctx.quadraticCurveTo(backSide * 12, -7, backSide * 20, -1);
-      ctx.quadraticCurveTo(backSide * 12, 6, 0, 3);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#99f6e4';
-      ctx.beginPath();
-      ctx.ellipse(backSide * 14, -1, 4.5, 1.8, 0, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (form === 'stag-crab') {
-      // Short bobbed crimson lynx tail with dark tip
-      ctx.translate(backSide * 15, 5);
-      ctx.rotate(backSide * (0.3 + wag));
-      ctx.fillStyle = shellColor;
-      ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.ellipse(backSide * 5, -2, 5.5, 3.2, backSide * -0.4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  private renderApexMane(ctx: CanvasRenderingContext2D, t: number): void {
-    ctx.save();
-    const spikes = 12;
-    ctx.fillStyle = '#ea580c';
-    ctx.strokeStyle = CHIBI_INK;
-    ctx.lineWidth = 2.0;
-    ctx.beginPath();
-    for (let i = 0; i < spikes * 2; i++) {
-      const a = (i * Math.PI) / spikes + Math.sin(t * 5) * 0.04;
-      const r = i % 2 === 0 ? 25.5 : 19.5;
-      const px = Math.cos(a) * r;
-      const py = Math.sin(a) * r * 0.85;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  private renderSpeciesHeadgear(
-    ctx: CanvasRenderingContext2D,
-    form: CreatureForm,
-    stats: CrabStats,
-    shellColor: string,
-    t: number,
-  ): void {
-    ctx.save();
-    ctx.strokeStyle = CHIBI_INK;
-    ctx.lineWidth = 2.1;
-    ctx.lineJoin = 'round';
-
-    if (form === 'stag-crab') {
-      // Sharp triangular Crimson Saber-Lynx ears with lynx tufts
-      for (const side of [-1, 1]) {
-        ctx.fillStyle = shellColor;
-        ctx.beginPath();
-        ctx.moveTo(side * 5, -12);
-        ctx.lineTo(side * 13, -23);
-        ctx.lineTo(side * 16, -9);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        // Inner pink-crimson ear
-        ctx.fillStyle = '#7f1d1d';
-        ctx.beginPath();
-        ctx.moveTo(side * 7.5, -12.5);
-        ctx.lineTo(side * 12, -19.5);
-        ctx.lineTo(side * 13.5, -11);
-        ctx.closePath();
-        ctx.fill();
-      }
-    } else if (form === 'armored-beetle') {
-      // Rounded amber rock head-shield crest for Aegis Pangolin
-      ctx.fillStyle = stats.pathPoints.defense >= 30 ? '#fde047' : '#f59e0b';
-      ctx.beginPath();
-      ctx.moveTo(-10, -11);
-      ctx.quadraticCurveTo(0, -21, 10, -11);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // Center ridge
-      ctx.beginPath();
-      ctx.moveTo(0, -19);
-      ctx.lineTo(0, -12);
-      ctx.stroke();
-    } else if (form === 'swift-mantis') {
-      // Large alert rounded Gale Sugar-Glider ears
-      for (const side of [-1, 1]) {
-        ctx.fillStyle = shellColor;
-        ctx.beginPath();
-        ctx.ellipse(side * 12, -14, 6.2, 7.2, side * 0.35, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#99f6e4';
-        ctx.beginPath();
-        ctx.ellipse(side * 12, -14, 3.2, 4.2, side * 0.35, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (form === 'forest-spirit') {
-      // Gentle stag ears + branching wooden living antlers (10pt / 15pt / 30pt)
-      for (const side of [-1, 1]) {
-        ctx.fillStyle = shellColor;
-        ctx.beginPath();
-        ctx.ellipse(side * 15, -9, 5.2, 2.8, side * -0.45, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-      this.renderStagAntlers(ctx, stats.pathPoints.forest, t);
-    }
-    ctx.restore();
-  }
-
-  private renderStagAntlers(ctx: CanvasRenderingContext2D, forestPts: number, t: number): void {
-    const tier = forestPts >= 30 ? 3 : forestPts >= 15 ? 2 : 1;
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    for (const side of [-1, 1]) {
-      const tipY = tier >= 3 ? -29 : tier >= 2 ? -26 : -22;
-      const spreadX = tier >= 3 ? 16 : tier >= 2 ? 13 : 10;
-
-      // Dark outline + warm wood interior
-      for (const pass of [0, 1]) {
-        ctx.strokeStyle = pass === 0 ? CHIBI_INK : tier >= 3 ? '#d9f99d' : '#92400e';
-        ctx.lineWidth = pass === 0 ? 5.2 : 2.6;
-        ctx.beginPath();
-        ctx.moveTo(side * 5, -13);
-        ctx.quadraticCurveTo(side * 8, -20, side * spreadX, tipY);
-        // Inner fork branch
-        ctx.moveTo(side * 8, -19);
-        ctx.lineTo(side * (spreadX * 0.55), tipY + 1);
-        if (tier >= 2) {
-          ctx.moveTo(side * 10, -21);
-          ctx.lineTo(side * (spreadX + 4), tipY + 5);
-        }
-        ctx.stroke();
-      }
-
-      // Sprout leaves (Tier 1+) & Blossoms / Berries (Tier 2+)
-      ctx.fillStyle = '#84cc16';
-      ctx.strokeStyle = CHIBI_INK;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.ellipse(side * (spreadX - 1), tipY + 2, 4.2, 2.2, side * 0.4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      if (tier >= 2) {
-        ctx.fillStyle = '#f9a8d4';
-        ctx.beginPath();
-        ctx.arc(side * (spreadX * 0.58), tipY + 1, 2.8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#fde047';
-        ctx.beginPath();
-        ctx.arc(side * (spreadX * 0.58), tipY + 1, 1.3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      if (tier >= 3) {
-        // Floating radiant fruit/canopy orb at 30pt Elder Canopy Monarch
-        const bob = Math.sin(t * 4.5 + side) * 2;
-        ctx.fillStyle = '#fef08a';
-        ctx.beginPath();
-        ctx.arc(side * (spreadX + 3), tipY - 2 + bob, 2.6, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-  }
-
-  private renderSpeciesMarkings(
-    ctx: CanvasRenderingContext2D,
-    form: CreatureForm,
-    stats: CrabStats,
-  ): void {
-    if (form === 'stag-crab') {
-      // Bold crimson tiger/lynx shoulder stripes
-      ctx.fillStyle = '#7f1d1d';
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.ellipse(side * 14, -5, 4.2, 1.8, side * 0.35, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.ellipse(side * 15, 1, 4.5, 1.8, side * 0.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (form === 'armored-beetle') {
-      // Overlapping diamond rock scales (3 rows; obsidian-gold at 30pt)
-      const isTitan = stats.pathPoints.defense >= 30;
-      ctx.strokeStyle = isTitan ? '#fde047' : '#78350f';
-      ctx.fillStyle = isTitan ? 'rgba(30, 41, 59, 0.32)' : 'rgba(120, 53, 15, 0.22)';
-      ctx.lineWidth = 1.4;
-      const rows = [
-        { y: -9, xs: [-6, 0, 6] },
-        { y: -4, xs: [-9, -3, 3, 9] },
-      ];
-      for (const row of rows) {
-        for (const ox of row.xs) {
-          ctx.beginPath();
-          ctx.moveTo(ox, row.y - 3.2);
-          ctx.lineTo(ox + 3.2, row.y);
-          ctx.lineTo(ox, row.y + 3.2);
-          ctx.lineTo(ox - 3.2, row.y);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-        }
-      }
-    } else if (form === 'swift-mantis') {
-      // Sleek pale-aqua belly stripe & aerodynamic cheek streaks
-      ctx.fillStyle = 'rgba(204, 251, 241, 0.45)';
-      ctx.beginPath();
-      ctx.ellipse(0, 7, 10, 6, 0, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (form === 'forest-spirit') {
-      // Warm cream fawn spots on flanks
-      ctx.fillStyle = 'rgba(254, 249, 195, 0.65)';
-      for (const [fx, fy] of [
-        [-11, -5],
-        [11, -5],
-        [-13, 1],
-        [13, 1],
-      ]) {
-        ctx.beginPath();
-        ctx.arc(fx, fy, 1.9, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
   }
 
   private renderEnvOrgans(ctx: CanvasRenderingContext2D, stats: CrabStats, t: number): void {
-    // 1. Thick Fur (Cold Adapt >= 25: white snow-fur collar; >= 75: frost-crystal shimmer)
+    // 1. Thick Fur (Cold Adapt >= 25: fluffy snow-white winter ruff; >= 75: frost-crystal blue trim)
     if (stats.coldAdapt >= 25) {
       const isMax = stats.coldAdapt >= 75;
       ctx.save();
       ctx.fillStyle = isMax ? '#e0f2fe' : '#f8fafc';
       ctx.strokeStyle = isMax ? '#38bdf8' : CHIBI_INK;
-      ctx.lineWidth = 1.6;
-      const puffs = [-11, -5.5, 0, 5.5, 11];
-      for (const px of puffs) {
-        const py = 10 + Math.abs(px) * 0.12;
+      ctx.lineWidth = 1.7;
+      for (const px of [-12, -6, 0, 6, 12]) {
+        const py = 10.5 + Math.abs(px) * 0.1;
         ctx.beginPath();
-        ctx.arc(px, py, isMax ? 4.4 : 3.8, 0, Math.PI * 2);
+        ctx.arc(px, py, isMax ? 4.8 : 4.1, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
@@ -725,43 +1037,43 @@ export class CrabRenderer {
       const isMax = stats.heatAdapt >= 75;
       ctx.save();
       if (isMax) {
-        ctx.strokeStyle = 'rgba(103, 232, 249, 0.55)';
-        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = 'rgba(103, 232, 249, 0.62)';
+        ctx.lineWidth = 2.0;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
-        ctx.arc(0, 0, 24.5, -t * 1.6, -t * 1.6 + Math.PI * 2);
+        ctx.arc(0, 0, 26, -t * 1.6, -t * 1.6 + Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
       }
       for (const side of [-1, 1]) {
-        const bob = Math.sin(t * 4.5 + side) * 1.4;
-        const dx = side * 16;
+        const bob = Math.sin(t * 4.5 + side) * 1.5;
+        const dx = side * 17;
         const dy = -4 + bob;
         ctx.fillStyle = '#38bdf8';
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.0;
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
-        ctx.moveTo(dx, dy - 3.2);
-        ctx.quadraticCurveTo(dx + 2.6, dy + 1, dx, dy + 2.6);
-        ctx.quadraticCurveTo(dx - 2.6, dy + 1, dx, dy - 3.2);
+        ctx.moveTo(dx, dy - 3.6);
+        ctx.quadraticCurveTo(dx + 3, dy + 1, dx, dy + 3);
+        ctx.quadraticCurveTo(dx - 3, dy + 1, dx, dy - 3.6);
         ctx.fill();
         ctx.stroke();
       }
       ctx.restore();
     }
 
-    // 3. Smell & Sense (Perception >= 25: twitching sensory whiskers)
+    // 3. Smell & Sense (Perception >= 25: twitching luminous sensory whiskers)
     if (stats.perception >= 25) {
       const twitch = Math.sin(t * 7) * 0.14;
       ctx.save();
       ctx.strokeStyle = stats.perception >= 75 ? '#fde047' : '#fef3c7';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.7;
       ctx.lineCap = 'round';
       for (const side of [-1, 1]) {
         for (const row of [-1, 1]) {
           ctx.beginPath();
-          ctx.moveTo(side * 12, 2 + row * 2);
-          ctx.lineTo(side * 22, 1 + row * 4.5 + side * twitch * 6);
+          ctx.moveTo(side * 12, 2 + row * 2.2);
+          ctx.lineTo(side * 24, 1 + row * 5 + side * twitch * 6);
           ctx.stroke();
         }
       }
@@ -801,8 +1113,8 @@ export class CrabRenderer {
     const isGold = defTier >= 2 || isHeavyBeetle || fortressActive;
     const strokeCol = isVenomStorm ? '#34d399' : isGold ? '#fde047' : '#d97706';
     const spikes = isGold ? 10 : 8;
-    const innerR = 24;
-    const outerR = isGold ? 29.5 : 28;
+    const innerR = 25;
+    const outerR = isGold ? 31 : 29;
 
     ctx.beginPath();
     for (let i = 0; i < spikes * 2; i++) {
@@ -826,42 +1138,42 @@ export class CrabRenderer {
 
   private renderGliderWings(
     ctx: CanvasRenderingContext2D,
-    apexWings: boolean,
-    crimsonTint: boolean,
+    wingTier: 1 | 2 | 3,
+    style: 'gale' | 'crimson' | 'moon',
     t: number,
   ): void {
-    const flap = Math.sin(t * (apexWings ? 22 : 16)) * 0.2;
+    const flap = Math.sin(t * (wingTier >= 3 ? 22 : 15)) * 0.18;
+    const wLen = wingTier >= 3 ? 21 : wingTier >= 2 ? 17 : 13;
+    const wHeight = wingTier >= 3 ? 9.5 : wingTier >= 2 ? 7.8 : 6.0;
+    const fill =
+      style === 'crimson'
+        ? 'rgba(251, 113, 133, 0.78)'
+        : style === 'moon'
+          ? 'rgba(186, 230, 253, 0.72)'
+          : wingTier >= 3
+            ? 'rgba(56, 189, 248, 0.74)'
+            : 'rgba(153, 246, 228, 0.68)';
+    const stroke = wingTier >= 3 ? '#fde047' : CHIBI_INK;
+
     ctx.save();
     for (const side of [-1, 1]) {
       ctx.save();
-      ctx.translate(side * 9, -6);
-      ctx.rotate(side * (0.42 + flap));
+      ctx.translate(side * 10, -2);
+      ctx.rotate(side * (0.28 + flap));
 
-      // Translucent sugar-glider gliding membrane (crimson blade-wings for Off+Agi hybrid)
-      ctx.fillStyle = crimsonTint
-        ? 'rgba(251, 113, 133, 0.65)'
-        : apexWings
-          ? 'rgba(56, 189, 248, 0.64)'
-          : 'rgba(153, 246, 228, 0.62)';
-      ctx.strokeStyle = apexWings ? '#fde047' : CHIBI_INK;
-      ctx.lineWidth = 1.8;
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2.0;
       ctx.beginPath();
-      ctx.ellipse(
-        side * (apexWings ? 15 : 12.5),
-        -4,
-        apexWings ? 16.5 : 13.5,
-        apexWings ? 8 : 6.5,
-        side * -0.32,
-        0,
-        Math.PI * 2,
-      );
+      ctx.ellipse(side * (wLen * 0.75), -2, wLen, wHeight, side * -0.25, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      if (apexWings) {
-        ctx.fillStyle = crimsonTint ? 'rgba(253, 224, 71, 0.52)' : 'rgba(167, 243, 208, 0.58)';
+      if (wingTier >= 3) {
+        ctx.fillStyle =
+          style === 'crimson' ? 'rgba(253, 224, 71, 0.65)' : 'rgba(167, 243, 208, 0.68)';
         ctx.beginPath();
-        ctx.ellipse(side * 12, 4, 11.5, 5.2, side * -0.08, 0, Math.PI * 2);
+        ctx.ellipse(side * 14, 7, 13, 5.8, side * -0.05, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
@@ -870,30 +1182,23 @@ export class CrabRenderer {
     ctx.restore();
   }
 
-  private renderBeastPaws(
+  private renderSimplePaws(
     ctx: CanvasRenderingContext2D,
-    form: CreatureForm,
-    shellColor: string,
+    color: string,
     walkCycle: number,
     moveSpeedPts: number,
+    spreadX: number,
+    baseY: number,
   ): void {
     const stride = 1 + Math.min(0.28, moveSpeedPts * 0.008);
     ctx.save();
+    ctx.fillStyle = color;
     ctx.strokeStyle = CHIBI_INK;
     ctx.lineWidth = 2.0;
-
-    // 4 cute beast paws (2 hind, 2 side-mid)
-    const pawOffsets = [
-      { x: -13, y: 11, phase: 0 },
-      { x: 13, y: 11, phase: Math.PI },
-      { x: -18, y: 4, phase: Math.PI * 0.5 },
-      { x: 18, y: 4, phase: Math.PI * 1.5 },
-    ];
-    for (const paw of pawOffsets) {
-      const swing = Math.sin(walkCycle + paw.phase) * 2.8 * stride;
-      ctx.fillStyle = form === 'forest-spirit' ? '#78350f' : shellColor;
+    for (const side of [-1, 1]) {
+      const swing = Math.sin(walkCycle + (side > 0 ? 0 : Math.PI)) * 3.0 * stride;
       ctx.beginPath();
-      ctx.ellipse(paw.x, paw.y + swing * 0.55, 4.4, 3.3, 0, 0, Math.PI * 2);
+      ctx.ellipse(side * spreadX, baseY + swing * 0.55, 4.8, 3.6, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
@@ -902,7 +1207,7 @@ export class CrabRenderer {
 
   private renderMossCrown(ctx: CanvasRenderingContext2D, isBloom: boolean): void {
     ctx.save();
-    ctx.translate(0, -14);
+    ctx.translate(0, -17);
     ctx.fillStyle = '#84cc16';
     ctx.strokeStyle = CHIBI_INK;
     ctx.lineWidth = 1.8;
@@ -940,13 +1245,13 @@ export class CrabRenderer {
     ctx.lineWidth = 1.8;
     ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(-7, 3);
-    ctx.lineTo(-8, -4);
+    ctx.moveTo(-7.5, 3);
+    ctx.lineTo(-9, -4.5);
     ctx.lineTo(-3, -0.5);
-    ctx.lineTo(0, -6.5);
+    ctx.lineTo(0, -7);
     ctx.lineTo(3, -0.5);
-    ctx.lineTo(8, -4);
-    ctx.lineTo(7, 3);
+    ctx.lineTo(9, -4.5);
+    ctx.lineTo(7.5, 3);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
@@ -959,135 +1264,78 @@ export class CrabRenderer {
     moodTier: number,
     hasNightVision: boolean,
     nightFactor: number,
-    hasSaberFangs: boolean,
+    form: CreatureForm,
+    stageTier: number,
   ): void {
     const lookX = Math.cos(facingAngle) * 1.4;
     const lookY = Math.sin(facingAngle) * 1.1;
 
-    // Big glossy cartoon eyes
     for (const side of [-1, 1]) {
-      const ex = side * 6.8;
-      const ey = -1;
+      const ex = side * 6.5;
+      const ey = form === 'armored-beetle' ? 0.5 : -1;
       ctx.fillStyle = hasNightVision && nightFactor > 0.25 ? '#fef08a' : '#ffffff';
       ctx.strokeStyle = CHIBI_INK;
       ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.arc(ex, ey, 4.5, 0, Math.PI * 2);
+      ctx.arc(ex, ey, form === 'swift-mantis' ? 4.8 : 4.3, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // Dark pupil looking toward movement direction
       ctx.fillStyle = CHIBI_INK;
       ctx.beginPath();
-      ctx.arc(ex + lookX, ey + lookY, 2.5, 0, Math.PI * 2);
+      ctx.arc(ex + lookX, ey + lookY, 2.4, 0, Math.PI * 2);
       ctx.fill();
 
-      // Tiny sparkle highlight (starlit cyan-gold when Vision >= 25)
       ctx.fillStyle = hasNightVision ? '#38bdf8' : '#ffffff';
       ctx.beginPath();
-      ctx.arc(ex + lookX - 1, ey + lookY - 1, hasNightVision ? 1.35 : 1.0, 0, Math.PI * 2);
+      ctx.arc(ex + lookX - 1, ey + lookY - 1, hasNightVision ? 1.4 : 1.0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Determined cartoon eyebrows from Tier 1+
-      if (moodTier >= 1) {
+      if (moodTier >= 1 && form !== 'forest-spirit') {
         ctx.strokeStyle = CHIBI_INK;
         ctx.lineWidth = moodTier >= 2 ? 2.4 : 2;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(ex - side * 4.2, ey - 5.2);
-        ctx.lineTo(ex + side * 3.8, ey - 2.8);
+        ctx.moveTo(ex - side * 4.2, ey - 5.0);
+        ctx.lineTo(ex + side * 3.8, ey - 2.6);
         ctx.stroke();
       }
     }
 
-    // Minimal cute mouth
+    // Species nose & mouth
+    if (form === 'stag-crab' || form === 'swift-mantis' || form === 'forest-spirit') {
+      ctx.fillStyle = form === 'stag-crab' ? '#7f1d1d' : '#1e293b';
+      ctx.beginPath();
+      ctx.arc(0, 2.4, form === 'forest-spirit' ? 2.1 : 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     ctx.strokeStyle = CHIBI_INK;
     ctx.lineWidth = 1.8;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    if (moodTier === 0) {
-      ctx.arc(0, 3.2, 2.6, 0.15 * Math.PI, 0.85 * Math.PI);
+    if (moodTier === 0 || form === 'forest-spirit') {
+      ctx.arc(0, 4.0, 2.6, 0.15 * Math.PI, 0.85 * Math.PI);
     } else {
-      ctx.arc(0, 6.2, 3.2, 1.2 * Math.PI, 1.8 * Math.PI);
+      ctx.arc(0, 6.8, 3.2, 1.2 * Math.PI, 1.8 * Math.PI);
     }
     ctx.stroke();
 
-    // Protruding Ivory Saber Fangs for Blood-Stripe Lynx & Crimson Saber-King
-    if (hasSaberFangs) {
+    // Big protruding ivory SABER FANGS for Crimson Saber-Lynx (Stage 2+ / 15pt+)
+    if (form === 'stag-crab' && stageTier >= 2) {
+      const fangLen = stageTier >= 3 ? 11.8 : 9.6;
       ctx.fillStyle = '#fefce8';
       ctx.strokeStyle = CHIBI_INK;
-      ctx.lineWidth = 1.3;
+      ctx.lineWidth = 1.4;
       for (const side of [-1, 1]) {
         ctx.beginPath();
-        ctx.moveTo(side * 2.2, 4.5);
-        ctx.lineTo(side * 4.4, 4.5);
-        ctx.lineTo(side * 3.3, 9.2);
+        ctx.moveTo(side * 2.2, 4.8);
+        ctx.lineTo(side * 5.0, 4.8);
+        ctx.lineTo(side * 3.6, fangLen);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
       }
-    }
-  }
-
-  private renderBeastClaws(
-    ctx: CanvasRenderingContext2D,
-    form: CreatureForm,
-    atkTier: number,
-    isHeavyBeetle: boolean,
-    isMantis: boolean,
-    isAmbushJaws: boolean,
-  ): void {
-    const scale = atkTier >= 2 ? 1.38 : atkTier >= 1 ? 1.18 : 1.0;
-    const lenScale = isMantis ? 1.2 : 1.0;
-    const fill =
-      form === 'forest-spirit'
-        ? '#86efac'
-        : form === 'armored-beetle'
-          ? '#f59e0b'
-          : form === 'swift-mantis'
-            ? '#2dd4bf'
-            : atkTier >= 2
-              ? '#dc2626'
-              : atkTier >= 1 || isHeavyBeetle
-                ? '#e11d48'
-                : '#f97316';
-
-    for (const side of [-1, 1]) {
-      ctx.save();
-      ctx.translate(side * 16, 8.2);
-      ctx.scale(side * scale, scale * lenScale);
-      ctx.rotate(-0.22);
-
-      // Curved Forest Beast paw/claw with gleaming slash tips
-      ctx.fillStyle = fill;
-      ctx.strokeStyle = CHIBI_INK;
-      ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 6.4, 5.2, 0.15, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Three sharp claw tips (bright crimson/ivory on Lynx, amber on Pangolin)
-      ctx.fillStyle = form === 'stag-crab' || atkTier >= 1 ? '#fef3c7' : '#ffffff';
-      for (const cy of [-2.8, 0, 2.8]) {
-        ctx.beginPath();
-        ctx.moveTo(4.2, cy - 1.1);
-        ctx.lineTo(8.5, cy + 0.5);
-        ctx.lineTo(4.2, cy + 1.2);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
-
-      // Golden / lime edge glint on Apex or Ambush Jaws
-      if (atkTier >= 2 || isAmbushJaws) {
-        ctx.strokeStyle = isAmbushJaws ? '#a3e635' : '#fde047';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(0, 0, 6.8, -0.6, 0.9);
-        ctx.stroke();
-      }
-      ctx.restore();
     }
   }
 
@@ -1097,16 +1345,15 @@ export class CrabRenderer {
     ctx.strokeStyle = isBloodTint ? 'rgba(251, 113, 133, 0.85)' : 'rgba(253, 224, 71, 0.88)';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.arc(0, -1, 35, 0, Math.PI * 2);
+    ctx.arc(0, -1, 34, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Clean cartoon bubble shine arc
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.68)';
     ctx.lineWidth = 2.5;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(0, -1, 30, -Math.PI * 0.78, -Math.PI * 0.56);
+    ctx.arc(0, -1, 29, -Math.PI * 0.78, -Math.PI * 0.56);
     ctx.stroke();
     ctx.restore();
   }

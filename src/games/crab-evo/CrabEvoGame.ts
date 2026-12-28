@@ -81,7 +81,27 @@ import type {
   WeatherKind,
   XpGem,
 } from './types';
+import { HYBRID_SPECIES_CATALOG, SPECIES_CATALOG, getSpeciesStage } from './species';
 import { generateForestWorld, getBiomeAt } from './world';
+
+export type SandboxPresetId =
+  | 'proto'
+  | 'offense-10'
+  | 'offense-15'
+  | 'offense-30'
+  | 'defense-10'
+  | 'defense-15'
+  | 'defense-30'
+  | 'agility-10'
+  | 'agility-15'
+  | 'agility-30'
+  | 'forest-10'
+  | 'forest-15'
+  | 'forest-30'
+  | 'fusion-heavy-beetle'
+  | 'fusion-mantis-raid'
+  | 'fusion-thorn-symbiosis'
+  | 'fusion-phantom-swarm';
 
 export interface CrabGameCallbacks {
   onPhaseChange: (phase: CrabPhase, summary: CrabRunSummary, choices?: EvoCard[]) => void;
@@ -491,7 +511,16 @@ export class CrabEvoGame {
         : null;
 
     if (prevForm !== nextForm) {
-      this.spawnFloat(this.playerX, this.playerY - 48, '生物型態進化！', '#a5f3fc');
+      const stage = getSpeciesStage(nextForm, this.stats.pathPoints[nextPrimaryPath]);
+      const sp = SPECIES_CATALOG[nextForm];
+      this.particles.emitRing(this.playerX, this.playerY, sp.palette.primary, 74, 0.55);
+      this.particles.emitBurst(this.playerX, this.playerY, sp.palette.accent, 26, 70, 220, 2.5, 5.5, 0.5);
+      this.spawnFloat(
+        this.playerX,
+        this.playerY - 48,
+        `✨ 進化！${sp.speciesZh}・${stage.nameZh}`,
+        '#fde047',
+      );
       this.audio.playLevelUp();
     }
 
@@ -506,10 +535,24 @@ export class CrabEvoGame {
         : null;
 
     if (unlockedFusion) {
-      this.spawnFloat(this.playerX, this.playerY - 58, '✦ 融合技能解鎖！', '#f472b6');
+      const hyb = HYBRID_SPECIES_CATALOG[unlockedFusion as keyof typeof HYBRID_SPECIES_CATALOG];
+      this.particles.emitRing(this.playerX, this.playerY, '#f472b6', 88, 0.65);
+      this.spawnFloat(
+        this.playerX,
+        this.playerY - 58,
+        `✦ 融合進化！${hyb ? hyb.speciesZh : '融合技能解鎖'}`,
+        '#f472b6',
+      );
       this.audio.playVictory();
     } else if (unlockedApex) {
-      this.spawnFloat(this.playerX, this.playerY - 52, 'APEX 主動技解鎖！', '#fbbf24');
+      const stage = getSpeciesStage(nextForm, this.stats.pathPoints[nextPrimaryPath]);
+      this.particles.emitRing(this.playerX, this.playerY, '#fbbf24', 82, 0.6);
+      this.spawnFloat(
+        this.playerX,
+        this.playerY - 52,
+        `★ 終極蛻變！${stage.nameZh}`,
+        '#fbbf24',
+      );
     } else if (unlockedSynergy) {
       this.spawnFloat(this.playerX, this.playerY - 46, '共鳴啟動！', '#fde047');
       this.audio.playVictory();
@@ -1335,6 +1378,224 @@ export class CrabEvoGame {
       '🧪 實測召喚：獵人巡邏＋捕獸夾（無法攻擊・零經驗）',
       '#fca5a5',
     );
+    this.render();
+  }
+
+  /**
+   * Sandbox helper: adjust any of the 12 core stats live (add +5 or jump to 15/30 tier)
+   * and immediately redraw the evolved creature form on canvas.
+   */
+  debugAdjustStat(statId: CoreStatId, value: number, mode: 'add' | 'target' = 'add'): void {
+    if (this.phase !== 'playing' && this.phase !== 'paused') return;
+    const prevForm = getCreatureForm(this.stats);
+    const cur = this.stats.statPoints[statId];
+    const delta = mode === 'target' ? Math.max(0, value - cur) : Math.max(0, value);
+    if (delta > 0) {
+      addStatPoints(this.stats, statId, delta);
+      this.syncPermanentAllies();
+    }
+    const nextForm = getCreatureForm(this.stats);
+    const nextPrimary = getDominantPath(this.stats);
+    const stage = getSpeciesStage(nextForm, this.stats.pathPoints[nextPrimary]);
+    const sp = SPECIES_CATALOG[nextForm];
+    this.audio.playClick();
+    this.particles.emitRing(this.playerX, this.playerY, sp.palette.primary, 68, 0.45);
+    this.spawnFloat(
+      this.playerX,
+      this.playerY - 42,
+      prevForm !== nextForm
+        ? `✨ 形態變更：${sp.speciesZh}・${stage.nameZh}`
+        : `🧪 ${sp.speciesZh}（${statId} ${this.stats.statPoints[statId]}）`,
+      '#fde047',
+    );
+    this.render();
+    this.callbacks.onHudUpdate(this.getSummary(), this.loop.getFps());
+  }
+
+  /**
+   * Sandbox helper: apply any of the 4 stackable environmental organ adaptations immediately.
+   */
+  debugApplyEnvCard(
+    cardId: 'eco-fur' | 'eco-sweat' | 'eco-vision' | 'eco-perception',
+    times = 1,
+  ): void {
+    if (this.phase !== 'playing' && this.phase !== 'paused') return;
+    for (let i = 0; i < Math.max(1, times); i++) {
+      applyEvolutionCard(this.stats, cardId);
+    }
+    this.audio.playClick();
+    this.particles.emitRing(this.playerX, this.playerY, '#38bdf8', 58, 0.4);
+    this.spawnFloat(
+      this.playerX,
+      this.playerY - 38,
+      `🧪 環境適應強化（毛${this.stats.coldAdapt}/汗${this.stats.heatAdapt}/視${this.stats.vision}/感${this.stats.perception}）`,
+      '#a5f3fc',
+    );
+    this.render();
+    this.callbacks.onHudUpdate(this.getSummary(), this.loop.getFps());
+  }
+
+  /**
+   * Sandbox helper: switch immediately into any single-path 10/15/30pt Forest Beast stage
+   * or 40pt Dual-Path Hybrid Fusion form (preserving environmental organs).
+   */
+  debugApplyPresetBuild(preset: SandboxPresetId): void {
+    if (this.phase !== 'playing' && this.phase !== 'paused') return;
+    const prevEnv = {
+      coldAdapt: this.stats.coldAdapt,
+      heatAdapt: this.stats.heatAdapt,
+      vision: this.stats.vision,
+      perception: this.stats.perception,
+    };
+    const next = createBaseCrabStats();
+    next.coldAdapt = prevEnv.coldAdapt;
+    next.heatAdapt = prevEnv.heatAdapt;
+    next.vision = prevEnv.vision;
+    next.perception = prevEnv.perception;
+
+    const grants: Array<[CoreStatId, number]> = (() => {
+      switch (preset) {
+        case 'proto':
+          return [];
+        case 'offense-10':
+          return [['attack', 10]];
+        case 'offense-15':
+          return [['attack', 15]];
+        case 'offense-30':
+          return [
+            ['attack', 15],
+            ['crit', 10],
+            ['lifesteal', 5],
+          ];
+        case 'defense-10':
+          return [['defense', 10]];
+        case 'defense-15':
+          return [['defense', 15]];
+        case 'defense-30':
+          return [
+            ['defense', 15],
+            ['hp', 10],
+            ['shieldRate', 5],
+          ];
+        case 'agility-10':
+          return [['moveSpeed', 10]];
+        case 'agility-15':
+          return [['moveSpeed', 15]];
+        case 'agility-30':
+          return [
+            ['moveSpeed', 15],
+            ['attackRange', 10],
+            ['attackSpeed', 5],
+          ];
+        case 'forest-10':
+          return [['friendship', 10]];
+        case 'forest-15':
+          return [['friendship', 15]];
+        case 'forest-30':
+          return [
+            ['friendship', 15],
+            ['regen', 10],
+            ['stealth', 5],
+          ];
+        case 'fusion-heavy-beetle':
+          return [
+            ['attack', 25],
+            ['defense', 15],
+          ];
+        case 'fusion-mantis-raid':
+          return [
+            ['attack', 25],
+            ['moveSpeed', 15],
+          ];
+        case 'fusion-thorn-symbiosis':
+          return [
+            ['defense', 25],
+            ['friendship', 15],
+          ];
+        case 'fusion-phantom-swarm':
+          return [
+            ['moveSpeed', 25],
+            ['friendship', 15],
+          ];
+      }
+    })();
+
+    for (const [statId, pts] of grants) {
+      addStatPoints(next, statId, pts);
+    }
+    next.hp = next.maxHp;
+    this.stats = next;
+    this.allies = [];
+    this.skillCooldown = 0;
+    this.secondarySkillCooldown = 0;
+    this.syncPermanentAllies();
+
+    const form = getCreatureForm(this.stats);
+    const primary = getDominantPath(this.stats);
+    const sp = SPECIES_CATALOG[form];
+    const stage = getSpeciesStage(form, this.stats.pathPoints[primary]);
+    const hyb = this.stats.fusionSkill
+      ? HYBRID_SPECIES_CATALOG[this.stats.fusionSkill as keyof typeof HYBRID_SPECIES_CATALOG]
+      : null;
+
+    this.audio.playVictory();
+    this.particles.emitRing(this.playerX, this.playerY, hyb ? hyb.palette.primary : sp.palette.primary, 82, 0.6);
+    this.particles.emitBurst(this.playerX, this.playerY, '#fde047', 24, 70, 220, 2.5, 5.5, 0.5);
+    this.spawnFloat(
+      this.playerX,
+      this.playerY - 46,
+      hyb
+        ? `✦ 實測變身：${hyb.speciesZh}`
+        : `✨ 實測變身：${sp.speciesZh}・${stage.nameZh}`,
+      '#fde047',
+    );
+    this.render();
+    this.callbacks.onHudUpdate(this.getSummary(), this.loop.getFps());
+  }
+
+  /**
+   * Sandbox helper: immediately resumes gameplay, spawns nearby targets if needed,
+   * resets cooldowns, and fires either a specific organ skill or the current Primary/Fusion skill.
+   */
+  debugCastSkillNow(statId?: CoreStatId): void {
+    if (this.phase === 'paused') {
+      this.resume();
+    }
+    if (this.phase !== 'playing') return;
+
+    const nearby = this.enemies.filter(
+      (e) => Math.hypot(e.x - this.playerX, e.y - this.playerY) <= 280,
+    ).length;
+    if (nearby < 3) {
+      this.spawnEnemyWave();
+    }
+
+    this.skillCooldown = 0;
+    this.secondarySkillCooldown = 0;
+    if (statId) {
+      const isApex = this.stats.statPoints[statId] >= 30 || this.stats.isApexSkill;
+      this.executeOrganSkill(statId, isApex);
+    } else {
+      this.triggerActiveSkill();
+    }
+    this.callbacks.onHudUpdate(this.getSummary(), this.loop.getFps());
+  }
+
+  debugResetCooldowns(): void {
+    if (this.phase !== 'playing' && this.phase !== 'paused') return;
+    this.skillCooldown = 0;
+    this.secondarySkillCooldown = 0;
+    this.audio.playClick();
+    this.spawnFloat(this.playerX, this.playerY - 34, '⚡ 技能冷卻已重置！', '#fde047');
+    this.callbacks.onHudUpdate(this.getSummary(), this.loop.getFps());
+  }
+
+  debugSpawnTargetWave(): void {
+    if (this.phase !== 'playing' && this.phase !== 'paused') return;
+    this.spawnEnemyWave();
+    this.audio.playClick();
+    this.spawnFloat(this.playerX, this.playerY - 34, '👾 已召喚測試野怪波！', '#86efac');
+    this.render();
   }
 
   private getEffectiveWeather(): WeatherKind {

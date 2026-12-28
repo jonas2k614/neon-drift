@@ -367,6 +367,7 @@ export function renderPlaytestHudHtml(
   const toolsHtml = toolsExpanded
     ? `
       <div class="pt-tools">
+        <button class="pt-btn" id="pt-lab">${isZh ? '📚技能總覽' : '📚Skill Lab'}</button>
         <button class="pt-btn" id="pt-lvl">LVL+</button>
         <button class="pt-btn" id="pt-gene">${isZh ? '基因+1' : 'Gene+1'}</button>
         <button class="pt-btn" id="pt-ice">${isZh ? '❄️冰原' : '❄️Ice'}</button>
@@ -396,6 +397,225 @@ export function renderPlaytestHudHtml(
       ${diffHtml}
       ${organChips.length > 0 ? `<div class="pt-organs">${organChips.join('')}</div>` : ''}
       ${toolsHtml}
+    </div>
+  `;
+}
+
+export type SkillLabTab = 'forms' | 'stats' | 'env';
+
+/**
+ * Renders the In-Game Evolution & Skill Overview / Live Testing Sandbox modal.
+ * Players can browse all 4 Forest Beast species (10/15/30pt), 4 Fusion Hybrids (40pt),
+ * all 12 core stats & organ active skills, and all 4 stackable environmental organs,
+ * and morph or cast any skill live during gameplay.
+ */
+export function renderSkillLabHtml(
+  s: CrabRunSummary,
+  locale: HubLocale,
+  activeTab: SkillLabTab,
+  godMode: boolean,
+): string {
+  const isZh = locale === 'zh-TW';
+  const primary = s.dominantPath;
+  const primaryPts = s.pathPoints[primary];
+  const sp = SPECIES_CATALOG[s.creatureForm];
+  const stage = getSpeciesStage(s.creatureForm, primaryPts);
+  const hyb = s.fusionSkill
+    ? HYBRID_SPECIES_CATALOG[s.fusionSkill as keyof typeof HYBRID_SPECIES_CATALOG]
+    : null;
+
+  const currentFormLabel = hyb
+    ? `✦ ${isZh ? hyb.speciesZh : hyb.speciesEn}`
+    : s.creatureForm === 'proto'
+      ? isZh
+        ? sp.speciesZh
+        : sp.speciesEn
+      : isZh
+        ? `${sp.speciesZh}・${stage.nameZh}`
+        : `${sp.speciesEn} · ${stage.nameEn}`;
+
+  const primarySkillLabel = s.fusionSkill
+    ? `✦ ${isZh ? FUSION_LABEL[s.fusionSkill]?.zh : FUSION_LABEL[s.fusionSkill]?.en}`
+    : `${s.isApexSkill ? '★ ' : ''}${isZh ? SKILL_LABEL[s.primarySkillStat].zh : SKILL_LABEL[s.primarySkillStat].en}`;
+
+  let tabContentHtml = '';
+
+  if (activeTab === 'forms') {
+    const speciesCards = (
+      [
+        { path: 'offense', form: 'stag-crab' },
+        { path: 'defense', form: 'armored-beetle' },
+        { path: 'agility', form: 'swift-mantis' },
+        { path: 'forest', form: 'forest-spirit' },
+      ] as const
+    )
+      .map(({ path, form }) => {
+        const spec = SPECIES_CATALOG[form];
+        const color = PATH_COLORS[path];
+        const st0 = spec.stages[0];
+        const st1 = spec.stages[1];
+        const st2 = spec.stages[2];
+        const isCurrent = s.creatureForm === form && !s.fusionSkill;
+        return `
+          <div class="lab-item ${isCurrent ? 'active' : ''}" style="border-color:${color}66;">
+            <div class="lab-item-head">
+              <span style="color:${color};font-weight:900;">${isZh ? spec.speciesZh : spec.speciesEn}</span>
+              <span class="lab-item-meta">${isZh ? PATH_META[path].zh : PATH_META[path].en} (${s.pathPoints[path]}pt)</span>
+            </div>
+            <div class="lab-item-desc">${isZh ? spec.silhouetteZh : spec.silhouetteEn}</div>
+            <div class="lab-actions">
+              <button class="lab-btn" data-lab-preset="${path}-10">10pt ${isZh ? st0.nameZh : st0.nameEn}</button>
+              <button class="lab-btn" data-lab-preset="${path}-15">15pt ${isZh ? st1.nameZh : st1.nameEn}</button>
+              <button class="lab-btn lab-btn-apex" data-lab-preset="${path}-30">30pt ${isZh ? st2.nameZh : st2.nameEn}</button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    const fusionCards = (
+      ['heavy-beetle', 'mantis-raid', 'thorn-symbiosis', 'phantom-swarm'] as const
+    )
+      .map((synId) => {
+        const h = HYBRID_SPECIES_CATALOG[synId];
+        const fl = FUSION_LABEL[synId];
+        const isCurrent = s.fusionSkill === synId;
+        return `
+          <div class="lab-item ${isCurrent ? 'active' : ''}" style="border-color:${h.palette.primary}77;">
+            <div class="lab-item-head">
+              <span style="color:${h.palette.primary};font-weight:900;">✦ ${isZh ? h.speciesZh : h.speciesEn}</span>
+              <span class="lab-item-meta">${isZh ? fl.zh : fl.en} (40pt)</span>
+            </div>
+            <div class="lab-item-desc">${isZh ? h.silhouetteZh : h.silhouetteEn}</div>
+            <div class="lab-actions">
+              <button class="lab-btn lab-btn-apex" data-lab-preset="fusion-${synId}">${isZh ? '✦ 變身(40pt)' : '✦ Morph 40pt'}</button>
+              <button class="lab-btn lab-btn-cast" data-lab-preset-cast="fusion-${synId}">${isZh ? '⚡ 變身並試放' : '⚡ Morph & Cast'}</button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    tabContentHtml = `
+      <div class="lab-section-title">${isZh ? '單路線森林百獸（10 / 15 / 30 點三階段外型）' : 'Single-Path Forest Beasts (10 / 15 / 30pt)'}</div>
+      ${speciesCards}
+      <div class="lab-section-title">${isZh ? '雙路線融合亞種（40 點融合技能＆外型）' : 'Dual-Path Hybrid Subspecies (40pt Fusion)'}</div>
+      ${fusionCards}
+    `;
+  } else if (activeTab === 'stats') {
+    const paths: EvoPath[] = ['offense', 'defense', 'agility', 'forest'];
+    tabContentHtml = paths
+      .map((path) => {
+        const color = PATH_COLORS[path];
+        const rows = PATH_STATS[path]
+          .map((statId) => {
+            const pts = s.statPoints[statId];
+            const m = STAT_META[statId];
+            const sk = SKILL_LABEL[statId];
+            const tierBadge =
+              pts >= 30
+                ? `<span class="evo-threshold-pill tier2">★30 ${isZh ? m.t30Zh : m.t30En}</span>`
+                : pts >= 15
+                  ? `<span class="evo-threshold-pill tier1">✓15 ${isZh ? m.t15Zh : m.t15En}</span>`
+                  : `<span class="evo-threshold-pill tier0">${pts}/15</span>`;
+            return `
+              <div class="lab-stat-row">
+                <div class="lab-stat-top">
+                  <span><strong>${isZh ? m.zh : m.en}</strong> (${pts}pt) · <em style="color:#fde68a;font-style:normal;">${isZh ? sk.zh : sk.en}</em></span>
+                  ${tierBadge}
+                </div>
+                <div class="lab-stat-sub">${
+                  isZh
+                    ? `15覺醒：${m.t15Zh} ｜ 30蛻變：${m.t30Zh}`
+                    : `15: ${m.t15En} | 30: ${m.t30En}`
+                }</div>
+                <div class="lab-actions">
+                  <button class="lab-btn" data-lab-stat="${statId}" data-lab-val="5" data-lab-mode="add">+5</button>
+                  <button class="lab-btn" data-lab-stat="${statId}" data-lab-val="15" data-lab-mode="target">→15</button>
+                  <button class="lab-btn lab-btn-apex" data-lab-stat="${statId}" data-lab-val="30" data-lab-mode="target">→30</button>
+                  <button class="lab-btn lab-btn-cast" data-lab-cast="${statId}">${isZh ? '⚡試放' : '⚡Cast'}</button>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+        return `
+          <div class="lab-item" style="border-color:${color}66;">
+            <div class="lab-item-head">
+              <span style="color:${color};font-weight:900;">${isZh ? PATH_META[path].zh : PATH_META[path].en}</span>
+              <span class="lab-item-meta">${s.pathPoints[path]} pt</span>
+            </div>
+            ${rows}
+          </div>
+        `;
+      })
+      .join('');
+  } else {
+    const envItems = [
+      { cardId: 'eco-fur', val: s.coldAdapt, org: ENV_ORGAN_VISUALS[0] },
+      { cardId: 'eco-sweat', val: s.heatAdapt, org: ENV_ORGAN_VISUALS[1] },
+      { cardId: 'eco-vision', val: s.vision, org: ENV_ORGAN_VISUALS[2] },
+      { cardId: 'eco-perception', val: s.perception, org: ENV_ORGAN_VISUALS[3] },
+    ]
+      .map(
+        ({ cardId, val, org }) => `
+          <div class="lab-item">
+            <div class="lab-item-head">
+              <span style="color:#a5f3fc;font-weight:900;">${isZh ? org.nameZh : org.nameEn}</span>
+              <span class="lab-item-meta">${val} / 100</span>
+            </div>
+            <div class="lab-item-desc">${isZh ? org.visualCueZh : org.visualCueEn}</div>
+            <div class="lab-actions">
+              <button class="lab-btn" data-lab-env="${cardId}" data-lab-times="1">+25</button>
+              <button class="lab-btn lab-btn-apex" data-lab-env="${cardId}" data-lab-times="3">${isZh ? '直達滿級 75+' : 'Max 75+'}</button>
+            </div>
+          </div>
+        `,
+      )
+      .join('');
+
+    tabContentHtml = `
+      <div class="lab-section-title">${isZh ? '可疊加環境器官外觀（套用於任意物種）' : 'Stackable Environmental Organs'}</div>
+      ${envItems}
+      <div class="lab-section-title">${isZh ? '即時實戰測試工具' : 'Live Combat Sandbox Tools'}</div>
+      <div class="lab-item">
+        <div class="lab-actions">
+          <button class="lab-btn lab-btn-cast" id="lab-act-wave">${isZh ? '👾 召喚野怪波' : '👾 Spawn Wave'}</button>
+          <button class="lab-btn lab-btn-apex" id="lab-act-cd">${isZh ? '⚡ 重置冷卻' : '⚡ Reset CD'}</button>
+          <button class="lab-btn" id="lab-act-hunter">${isZh ? '🎯 召喚獵人' : '🎯 Hunter'}</button>
+          <button class="lab-btn" id="lab-act-boss">${isZh ? '👑 召喚首領' : '👑 Boss'}</button>
+          <button class="lab-btn" id="lab-act-wth">${isZh ? '🌤️ 切換氣候' : '🌤️ Weather'}</button>
+          <button class="lab-btn" id="lab-act-night">${isZh ? '🌙 切換日夜' : '🌙 Day/Night'}</button>
+          <button class="lab-btn ${godMode ? 'lab-btn-apex' : ''}" id="lab-act-god">${isZh ? (godMode ? '🛡️ 無敵：開' : '🛡️ 無敵：關') : godMode ? '🛡️ God: ON' : '🛡️ God: OFF'}</button>
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="card card-nature skill-lab-card">
+      <div class="title-block">
+        <h2 class="crab-title" style="font-size:20px;">📚 ${isZh ? '升級技能總覽＆即時實測' : 'Skill Overview & Live Lab'}</h2>
+      </div>
+      <div class="lab-current-bar">
+        <div class="lab-current-line">
+          <span>${isZh ? '目前形態' : 'Form'}：<strong>${currentFormLabel}</strong></span>
+          <span>${isZh ? '主招' : 'Skill'}：<strong>${primarySkillLabel}</strong></span>
+        </div>
+        <div class="lab-actions" style="margin-top:5px;">
+          <button class="lab-btn lab-btn-cast" id="lab-cast-current">${isZh ? '⚡ 立刻試放當前主招' : '⚡ Cast Primary Skill'}</button>
+          <button class="lab-btn" data-lab-preset="proto">${isZh ? '🔄 重置回原初幼體' : '🔄 Reset Proto'}</button>
+        </div>
+      </div>
+      <div class="lab-tabs">
+        <button class="lab-tab ${activeTab === 'forms' ? 'on' : ''}" data-lab-tab="forms">${isZh ? '物種與融合' : 'Species'}</button>
+        <button class="lab-tab ${activeTab === 'stats' ? 'on' : ''}" data-lab-tab="stats">${isZh ? '12項升級技' : '12 Skills'}</button>
+        <button class="lab-tab ${activeTab === 'env' ? 'on' : ''}" data-lab-tab="env">${isZh ? '環境＆實戰' : 'Env & Test'}</button>
+      </div>
+      <div class="lab-scroll">
+        ${tabContentHtml}
+      </div>
+      <button class="btn btn-nature" id="btn-close-lab">${isZh ? '▶ 返回遊戲繼續實測' : '▶ Back to Game'}</button>
     </div>
   `;
 }

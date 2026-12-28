@@ -1,16 +1,26 @@
 import { I18n, SafeStorage } from '../../engine';
 import type { HubLocale, HubMountContext, MiniGameEntry, MiniGameHandle } from '../../hub/types';
 import { CrabEvoGame } from './CrabEvoGame';
+import type { SandboxPresetId } from './CrabEvoGame';
 import { DIFFICULTY_ORDER, getDifficultyConfig, isValidDifficulty } from './difficulty';
 import { PATH_COLORS } from './evolution';
 import {
   renderForestKingGuideHtml,
   renderPauseEvolutionPanelHtml,
   renderPlaytestHudHtml,
+  renderSkillLabHtml,
 } from './guide';
+import type { SkillLabTab } from './guide';
 import { CRAB_LOCALES } from './locales';
 import type { CrabTextKey } from './locales';
-import type { CrabPhase, CrabRunSummary, CrabSaveData, DifficultyId, EvoCard } from './types';
+import type {
+  CoreStatId,
+  CrabPhase,
+  CrabRunSummary,
+  CrabSaveData,
+  DifficultyId,
+  EvoCard,
+} from './types';
 
 const DEFAULT_SAVE: CrabSaveData = {
   bestTime: 0,
@@ -44,6 +54,8 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
   let lastSummary: CrabRunSummary | null = null;
   let activeChoices: EvoCard[] = [];
   let showGuide = false;
+  let showSkillLab = false;
+  let skillLabTab: SkillLabTab = 'forms';
   let playtestMode = Boolean(saveData.playtestMode);
   let playtestToolsExpanded = false;
   let destroyed = false;
@@ -239,6 +251,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
           </div>
           <div class="hud-badges">
             <span class="badge badge-nature" style="color:${pathColor};border-color:${pathColor};">${formName}${primaryPts > 0 ? ` ${primaryPts}` : ''}</span>
+            <button class="hud-playtest-btn" id="btn-skill-lab-hud" aria-label="Skill Overview & Test" title="升級技能總覽與實測">📚</button>
             <button class="hud-playtest-btn ${playtestMode ? 'on' : ''}" id="btn-playtest-hud" aria-label="Playtest Mode" title="實測模式">🧪</button>
             <button class="hud-pause-btn hud-pause-nature" id="btn-pause" aria-label="Pause">II</button>
           </div>
@@ -280,7 +293,26 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       </button>
     `;
 
-    document.getElementById('btn-pause')?.addEventListener('click', () => game.pause());
+    const openSkillLab = () => {
+      ctx.audio.playClick();
+      showSkillLab = true;
+      showGuide = false;
+      if (game.getPhase() === 'playing') {
+        game.pause();
+      } else {
+        renderUI(game.getPhase());
+      }
+    };
+
+    document.getElementById('btn-pause')?.addEventListener('click', () => {
+      showSkillLab = false;
+      game.pause();
+    });
+    document.getElementById('btn-skill-lab-hud')?.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      openSkillLab();
+    });
     document.getElementById('btn-playtest-hud')?.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       e.preventDefault();
@@ -300,6 +332,11 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     };
     bindPt('pt-toggle-tools', () => {
       playtestToolsExpanded = !playtestToolsExpanded;
+    });
+    document.getElementById('pt-lab')?.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      openSkillLab();
     });
     bindPt('pt-lvl', () => game.debugForceLevelUp());
     bindPt('pt-gene', () => game.debugGrantSpeciesLeapGene());
@@ -397,7 +434,11 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
   };
 
   const renderUI = (phase: CrabPhase) => {
+    if (phase === 'menu' || phase === 'gameover' || phase === 'victory') {
+      showSkillLab = false;
+    }
     if (phase === 'playing') {
+      showSkillLab = false;
       ctx.hudEl.classList.remove('hidden');
       ctx.overlayEl.classList.add('hidden');
       renderDebugPanel();
@@ -415,6 +456,132 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
         ctx.audio.playClick();
         showGuide = false;
         renderUI(phase);
+      });
+      return;
+    }
+
+    if (showSkillLab && phase === 'paused') {
+      const s = game.getSummary();
+      lastSummary = s;
+      const locale = ctx.getSharedSettings().locale;
+      ctx.overlayEl.innerHTML = renderSkillLabHtml(
+        s,
+        locale,
+        skillLabTab,
+        game.getDebugOptions().godMode,
+      );
+
+      ctx.overlayEl.querySelectorAll<HTMLButtonElement>('[data-lab-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tab = btn.dataset.labTab as SkillLabTab | undefined;
+          if (tab) {
+            ctx.audio.playClick();
+            skillLabTab = tab;
+            renderUI(phase);
+          }
+        });
+      });
+
+      ctx.overlayEl.querySelectorAll<HTMLButtonElement>('[data-lab-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const preset = btn.dataset.labPreset as SandboxPresetId | undefined;
+          if (preset) {
+            game.debugApplyPresetBuild(preset);
+            renderUI(phase);
+          }
+        });
+      });
+
+      ctx.overlayEl.querySelectorAll<HTMLButtonElement>('[data-lab-preset-cast]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const preset = btn.dataset.labPresetCast as SandboxPresetId | undefined;
+          if (preset) {
+            game.debugApplyPresetBuild(preset);
+            showSkillLab = false;
+            game.debugCastSkillNow();
+          }
+        });
+      });
+
+      ctx.overlayEl.querySelectorAll<HTMLButtonElement>('[data-lab-stat]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const statId = btn.dataset.labStat as CoreStatId | undefined;
+          const val = Number(btn.dataset.labVal ?? '5');
+          const mode = (btn.dataset.labMode === 'target' ? 'target' : 'add') as 'add' | 'target';
+          if (statId) {
+            game.debugAdjustStat(statId, val, mode);
+            renderUI(phase);
+          }
+        });
+      });
+
+      ctx.overlayEl.querySelectorAll<HTMLButtonElement>('[data-lab-cast]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const statId = btn.dataset.labCast as CoreStatId | undefined;
+          showSkillLab = false;
+          game.debugCastSkillNow(statId);
+        });
+      });
+
+      ctx.overlayEl.querySelectorAll<HTMLButtonElement>('[data-lab-env]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const cardId = btn.dataset.labEnv as
+            | 'eco-fur'
+            | 'eco-sweat'
+            | 'eco-vision'
+            | 'eco-perception'
+            | undefined;
+          const times = Number(btn.dataset.labTimes ?? '1');
+          if (cardId) {
+            game.debugApplyEnvCard(cardId, times);
+            renderUI(phase);
+          }
+        });
+      });
+
+      document.getElementById('lab-cast-current')?.addEventListener('click', () => {
+        showSkillLab = false;
+        game.debugCastSkillNow();
+      });
+      document.getElementById('lab-act-wave')?.addEventListener('click', () => {
+        game.debugSpawnTargetWave();
+        showSkillLab = false;
+        game.resume();
+      });
+      document.getElementById('lab-act-cd')?.addEventListener('click', () => {
+        game.debugResetCooldowns();
+        renderUI(phase);
+      });
+      document.getElementById('lab-act-hunter')?.addEventListener('click', () => {
+        showSkillLab = false;
+        game.resume();
+        game.debugSpawnHunterNow();
+      });
+      document.getElementById('lab-act-boss')?.addEventListener('click', () => {
+        showSkillLab = false;
+        game.resume();
+        game.debugSpawnBossNow();
+      });
+      document.getElementById('lab-act-wth')?.addEventListener('click', () => {
+        showSkillLab = false;
+        game.resume();
+        game.debugCycleWeather();
+      });
+      document.getElementById('lab-act-night')?.addEventListener('click', () => {
+        showSkillLab = false;
+        game.resume();
+        game.debugToggleDayNight();
+      });
+      document.getElementById('lab-act-god')?.addEventListener('click', () => {
+        const cur = game.getDebugOptions();
+        game.setDebugOptions({ godMode: !cur.godMode });
+        renderDebugPanel();
+        renderUI(phase);
+      });
+      document.getElementById('btn-close-lab')?.addEventListener('click', () => {
+        ctx.audio.playClick();
+        showSkillLab = false;
+        game.resume();
       });
       return;
     }
@@ -560,12 +727,16 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
 
     if (phase === 'paused') {
       const s = lastSummary ?? game.getSummary();
+      const isZh = ctx.getSharedSettings().locale === 'zh-TW';
       const statusPanelHtml = renderPauseEvolutionPanelHtml(s, ctx.getSharedSettings().locale);
       ctx.overlayEl.innerHTML = `
         <div class="card card-nature pause-card">
           <div class="title-block"><h2 class="crab-title" style="font-size:22px;">${i18n.t('paused')}</h2></div>
           ${statusPanelHtml}
           <button class="btn btn-nature" id="btn-resume">${i18n.t('resume')}</button>
+          <button class="btn btn-secondary playtest-menu-toggle on" id="btn-skill-lab-pause">${
+            isZh ? '📚 升級技能總覽＆即時實測' : '📚 Skill Overview & Live Lab'
+          }</button>
           <div class="btn-row">
             <button class="btn btn-secondary" id="btn-guide">${guideBtnLabel}</button>
             <button class="btn btn-secondary" id="btn-restart">${i18n.t('restart')}</button>
@@ -574,6 +745,11 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
         </div>
       `;
       document.getElementById('btn-resume')?.addEventListener('click', () => game.resume());
+      document.getElementById('btn-skill-lab-pause')?.addEventListener('click', () => {
+        ctx.audio.playClick();
+        showSkillLab = true;
+        renderUI(phase);
+      });
       document.getElementById('btn-guide')?.addEventListener('click', () => {
         ctx.audio.playClick();
         showGuide = true;

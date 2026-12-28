@@ -721,5 +721,87 @@ describe('Forest King World & Game Guide', () => {
     );
     expect(playtestHtml).toContain('id="pt-hunter"');
     expect(playtestHtml).toContain('🎯獵人');
+    expect(playtestHtml).toContain('id="pt-lab"');
+  });
+
+  it('renders In-Game Skill Overview & Live Lab across forms, 12 stats/skills, and env tabs', async () => {
+    const { renderSkillLabHtml } = await import('../src/games/crab-evo/guide');
+    const base = createBaseCrabStats();
+    const summary = {
+      difficulty: 'normal' as const,
+      survivalTime: 45,
+      kills: 8,
+      level: 3,
+      levelCap: 12,
+      speciesLeapGenes: 0,
+      dominantPath: 'offense' as const,
+      secondaryPath: null,
+      activeSynergy: null,
+      fusionSkill: null,
+      creatureForm: 'stag-crab' as const,
+      isApexSkill: false,
+      overdriveStacks: 0,
+      bossDefeated: false,
+      endlessMode: false,
+      hp: 100,
+      maxHp: 100,
+      barrierShield: 0,
+      xp: 0,
+      xpNeeded: 30,
+      skillCooldown: 0,
+      skillMaxCooldown: 6.5,
+      primarySkillStat: 'attack' as const,
+      secondarySkillStat: null,
+      secondarySkillCooldown: 0,
+      secondarySkillMaxCooldown: 8,
+      stealthTimer: 0,
+      fortressTimer: 0,
+      frenzyTimer: 0,
+      flightTimer: 0,
+      ambushStacks: 0,
+      hasWings: false,
+      bossHpRatio: null,
+      activeBossTier: null,
+      weather: 'normal' as const,
+      weatherTimer: 0,
+      forecastWeather: null,
+      forecastCountdown: 0,
+      biome: 'forest' as const,
+      nightFactor: 0,
+      heatStunTimer: 0,
+      chillSlowTimer: 0,
+      coldAdapt: 25,
+      heatAdapt: 0,
+      vision: 0,
+      perception: 0,
+      pathPoints: { ...base.pathPoints, offense: 15 },
+      statPoints: { ...base.statPoints, attack: 15 },
+    };
+
+    const formsHtml = renderSkillLabHtml(summary, 'zh-TW', 'forms', false);
+    expect(formsHtml).toContain('緋爪劍齒山貓');
+    expect(formsHtml).toContain('岩鱗穿山甲');
+    expect(formsHtml).toContain('疾翼蒼風飛鼯');
+    expect(formsHtml).toContain('古木森靈鹿');
+    expect(formsHtml).toContain('熔甲劍齒戰獅');
+    expect(formsHtml).toContain('data-lab-preset="offense-30"');
+    expect(formsHtml).toContain('data-lab-preset-cast="fusion-heavy-beetle"');
+
+    const statsHtml = renderSkillLabHtml(summary, 'zh-TW', 'stats', false);
+    expect(statsHtml).toContain('巨鉗裂地');
+    expect(statsHtml).toContain('血顎噬咬');
+    expect(statsHtml).toContain('萬針齊射');
+    expect(statsHtml).toContain('古樹綻放');
+    expect(statsHtml).toContain('data-lab-cast="attack"');
+    expect(statsHtml).toContain('data-lab-stat="moveSpeed"');
+
+    const envHtml = renderSkillLabHtml(summary, 'zh-TW', 'env', true);
+    expect(envHtml).toContain('厚實毛皮');
+    expect(envHtml).toContain('發達汗腺');
+    expect(envHtml).toContain('林間視力');
+    expect(envHtml).toContain('嗅覺感知');
+    expect(envHtml).toContain('data-lab-env="eco-fur"');
+    expect(envHtml).toContain('id="lab-act-wave"');
+    expect(envHtml).toContain('無敵：開');
   });
 });
