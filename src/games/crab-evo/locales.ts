@@ -91,7 +91,16 @@ export type CrabTextKey =
   | 'card_eco-worldRate_name'
   | 'card_eco-worldRate_desc'
   | 'card_eco-magnet_name'
-  | 'card_eco-magnet_desc';
+  | 'card_eco-magnet_desc'
+  | 'difficultyLabel'
+  | 'diff_relaxed'
+  | 'diff_normal'
+  | 'diff_hard'
+  | 'diff_king'
+  | 'diff_relaxed_desc'
+  | 'diff_normal_desc'
+  | 'diff_hard_desc'
+  | 'diff_king_desc';
 
 export const CRAB_LOCALES: Record<HubLocale, Record<CrabTextKey, string>> = {
   'zh-TW': {
@@ -186,6 +195,15 @@ export const CRAB_LOCALES: Record<HubLocale, Record<CrabTextKey, string>> = {
     'card_eco-worldRate_desc': '樹木果實再生與貓頭鷹出現率 +30%',
     'card_eco-magnet_name': '環境：森海磁場',
     'card_eco-magnet_desc': '經驗拾取範圍 +28 並立即吸取周圍散落經驗',
+    difficultyLabel: '通關難度',
+    diff_relaxed: '休閒',
+    diff_normal: '標準',
+    diff_hard: '狂野',
+    diff_king: '王者',
+    diff_relaxed_desc: '怪血 75% · 傷害 72% · 經驗 125%（輕鬆通關）',
+    diff_normal_desc: '怪血 100% · 傷害 100% · 經驗 100%（標準平衡）',
+    diff_hard_desc: '怪血 135% · 首領 140% · 傷害 130%（高壓狩獵）',
+    diff_king_desc: '怪血 175% · 首領 185% · 傷害 160%（極限王者）',
   },
   en: {
     title: 'FOREST KING',
@@ -279,5 +297,14 @@ export const CRAB_LOCALES: Record<HubLocale, Record<CrabTextKey, string>> = {
     'card_eco-worldRate_desc': '+30% faster fruit regrowth & owl spawns',
     'card_eco-magnet_name': 'World: Forest Magnet',
     'card_eco-magnet_desc': '+28 gem pickup radius & pulls nearby gems now',
+    difficultyLabel: 'DIFFICULTY',
+    diff_relaxed: 'Relaxed',
+    diff_normal: 'Normal',
+    diff_hard: 'Wild',
+    diff_king: 'King',
+    diff_relaxed_desc: 'HP 75% · DMG 72% · XP 125% (Casual Clear)',
+    diff_normal_desc: 'HP 100% · DMG 100% · XP 100% (Balanced)',
+    diff_hard_desc: 'HP 135% · Boss 140% · DMG 130% (Intense)',
+    diff_king_desc: 'HP 175% · Boss 185% · DMG 160% (Apex Trial)',
   },
 };

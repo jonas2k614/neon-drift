@@ -1,0 +1,598 @@
+import { hasSynergy } from '../evolution';
+import type { CrabStats, Enemy, ForestAlly, MossDecoy } from '../types';
+import { CHIBI_INK, SHADOW_COLOR } from './types';
+
+/**
+ * Minimalist Q-style chibi renderer for all enemies, 3 bosses, forest allies, and moss decoys.
+ * Uses clean bold outlines, 2-tone cel shading, squash-and-stretch, and distinct silhouettes.
+ */
+export class CreatureRenderer {
+  renderEnemyShadow(ctx: CanvasRenderingContext2D, e: Enemy): void {
+    const r = e.radius;
+    const isAir = e.kind === 'hornet';
+    ctx.save();
+    ctx.translate(e.x, e.y + (isAir ? r * 1.15 : r * 0.68));
+    ctx.fillStyle = isAir ? 'rgba(20, 38, 22, 0.22)' : SHADOW_COLOR;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 0.95, r * 0.48, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  renderEnemy(ctx: CanvasRenderingContext2D, e: Enemy, survivalTime: number): void {
+    ctx.save();
+    ctx.translate(e.x, e.y);
+
+    const bob = Math.sin(e.wobble) * 1.8;
+    const sx = 1 + Math.sin(e.wobble) * 0.055;
+    const sy = 1 - Math.sin(e.wobble) * 0.055;
+    const facingLeft = e.vx < -5;
+    const isHit = e.hitFlash > 0.22;
+
+    // Status aura ring beneath/around marked or vulnerable foes
+    if (e.markedTimer > 0 || e.vulnerableTimer > 0) {
+      ctx.strokeStyle = e.markedTimer > 0 ? '#a3e635' : '#ef4444';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, bob, e.radius + 4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.translate(0, bob);
+    ctx.scale(facingLeft ? -sx : sx, sy);
+
+    if (e.kind === 'mite') {
+      this.drawMite(ctx, e.radius, isHit);
+    } else if (e.kind === 'hornet') {
+      this.drawHornet(ctx, e.radius, isHit, survivalTime);
+    } else if (e.kind === 'beetle-brute') {
+      this.drawBeetleBrute(ctx, e.radius, isHit);
+    } else if (e.kind === 'elite-venom') {
+      this.drawEliteVenom(ctx, e.radius, isHit, survivalTime);
+    } else if (e.bossTier === 1) {
+      this.drawBossMireLeviathan(ctx, e.radius, isHit);
+    } else if (e.bossTier === 2) {
+      this.drawBossVenomMatriarch(ctx, e.radius, isHit, survivalTime);
+    } else {
+      this.drawBossCanopyTyrant(ctx, e.radius, isHit, survivalTime);
+    }
+
+    ctx.restore();
+
+    // Clean rounded HP bar for Brute / Elite / Boss
+    if (e.kind === 'beetle-brute' || e.kind === 'elite-venom' || e.kind === 'boss') {
+      const bw = Math.max(30, e.radius * 1.65);
+      const bh = e.kind === 'boss' ? 6 : 4.5;
+      const by = -e.radius - 13;
+      ctx.fillStyle = 'rgba(20, 30, 22, 0.72)';
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(-bw * 0.5, by, bw, bh, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      const ratio = Math.max(0, Math.min(1, e.hp / Math.max(1, e.maxHp)));
+      ctx.fillStyle = e.kind === 'boss' ? '#f59e0b' : e.kind === 'elite-venom' ? '#34d399' : '#ef4444';
+      if (ratio > 0) {
+        ctx.beginPath();
+        ctx.roundRect(-bw * 0.5 + 1, by + 1, Math.max(2, (bw - 2) * ratio), bh - 2, 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  private drawMite(ctx: CanvasRenderingContext2D, r: number, isHit: boolean): void {
+    // Cute round moss puffball with 2 tiny leaf antennae
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-4, -r * 0.7);
+    ctx.lineTo(-7, -r * 1.15);
+    ctx.moveTo(4, -r * 0.7);
+    ctx.lineTo(7, -r * 1.15);
+    ctx.stroke();
+
+    ctx.fillStyle = isHit ? '#ffffff' : '#65a30d';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, r * 0.88, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Cel highlight
+    if (!isHit) {
+      ctx.fillStyle = '#a3e635';
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.25, -r * 0.3, r * 0.35, r * 0.2, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    this.drawSimpleEyes(ctx, r * 0.28, -r * 0.05, 3.1, '#ffffff', false);
+  }
+
+  private drawHornet(ctx: CanvasRenderingContext2D, r: number, isHit: boolean, t: number): void {
+    const flap = Math.sin(t * 36) * 0.32;
+
+    // Translucent flapping wings on back
+    ctx.save();
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.75)';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 1.6;
+    ctx.save();
+    ctx.translate(-3, -r * 0.65);
+    ctx.rotate(-0.45 + flap);
+    ctx.beginPath();
+    ctx.ellipse(-4, -4, r * 0.65, r * 0.34, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+
+    // Tiny sharp stinger at back-left
+    ctx.fillStyle = CHIBI_INK;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.9, 1);
+    ctx.lineTo(-r * 1.45, 3);
+    ctx.lineTo(-r * 0.85, 5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Plump oval yellow body
+    ctx.fillStyle = isHit ? '#ffffff' : '#facc15';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.1, r * 0.85, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2 crisp dark-brown stripes clipped inside body
+    if (!isHit) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.05, r * 0.8, 0, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.fillStyle = '#292524';
+      ctx.fillRect(-r * 0.65, -r, r * 0.3, r * 2);
+      ctx.fillRect(-r * 0.12, -r, r * 0.28, r * 2);
+      ctx.restore();
+    }
+
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.1, r * 0.85, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Fierce cute eyes near front-right
+    this.drawSimpleEyes(ctx, r * 0.22, -r * 0.12, 2.7, '#ffffff', true, r * 0.45);
+  }
+
+  private drawBeetleBrute(ctx: CanvasRenderingContext2D, r: number, isHit: boolean): void {
+    // Bold curved front rhino horn (facing right)
+    ctx.fillStyle = isHit ? '#ffffff' : '#9333ea';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.65, -3);
+    ctx.quadraticCurveTo(r * 1.35, -3, r * 1.25, -r * 0.65);
+    ctx.quadraticCurveTo(r * 0.95, -2, r * 0.72, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Chunky purple rounded carapace
+    ctx.fillStyle = isHit ? '#ffffff' : '#6b21a8';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, r * 0.88, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    if (!isHit) {
+      // Subtle gloss + shell seam
+      ctx.fillStyle = '#a855f7';
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.2, -r * 0.32, r * 0.38, r * 0.18, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(30, 43, 31, 0.55)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.88, 0);
+      ctx.lineTo(r * 0.22, 0);
+      ctx.stroke();
+    }
+
+    this.drawSimpleEyes(ctx, r * 0.16, 0, 3.0, '#fef08a', true, r * 0.28);
+  }
+
+  private drawEliteVenom(ctx: CanvasRenderingContext2D, r: number, isHit: boolean, t: number): void {
+    const pulse = 1 + Math.sin(t * 7) * 0.12;
+
+    // Subtle emerald glow ring
+    ctx.strokeStyle = 'rgba(52, 211, 153, 0.55)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Horn
+    ctx.fillStyle = isHit ? '#ffffff' : '#4ade80';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.7, -4);
+    ctx.lineTo(r * 1.28, -9);
+    ctx.lineTo(r * 0.8, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Plump emerald beetle shell
+    ctx.fillStyle = isHit ? '#ffffff' : '#059669';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, r * 0.9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 3 glowing lime poison sacs on back
+    if (!isHit) {
+      const sacs = [
+        { x: -r * 0.42, y: -r * 0.2, s: 5.2 },
+        { x: -r * 0.18, y: r * 0.28, s: 4.4 },
+        { x: -r * 0.02, y: -r * 0.36, s: 4.0 },
+      ];
+      for (const sac of sacs) {
+        ctx.fillStyle = '#a3e635';
+        ctx.strokeStyle = CHIBI_INK;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(sac.x, sac.y, sac.s * pulse, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    this.drawSimpleEyes(ctx, r * 0.17, 0, 3.3, '#fde047', true, r * 0.3);
+  }
+
+  private drawBossMireLeviathan(ctx: CanvasRenderingContext2D, r: number, isHit: boolean): void {
+    // 3:00 森海巨顎領主 — Chunky terracotta armored jaw monster
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.8;
+
+    // Main heavy plated carapace first
+    ctx.fillStyle = isHit ? '#ffffff' : '#9a3412';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, r * 0.86, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 2 clean armor ridge arcs + gloss
+    if (!isHit) {
+      ctx.fillStyle = '#c2410c';
+      ctx.beginPath();
+      ctx.ellipse(0, -r * 0.28, r * 0.62, r * 0.24, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fb923c';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.15, r * 0.64, Math.PI * 1.18, Math.PI * 1.82);
+      ctx.stroke();
+    }
+
+    // Twin oversized curved front mandibles IN FRONT of body so silhouette reads unmistakably!
+    ctx.fillStyle = isHit ? '#ffffff' : '#ea580c';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.6;
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side * r * 0.56, r * 0.62);
+      ctx.scale(side, 1);
+      ctx.rotate(-0.2);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.36, 0.35, Math.PI * 1.8);
+      ctx.lineTo(1, 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    this.drawSimpleEyes(ctx, r * 0.34, -r * 0.04, 5.4, '#fde047', true);
+  }
+
+  private drawBossVenomMatriarch(
+    ctx: CanvasRenderingContext2D,
+    r: number,
+    isHit: boolean,
+    t: number,
+  ): void {
+    // 6:00 毒霧棘皇蛛 — Plump deep-violet chibi spider queen
+    ctx.lineCap = 'round';
+
+    // 4 clean curved cartoon spider legs per side
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        const a = -0.7 + i * 0.45 + Math.sin(t * 7 + i) * 0.08;
+        ctx.beginPath();
+        ctx.moveTo(side * r * 0.55, (i - 1.5) * 9);
+        ctx.quadraticCurveTo(
+          side * r * 1.15,
+          (i - 1.5) * 12 - 6,
+          side * r * 1.28,
+          (i - 1.5) * 14 + Math.sin(a) * 6,
+        );
+        ctx.strokeStyle = CHIBI_INK;
+        ctx.lineWidth = 5.5;
+        ctx.stroke();
+        ctx.strokeStyle = isHit ? '#ffffff' : '#7e22ce';
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+      }
+    }
+
+    // Round violet body
+    ctx.fillStyle = isHit ? '#ffffff' : '#581c87';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 0.94, r * 0.9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing lavender poison spots on back
+    if (!isHit) {
+      ctx.fillStyle = '#c084fc';
+      const spots = [
+        { x: -r * 0.3, y: -r * 0.36, s: 5.5 },
+        { x: r * 0.28, y: -r * 0.34, s: 4.5 },
+        { x: 0, y: -r * 0.52, s: 4 },
+      ];
+      for (const sp of spots) {
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, sp.s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Spider queen eyes (2 main glowing eyes + 2 cute outer mini-eyes)
+    this.drawSimpleEyes(ctx, r * 0.26, r * 0.18, 5.0, '#f0abfc', true);
+    ctx.fillStyle = '#f0abfc';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 1.4;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(side * r * 0.52, r * 0.22, 2.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  private drawBossCanopyTyrant(
+    ctx: CanvasRenderingContext2D,
+    r: number,
+    isHit: boolean,
+    t: number,
+  ): void {
+    // 9:00 蒼穹古樹暴君 — Ancient bark beetle king with moss shoulders, amber core & gold crown
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.8;
+
+    // Antler branches
+    ctx.fillStyle = isHit ? '#ffffff' : '#78350f';
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(side * r * 0.45, -r * 0.55);
+      ctx.lineTo(side * r * 0.95, -r * 1.1);
+      ctx.lineTo(side * r * 0.65, -r * 0.25);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Woody bark main torso
+    ctx.fillStyle = isHit ? '#ffffff' : '#6c4923';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, r * 0.92, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    if (!isHit) {
+      // Moss shoulder tufts placed cleanly at outer shoulders (separate paths so no line crosses face!)
+      ctx.fillStyle = '#65a30d';
+      ctx.lineWidth = 2;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(side * r * 0.84, -r * 0.08, r * 0.26, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Glowing pulsing amber core on chest
+      const coreR = r * (0.22 + Math.sin(t * 5) * 0.03);
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(0, r * 0.38, coreR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fef9c3';
+      ctx.beginPath();
+      ctx.arc(-2, r * 0.34, coreR * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Golden Crown on top
+    ctx.fillStyle = '#fde047';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-14, -r * 0.72);
+    ctx.lineTo(-16, -r * 1.08);
+    ctx.lineTo(-6, -r * 0.88);
+    ctx.lineTo(0, -r * 1.18);
+    ctx.lineTo(6, -r * 0.88);
+    ctx.lineTo(16, -r * 1.08);
+    ctx.lineTo(14, -r * 0.72);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    this.drawSimpleEyes(ctx, r * 0.3, -r * 0.14, 5.4, '#fde047', true);
+  }
+
+  private drawSimpleEyes(
+    ctx: CanvasRenderingContext2D,
+    spacing: number,
+    cy: number,
+    eyeR: number,
+    sclera: string,
+    angryBrows: boolean,
+    centerOffsetX = 0,
+  ): void {
+    for (const side of [-1, 1]) {
+      const ex = centerOffsetX + side * spacing;
+      ctx.fillStyle = sclera;
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(ex, cy, eyeR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Crisp dark pupil centered nicely with tiny white sparkle
+      const px = ex + (centerOffsetX > 0 ? eyeR * 0.18 : 0);
+      ctx.fillStyle = CHIBI_INK;
+      ctx.beginPath();
+      ctx.arc(px, cy + eyeR * 0.05, eyeR * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(px - eyeR * 0.22, cy - eyeR * 0.2, Math.max(0.9, eyeR * 0.22), 0, Math.PI * 2);
+      ctx.fill();
+
+      // Angry V-eyebrows drawn cleanly ABOVE the eye top so they never clip pupils!
+      if (angryBrows) {
+        ctx.strokeStyle = CHIBI_INK;
+        ctx.lineWidth = Math.max(1.8, eyeR * 0.42);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(ex - side * eyeR * 0.85, cy - eyeR * 1.38);
+        ctx.lineTo(ex + side * eyeR * 0.9, cy - eyeR * 0.92);
+        ctx.stroke();
+      }
+    }
+  }
+
+  renderAlly(
+    ctx: CanvasRenderingContext2D,
+    ally: ForestAlly,
+    stats: CrabStats,
+    survivalTime: number,
+  ): void {
+    const thornSymbiosis = hasSynergy(stats, 'thorn-symbiosis');
+    const hover = Math.sin(survivalTime * 8 + ally.id) * 1.8;
+
+    ctx.save();
+    ctx.translate(ally.x, ally.y);
+
+    // Contact shadow
+    ctx.fillStyle = 'rgba(20, 38, 22, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(0, ally.radius + 3, ally.radius * 0.85, ally.radius * 0.42, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.translate(0, hover);
+
+    if (thornSymbiosis) {
+      ctx.strokeStyle = '#a3e635';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const a = (k * Math.PI) / 5 + survivalTime * 3;
+        const r = k % 2 === 0 ? ally.radius + 5 : ally.radius + 1;
+        if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    }
+
+    // Mini flapping wings
+    ctx.fillStyle = 'rgba(236, 253, 245, 0.72)';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 1.2;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(side * (ally.radius * 0.72), -ally.radius * 0.55, 5, 2.8, side * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Cute round chibi beetle buddy body
+    ctx.fillStyle = ally.tint;
+    ctx.strokeStyle = ally.elite ? '#fde047' : CHIBI_INK;
+    ctx.lineWidth = ally.elite ? 2.4 : 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, ally.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Cute dot eyes
+    ctx.fillStyle = CHIBI_INK;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(side * 3, -1, 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  renderMossDecoy(ctx: CanvasRenderingContext2D, decoy: MossDecoy): void {
+    const ratio = Math.max(0.25, decoy.life / decoy.maxLife);
+    ctx.save();
+    ctx.translate(decoy.x, decoy.y);
+    ctx.globalAlpha = ratio;
+
+    // Shadow
+    ctx.fillStyle = SHADOW_COLOR;
+    ctx.beginPath();
+    ctx.ellipse(0, 10, 15, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cute leafy decoy substitute doll
+    ctx.fillStyle = '#4ade80';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 15, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Twin sprout ears
+    ctx.fillStyle = '#84cc16';
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(side * 5, -12, 4.5, 2.5, side * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Smiling ^_^ eyes so player immediately recognizes friendly taunt decoy
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 1.8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(-5, -1, 2.5, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(5, -1, 2.5, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}

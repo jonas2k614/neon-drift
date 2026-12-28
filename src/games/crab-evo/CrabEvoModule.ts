@@ -1,17 +1,20 @@
 import { I18n, SafeStorage } from '../../engine';
 import type { HubLocale, HubMountContext, MiniGameEntry, MiniGameHandle } from '../../hub/types';
 import { CrabEvoGame } from './CrabEvoGame';
+import { DIFFICULTY_ORDER, getDifficultyConfig, isValidDifficulty } from './difficulty';
 import { PATH_COLORS } from './evolution';
 import { renderForestKingGuideHtml, renderPauseEvolutionPanelHtml } from './guide';
 import { CRAB_LOCALES } from './locales';
 import type { CrabTextKey } from './locales';
-import type { CrabPhase, CrabRunSummary, CrabSaveData, EvoCard } from './types';
+import type { CrabPhase, CrabRunSummary, CrabSaveData, DifficultyId, EvoCard } from './types';
 
 const DEFAULT_SAVE: CrabSaveData = {
   bestTime: 0,
   bestKills: 0,
   clears: 0,
   totalRuns: 0,
+  difficulty: 'normal',
+  clearedDifficulties: [],
 };
 
 function formatTime(sec: number): string {
@@ -21,12 +24,15 @@ function formatTime(sec: number): string {
 }
 
 function loadCrabSave(): CrabSaveData {
-  return new SafeStorage<CrabSaveData>('crab-evo-save', 1, DEFAULT_SAVE).load();
+  const loaded = new SafeStorage<CrabSaveData>('crab-evo-save', 1, DEFAULT_SAVE).load();
+  if (!isValidDifficulty(loaded.difficulty)) loaded.difficulty = 'normal';
+  if (!Array.isArray(loaded.clearedDifficulties)) loaded.clearedDifficulties = [];
+  return loaded;
 }
 
 function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
   const storage = new SafeStorage<CrabSaveData>('crab-evo-save', 1, DEFAULT_SAVE);
-  const saveData = storage.load();
+  const saveData = loadCrabSave();
   const i18n = new I18n<HubLocale, CrabTextKey>(ctx.getSharedSettings().locale, CRAB_LOCALES);
 
   let currentFps = 60;
@@ -35,34 +41,90 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
   let showGuide = false;
   let destroyed = false;
 
-  const game = new CrabEvoGame(ctx.canvas, ctx.audio, {
-    onPhaseChange: (phase, summary, choices) => {
-      if (destroyed) return;
-      lastSummary = summary;
-      activeChoices = choices ?? [];
-      renderUI(phase);
+  const game = new CrabEvoGame(
+    ctx.canvas,
+    ctx.audio,
+    {
+      onPhaseChange: (phase, summary, choices) => {
+        if (destroyed) return;
+        lastSummary = summary;
+        activeChoices = choices ?? [];
+        renderUI(phase);
+      },
+      onHudUpdate: (summary, fps) => {
+        if (destroyed) return;
+        currentFps = fps;
+        lastSummary = summary;
+        renderHud(summary);
+        renderDebugPanel();
+      },
+      onRunFinished: (summary) => {
+        saveData.totalRuns += 1;
+        if (summary.survivalTime > saveData.bestTime) {
+          saveData.bestTime = Math.floor(summary.survivalTime);
+        }
+        if (summary.kills > saveData.bestKills) {
+          saveData.bestKills = summary.kills;
+        }
+        if (summary.bossDefeated) {
+          saveData.clears += 1;
+          if (!saveData.clearedDifficulties.includes(summary.difficulty)) {
+            saveData.clearedDifficulties.push(summary.difficulty);
+          }
+        }
+        storage.save(saveData);
+      },
     },
-    onHudUpdate: (summary, fps) => {
-      if (destroyed) return;
-      currentFps = fps;
-      lastSummary = summary;
-      renderHud(summary);
-      renderDebugPanel();
-    },
-    onRunFinished: (summary) => {
-      saveData.totalRuns += 1;
-      if (summary.survivalTime > saveData.bestTime) {
-        saveData.bestTime = Math.floor(summary.survivalTime);
-      }
-      if (summary.kills > saveData.bestKills) {
-        saveData.bestKills = summary.kills;
-      }
-      if (summary.bossDefeated) {
-        saveData.clears += 1;
-      }
-      storage.save(saveData);
-    },
-  });
+    saveData.difficulty,
+  );
+
+  const selectDifficulty = (diffId: DifficultyId, phase: CrabPhase) => {
+    ctx.audio.playClick();
+    saveData.difficulty = diffId;
+    storage.save(saveData);
+    game.setDifficulty(diffId);
+    renderUI(phase);
+  };
+
+  const renderDifficultySelector = () => {
+    const active = saveData.difficulty;
+    const activeCfg = getDifficultyConfig(active);
+    const pills = DIFFICULTY_ORDER.map((id) => {
+      const cfg = getDifficultyConfig(id);
+      const isSelected = id === active;
+      const cleared = saveData.clearedDifficulties.includes(id);
+      return `
+        <button
+          class="diff-pill ${isSelected ? 'active' : ''}"
+          data-diff-id="${id}"
+          style="--diff-color:${cfg.color};"
+          type="button"
+        >
+          <span>${i18n.t(`diff_${id}` as CrabTextKey)}${cleared ? ' ✓' : ''}</span>
+        </button>
+      `;
+    }).join('');
+
+    return `
+      <div class="diff-box">
+        <div class="diff-header">
+          <span class="diff-title">${i18n.t('difficultyLabel')}</span>
+          <span class="diff-current" style="color:${activeCfg.color};">${i18n.t(`diff_${active}` as CrabTextKey)}</span>
+        </div>
+        <div class="diff-pills">${pills}</div>
+        <div class="diff-desc">${i18n.t(`diff_${active}_desc` as CrabTextKey)}</div>
+      </div>
+    `;
+  };
+
+  const bindDifficultySelector = (phase: CrabPhase) => {
+    ctx.overlayEl.querySelectorAll<HTMLButtonElement>('[data-diff-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.diffId;
+        if (isValidDifficulty(id)) selectDifficulty(id, phase);
+      });
+    });
+  };
 
   const renderHud = (s: CrabRunSummary) => {
     const xpPct = Math.min(100, Math.round((s.xp / Math.max(1, s.xpNeeded)) * 100));
@@ -75,6 +137,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     const pathColor = s.creatureForm === 'proto' ? '#94d2bd' : PATH_COLORS[s.dominantPath];
     const primaryPts = s.pathPoints[s.dominantPath];
     const formName = i18n.t(`form_${s.creatureForm}` as CrabTextKey);
+    const diffCfg = getDifficultyConfig(s.difficulty);
 
     const secReady = s.secondarySkillCooldown <= 0.05;
     const secColor = s.secondaryPath ? PATH_COLORS[s.secondaryPath] : '#fde047';
@@ -90,51 +153,58 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       : '';
 
     const synBadge = s.fusionSkill
-      ? `<span class="badge" style="color:#f472b6;border-color:#f472b6;font-size:10px;">✦ ${i18n.t(`fusion_${s.fusionSkill}` as CrabTextKey)}</span>`
+      ? `<span class="badge badge-nature" style="color:#f472b6;border-color:#f472b6;">✦ ${i18n.t(`fusion_${s.fusionSkill}` as CrabTextKey)}</span>`
       : s.activeSynergy
-        ? `<span class="badge" style="color:#fde047;border-color:#fde047;font-size:10px;">★ ${i18n.t(`syn_${s.activeSynergy}` as CrabTextKey)}</span>`
+        ? `<span class="badge badge-nature" style="color:#fde047;border-color:#fde047;">★ ${i18n.t(`syn_${s.activeSynergy}` as CrabTextKey)}</span>`
         : '';
 
     const weatherBadge =
       s.weather === 'cold'
-        ? `<span class="badge" style="color:#38bdf8;border-color:#38bdf8;">❄️ 寒流 ${Math.ceil(s.weatherTimer)}s</span>`
+        ? `<span class="badge badge-nature" style="color:#38bdf8;border-color:#38bdf8;">❄️ 寒流 ${Math.ceil(s.weatherTimer)}s</span>`
         : s.weather === 'heat'
-          ? `<span class="badge" style="color:#fb923c;border-color:#fb923c;">🔥 熱浪 ${Math.ceil(s.weatherTimer)}s</span>`
+          ? `<span class="badge badge-nature" style="color:#fb923c;border-color:#fb923c;">🔥 熱浪 ${Math.ceil(s.weatherTimer)}s</span>`
           : '';
 
     const statusBadges = [
       weatherBadge,
-      s.overdriveStacks > 0 ? `<span class="badge" style="color:#f43f5e;border-color:#f43f5e;">超限 x${s.overdriveStacks}</span>` : '',
-      s.barrierShield > 0 ? `<span class="badge" style="color:#fbbf24;border-color:#fbbf24;">🛡️ ${s.barrierShield}</span>` : '',
-      s.frenzyTimer > 0 ? `<span class="badge" style="color:#fb923c;border-color:#fb923c;">飽食+30%</span>` : '',
-      s.flightTimer > 0 ? `<span class="badge" style="color:#38bdf8;border-color:#38bdf8;">飛空 ${s.flightTimer.toFixed(1)}s</span>` : '',
-      s.ambushStacks > 0 ? `<span class="badge" style="color:#84cc16;border-color:#84cc16;">伏擊</span>` : '',
+      s.overdriveStacks > 0 ? `<span class="badge badge-nature" style="color:#fda4af;border-color:#f43f5e;">超限 x${s.overdriveStacks}</span>` : '',
+      s.barrierShield > 0 ? `<span class="badge badge-nature" style="color:#fde68a;border-color:#fbbf24;">🛡️ ${s.barrierShield}</span>` : '',
+      s.frenzyTimer > 0 ? `<span class="badge badge-nature" style="color:#fed7aa;border-color:#fb923c;">飽食+30%</span>` : '',
+      s.flightTimer > 0 ? `<span class="badge badge-nature" style="color:#bae6fd;border-color:#38bdf8;">飛空 ${s.flightTimer.toFixed(1)}s</span>` : '',
+      s.ambushStacks > 0 ? `<span class="badge badge-nature" style="color:#d9f99d;border-color:#84cc16;">伏擊</span>` : '',
     ].join('');
 
     ctx.hudEl.innerHTML = `
-      <div class="hud-row">
-        <div class="hud-score-box">
-          <div class="crab-timer">${formatTime(s.survivalTime)}${s.endlessMode ? ' ∞' : ' / 9:00'}</div>
-          <div class="hud-sub">${i18n.t('level')} ${s.level} · ${i18n.t('kills')} ${s.kills}</div>
+      <div class="crab-hud-panel">
+        <div class="hud-row">
+          <div class="hud-score-box">
+            <div class="crab-timer">⏱ ${formatTime(s.survivalTime)}${s.endlessMode ? ' ∞' : ' / 9:00'}</div>
+            <div class="crab-hud-sub">Lv.${s.level} · ${i18n.t('kills')} ${s.kills} · <span style="color:${diffCfg.color};">${i18n.t(`diff_${s.difficulty}` as CrabTextKey)}</span></div>
+          </div>
+          <div class="hud-badges">
+            <span class="badge badge-nature" style="color:${pathColor};border-color:${pathColor};">${formName}${primaryPts > 0 ? ` ${primaryPts}` : ''}</span>
+            <button class="hud-pause-btn hud-pause-nature" id="btn-pause" aria-label="Pause">II</button>
+          </div>
         </div>
-        <div class="hud-badges">
-          <span class="badge" style="color:${pathColor};border-color:${pathColor};">${formName}${primaryPts > 0 ? ` ${primaryPts}` : ''}</span>
-          <button class="hud-pause-btn" id="btn-pause" aria-label="Pause">II</button>
+
+        <div class="crab-bars">
+          <div class="bar-track bar-track-nature">
+            <div class="bar-fill-hp" style="width:${hpPct}%"></div>
+            <span class="bar-label-inline">HP ${s.hp} / ${s.maxHp}</span>
+          </div>
+          <div class="bar-track bar-track-sm bar-track-nature">
+            <div class="bar-fill-xp" style="width:${xpPct}%"></div>
+          </div>
         </div>
       </div>
 
       ${synBadge || statusBadges ? `<div class="hud-badges" style="flex-wrap:wrap;">${synBadge}${statusBadges}</div>` : ''}
 
-      <div class="crab-bars">
-        <div class="bar-track"><div class="bar-fill-hp" style="width:${hpPct}%"></div></div>
-        <div class="bar-track bar-track-sm"><div class="bar-fill-xp" style="width:${xpPct}%"></div></div>
-      </div>
-
       ${
         s.bossHpRatio !== null
           ? `<div class="boss-banner">
-              <div class="boss-label">${i18n.t(`bossName_${s.activeBossTier ?? 1}` as CrabTextKey)}</div>
-              <div class="bar-track"><div class="bar-fill-boss" style="width:${Math.round(s.bossHpRatio * 100)}%"></div></div>
+              <div class="boss-label">👑 ${i18n.t(`bossName_${s.activeBossTier ?? 1}` as CrabTextKey)}</div>
+              <div class="bar-track bar-track-nature"><div class="bar-fill-boss" style="width:${Math.round(s.bossHpRatio * 100)}%"></div></div>
             </div>`
           : ''
       }
@@ -142,7 +212,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       ${secSkillHtml}
 
       <button
-        class="skill-fab ${skillReady ? 'ready' : 'cooling'}"
+        class="skill-fab ${skillReady ? 'ready' : 'cooling'} ${s.isApexSkill ? 'apex' : ''}"
         id="btn-active-skill"
         style="--skill-color: ${isFusion ? '#f472b6' : s.isApexSkill ? '#fbbf24' : pathColor};"
       >
@@ -256,15 +326,16 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
             <p class="game-subtitle">${i18n.t('subtitle')}</p>
           </div>
           <div class="stat-strip">
-            <div class="stat-box">
+            <div class="stat-box stat-box-nature">
               <div class="stat-label">${i18n.t('bestTime')}</div>
               <div class="stat-val" style="color:#fde047;">${formatTime(saveData.bestTime)}</div>
             </div>
-            <div class="stat-box">
+            <div class="stat-box stat-box-nature">
               <div class="stat-label">${i18n.t('clears')}</div>
               <div class="stat-val" style="color:#86efac;">${saveData.clears}</div>
             </div>
           </div>
+          ${renderDifficultySelector()}
           <div class="path-pills">
             <span class="path-pill" style="border-color:${PATH_COLORS.offense};color:${PATH_COLORS.offense};">${i18n.t('path_offense')}</span>
             <span class="path-pill" style="border-color:${PATH_COLORS.defense};color:${PATH_COLORS.defense};">${i18n.t('path_defense')}</span>
@@ -279,6 +350,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
           <p class="hint-text">${i18n.t('hintControls')}</p>
         </div>
       `;
+      bindDifficultySelector(phase);
       document.getElementById('btn-play')?.addEventListener('click', () => game.startRun());
       document.getElementById('btn-guide')?.addEventListener('click', () => {
         ctx.audio.playClick();
@@ -299,24 +371,27 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
           const name = i18n.t(`card_${card.id}_name` as CrabTextKey);
           const desc = i18n.t(`card_${card.id}_desc` as CrabTextKey);
           let progressBadge = slotLabel;
+          let isMilestone = false;
           if (card.statId) {
             const cur = s.statPoints[card.statId];
             const next = cur + 5;
             if (cur < 15 && next >= 15) {
               progressBadge = `${cur}→${next} ★${isZh ? '覺醒' : 'TIER 1'}`;
+              isMilestone = true;
             } else if (cur < 30 && next >= 30) {
               progressBadge = `${cur}→${next} ★${isZh ? '極限' : 'APEX'}`;
+              isMilestone = true;
             } else {
               progressBadge = `${cur}→${next}`;
             }
           }
           return `
-            <button class="evo-card" data-card-id="${card.id}" style="--path-color:${color};">
+            <button class="evo-card ${isMilestone ? 'milestone' : ''}" data-card-id="${card.id}" style="--path-color:${color};">
               <div class="evo-card-icon">${card.icon}</div>
               <div class="evo-card-body">
                 <div class="evo-card-head">
                   <span class="evo-card-name">${name}</span>
-                  <span class="evo-card-path" style="color:${color};">${progressBadge}</span>
+                  <span class="evo-card-path" style="color:${isMilestone ? '#fde047' : color};">${progressBadge}</span>
                 </div>
                 <div class="evo-card-desc">${desc}</div>
               </div>
@@ -374,19 +449,20 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       ctx.overlayEl.innerHTML = `
         <div class="card card-nature">
           <div class="title-block">
-            <h2 class="crab-title" style="font-size:26px;">${i18n.t('victoryTitle')}</h2>
+            <h2 class="crab-title" style="font-size:26px;">👑 ${i18n.t('victoryTitle')}</h2>
             <p class="game-subtitle">${i18n.t('victoryDesc')}</p>
           </div>
           <div class="stat-strip">
-            <div class="stat-box">
+            <div class="stat-box stat-box-nature">
               <div class="stat-label">${i18n.t('kills')}</div>
               <div class="stat-val" style="color:#fde047;">${s.kills}</div>
             </div>
-            <div class="stat-box">
+            <div class="stat-box stat-box-nature">
               <div class="stat-label">${i18n.t('level')}</div>
               <div class="stat-val" style="color:#86efac;">Lv.${s.level}</div>
             </div>
           </div>
+          ${renderDifficultySelector()}
           <button class="btn btn-nature" id="btn-endless">${i18n.t('enterEndless')}</button>
           <div class="btn-row">
             <button class="btn btn-secondary" id="btn-restart">${i18n.t('restart')}</button>
@@ -394,6 +470,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
           </div>
         </div>
       `;
+      bindDifficultySelector(phase);
       document.getElementById('btn-endless')?.addEventListener('click', () => game.continueEndless());
       document.getElementById('btn-restart')?.addEventListener('click', () => game.startRun());
       document.getElementById('btn-hub')?.addEventListener('click', () => ctx.exitToHub());
@@ -404,19 +481,21 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       <div class="card card-nature">
         <div class="title-block"><h2 class="crab-title" style="font-size:26px;">${i18n.t('gameOver')}</h2></div>
         <div class="stat-strip">
-          <div class="stat-box">
+          <div class="stat-box stat-box-nature">
             <div class="stat-label">${i18n.t('bestTime')}</div>
             <div class="stat-val" style="color:#fde047;">${formatTime(s.survivalTime)}</div>
           </div>
-          <div class="stat-box">
+          <div class="stat-box stat-box-nature">
             <div class="stat-label">${i18n.t('kills')}</div>
             <div class="stat-val" style="color:#86efac;">${s.kills}</div>
           </div>
         </div>
+        ${renderDifficultySelector()}
         <button class="btn btn-nature" id="btn-restart">${i18n.t('restart')}</button>
         <button class="btn btn-ghost" id="btn-hub">${i18n.t('hub')}</button>
       </div>
     `;
+    bindDifficultySelector(phase);
     document.getElementById('btn-restart')?.addEventListener('click', () => game.startRun());
     document.getElementById('btn-hub')?.addEventListener('click', () => ctx.exitToHub());
   };
@@ -440,14 +519,14 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
 
 export const crabEvoEntry: MiniGameEntry = {
   id: 'crab-evo',
-  accentColor: '#e05a47',
-  secondaryColor: '#5da649',
-  iconSvg: `<svg viewBox="0 0 48 48" fill="none"><ellipse cx="24" cy="26" rx="14" ry="10" fill="#e05a47" stroke="#fef3c7" stroke-width="2"/><circle cx="14" cy="14" r="5" fill="#dc2626"/><circle cx="34" cy="14" r="5" fill="#dc2626"/><circle cx="19" cy="20" r="2.5" fill="#fff"/><circle cx="29" cy="20" r="2.5" fill="#fff"/></svg>`,
-  badge: { 'zh-TW': '演化生存', en: 'FOREST KING' },
+  accentColor: '#ea5a47',
+  secondaryColor: '#60b84b',
+  iconSvg: `<svg viewBox="0 0 48 48" fill="none"><ellipse cx="24" cy="27" rx="14" ry="11" fill="#ea5a47" stroke="#1e2b1f" stroke-width="2.5"/><ellipse cx="19" cy="22" rx="4" ry="2.2" fill="rgba(255,255,255,0.35)"/><circle cx="12" cy="33" r="5" fill="#f97316" stroke="#1e2b1f" stroke-width="2.2"/><circle cx="36" cy="33" r="5" fill="#f97316" stroke="#1e2b1f" stroke-width="2.2"/><ellipse cx="19" cy="14" rx="4.5" ry="2.4" transform="rotate(-25 19 14)" fill="#84cc16" stroke="#1e2b1f" stroke-width="1.8"/><ellipse cx="29" cy="14" rx="4.5" ry="2.4" transform="rotate(25 29 14)" fill="#84cc16" stroke="#1e2b1f" stroke-width="1.8"/><circle cx="19" cy="25" r="3.4" fill="#fff" stroke="#1e2b1f" stroke-width="1.8"/><circle cx="29" cy="25" r="3.4" fill="#fff" stroke="#1e2b1f" stroke-width="1.8"/><circle cx="19.5" cy="25" r="1.7" fill="#1e2b1f"/><circle cx="29.5" cy="25" r="1.7" fill="#1e2b1f"/></svg>`,
+  badge: { 'zh-TW': 'Q版演化', en: 'FOREST KING' },
   title: { 'zh-TW': '森林之王', en: 'Forest King' },
   subtitle: {
-    'zh-TW': '12項數值驅動演化・15/30/45+蛻變・飛空與首領戰',
-    en: '12-stat organic evolution · 15/30/45+ tiers · flight & boss',
+    'zh-TW': '12項數值Q版怪物演化・4段通關難度・飛空與首領戰',
+    en: 'Q-style 12-stat monster evolution · 4 difficulties · flight & bosses',
   },
   getRecordSummary: (locale: HubLocale) => {
     const data = loadCrabSave();

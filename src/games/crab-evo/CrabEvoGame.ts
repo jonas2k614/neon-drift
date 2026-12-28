@@ -1,4 +1,5 @@
 import { GameLoop, ParticleSystem, SynthAudio, VirtualJoystick } from '../../engine';
+import { getDifficultyConfig } from './difficulty';
 import {
   PATH_COLORS,
   addStatPoints,
@@ -11,10 +12,8 @@ import {
   computeMantisMeleeBonus,
   computeOrganSkillPower,
   computeOverdriveDamageMult,
-  computePerceptionRange,
   computePermanentAllyCap,
   computeThornsDamage,
-  computeVisionClarity,
   computeWeatherPenaltyFactor,
   createBaseCrabStats,
   getCreatureForm,
@@ -29,6 +28,7 @@ import {
   rollEvolutionChoices,
   xpForNextLevel,
 } from './evolution';
+import { ForestRenderer } from './renderer/ForestRenderer';
 import type {
   Afterimage,
   BossTelegraph,
@@ -38,9 +38,11 @@ import type {
   CrabPhase,
   CrabRunSummary,
   CrabStats,
+  DifficultyId,
   Enemy,
   EnemyKind,
   EvoCard,
+  FloatingNum,
   ForestAlly,
   MapBush,
   MapFruit,
@@ -54,21 +56,12 @@ import type {
   WeatherKind,
   XpGem,
 } from './types';
-import { computeEdgeArrow, generateForestWorld } from './world';
+import { generateForestWorld } from './world';
 
 export interface CrabGameCallbacks {
   onPhaseChange: (phase: CrabPhase, summary: CrabRunSummary, choices?: EvoCard[]) => void;
   onHudUpdate: (summary: CrabRunSummary, fps: number) => void;
   onRunFinished: (summary: CrabRunSummary) => void;
-}
-
-interface FloatingNum {
-  x: number;
-  y: number;
-  text: string;
-  color: string;
-  life: number;
-  maxLife: number;
 }
 
 const FINAL_BOSS_TIME_SECONDS = 540; // 9:00 (Bosses at 3:00, 6:00, 9:00)
@@ -86,12 +79,14 @@ export class CrabEvoGame {
   private particles: ParticleSystem;
   private audio: SynthAudio;
   private callbacks: CrabGameCallbacks;
+  private renderer = new ForestRenderer();
 
   private width = 390;
   private height = 780;
   private dpr = 1;
 
   private phase: CrabPhase = 'menu';
+  private difficulty: DifficultyId = 'normal';
   private stats: CrabStats = createBaseCrabStats();
   private debug: CrabDebugOptions = { showHitboxes: false, godMode: false };
 
@@ -149,6 +144,7 @@ export class CrabEvoGame {
   private nextWeatherTimer = 34;
   private bushDwellTimer = 0;
   private bushAmbushGranted = false;
+  private inBush = false;
   private flightCooldown = 0;
   private cameraZoom = 1;
 
@@ -167,14 +163,25 @@ export class CrabEvoGame {
   private hudThrottle = 0;
   private shakeTimer = 0;
 
-  constructor(canvas: HTMLCanvasElement, audio: SynthAudio, callbacks: CrabGameCallbacks) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    audio: SynthAudio,
+    callbacks: CrabGameCallbacks,
+    initialDifficulty: DifficultyId = 'normal',
+  ) {
     this.canvas = canvas;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Could not initialize 2D canvas');
     this.ctx = ctx;
     this.audio = audio;
     this.callbacks = callbacks;
+    this.difficulty = initialDifficulty;
     this.particles = new ParticleSystem(260, 12);
+
+    const previewWorld = generateForestWorld();
+    this.bushes = previewWorld.bushes;
+    this.greatTrees = previewWorld.greatTrees;
+    this.fruits = previewWorld.fruits;
 
     this.resize();
     window.addEventListener('resize', this.resize);
@@ -191,6 +198,14 @@ export class CrabEvoGame {
       render: () => this.render(),
     });
     this.loop.start();
+  }
+
+  setDifficulty(id: DifficultyId): void {
+    this.difficulty = id;
+  }
+
+  getDifficulty(): DifficultyId {
+    return this.difficulty;
   }
 
   startRun(): void {
@@ -244,6 +259,7 @@ export class CrabEvoGame {
     this.nextWeatherTimer = 60;
     this.bushDwellTimer = 0;
     this.bushAmbushGranted = false;
+    this.inBush = false;
     this.flightCooldown = 0;
     this.cameraZoom = 1;
 
@@ -1066,6 +1082,7 @@ export class CrabEvoGame {
     const primary = getDominantPath(this.stats);
     const secondary = getSecondaryPath(this.stats);
     return {
+      difficulty: this.difficulty,
       survivalTime: this.survivalTime,
       kills: this.kills,
       level: this.level,
@@ -1365,8 +1382,10 @@ export class CrabEvoGame {
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0 && this.enemies.length < 84) {
       this.spawnEnemyWave();
-      this.spawnTimer =
+      const diff = getDifficultyConfig(this.difficulty);
+      const baseInterval =
         this.survivalTime < 60 ? 1.25 : this.survivalTime < 120 ? 0.85 : 0.42;
+      this.spawnTimer = baseInterval / diff.spawnRateMult;
     }
 
     const speedTierBonus = getStatTier(this.stats, 'attackSpeed') >= 1 ? 1.15 : 1;
@@ -1708,15 +1727,20 @@ export class CrabEvoGame {
         !decoy &&
         e.kind !== 'boss' &&
         (this.stealthTimer > 0 || e.aggroLostTimer > 0 || playerDist > detectRadius + 160);
+      const diff = getDifficultyConfig(this.difficulty);
 
       if (lostAggro) {
         const wander = Math.sin(e.wobble * 0.4 + e.id) * 1.4;
-        e.x += Math.cos(wander) * e.speed * 0.42 * dt;
-        e.y += Math.sin(wander) * e.speed * 0.42 * dt;
+        e.vx = Math.cos(wander) * e.speed * 0.42;
+        e.vy = Math.sin(wander) * e.speed * 0.42;
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
       } else {
         const chaseFactor = e.kind === 'boss' ? 1 : trackingSpeedFactor;
-        e.x += (dx / dist) * e.speed * chaseFactor * dt;
-        e.y += (dy / dist) * e.speed * chaseFactor * dt;
+        e.vx = (dx / dist) * e.speed * chaseFactor;
+        e.vy = (dy / dist) * e.speed * chaseFactor;
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
 
         if (e.kind === 'hornet' && playerDist < 290) {
           e.shootTimer -= dt;
@@ -1748,7 +1772,7 @@ export class CrabEvoGame {
 
             if (tier === 1) {
               // 3:00 森海巨顎領主：直線衝撞 ↔ 扇形地裂
-              this.bossSkillTimer = 3.5;
+              this.bossSkillTimer = 3.5 / diff.bossCadenceMult;
               if (this.bossPatternStep % 2 === 1) {
                 this.bossTelegraphs.push({
                   kind: 'charge',
@@ -1776,7 +1800,7 @@ export class CrabEvoGame {
               }
             } else if (tier === 2) {
               // 6:00 毒霧棘皇蛛：毒環爆裂(圓圈+10向毒彈) ↔ 三連追蹤毒雨＋召喚黃蜂
-              this.bossSkillTimer = 3.1;
+              this.bossSkillTimer = 3.1 / diff.bossCadenceMult;
               if (this.bossPatternStep % 2 === 1) {
                 this.bossTelegraphs.push({
                   kind: 'ring',
@@ -1800,7 +1824,7 @@ export class CrabEvoGame {
                     vx: Math.cos(shotAng) * 255,
                     vy: Math.sin(shotAng) * 255,
                     radius: 6,
-                    damage: 20,
+                    damage: Math.round(20 * diff.enemyDamageMult),
                     life: 2.2,
                     pierce: 0,
                     color: '#a855f7',
@@ -1810,6 +1834,7 @@ export class CrabEvoGame {
                 if (this.enemies.length < 78) {
                   for (let h = 0; h < 2; h++) {
                     const ha = ang + (h === 0 ? -1.1 : 1.1);
+                    const sumHp = Math.round(65 * diff.enemyHpMult);
                     this.enemies.push({
                       id: this.nextId++,
                       kind: 'hornet',
@@ -1818,10 +1843,10 @@ export class CrabEvoGame {
                       vx: 0,
                       vy: 0,
                       radius: 12,
-                      hp: 65,
-                      maxHp: 65,
-                      speed: 145,
-                      damage: 14,
+                      hp: sumHp,
+                      maxHp: sumHp,
+                      speed: 145 * diff.enemySpeedMult,
+                      damage: Math.round(14 * diff.enemyDamageMult),
                       xpValue: 8,
                       hitFlash: 0,
                       wobble: Math.random() * Math.PI * 2,
@@ -1835,7 +1860,7 @@ export class CrabEvoGame {
               }
             } else {
               // 9:00 蒼穹古樹暴君：十字裂地 → 巨型衝撞 → 古樹彈幕風暴
-              this.bossSkillTimer = 2.9;
+              this.bossSkillTimer = 2.9 / diff.bossCadenceMult;
               const mod = this.bossPatternStep % 3;
               if (mod === 1) {
                 this.bossTelegraphs.push({
@@ -1899,6 +1924,7 @@ export class CrabEvoGame {
   }
 
   private updateGems(dt: number): void {
+    const diff = getDifficultyConfig(this.difficulty);
     for (let i = this.gems.length - 1; i >= 0; i--) {
       const g = this.gems[i];
       const dx = this.playerX - g.x;
@@ -1910,7 +1936,7 @@ export class CrabEvoGame {
         g.y += (dy / dist) * 370 * dt;
       }
       if (dist <= 22) {
-        this.xp += Math.round(g.value * this.stats.xpBonus);
+        this.xp += Math.max(1, Math.round(g.value * this.stats.xpBonus * diff.xpGainMult));
         this.gems.splice(i, 1);
         this.audio.playPickup('orb');
         this.checkLevelUp();
@@ -1923,6 +1949,10 @@ export class CrabEvoGame {
     const finalAmt = Math.round(amount * vulnMult);
     enemy.hp -= finalAmt;
     enemy.hitFlash = 1;
+
+    if (isCrit) {
+      this.particles.emitBurst(enemy.x, enemy.y, '#fde047', 5, 70, 175, 3, 5, 0.28, 'spark');
+    }
 
     if (this.stats.lifesteal > 0) {
       const heal = finalAmt * this.stats.lifesteal;
@@ -1942,6 +1972,7 @@ export class CrabEvoGame {
       enemy.y - enemy.radius,
       isCrit ? `${finalAmt}!` : `${finalAmt}`,
       isCrit ? '#fde047' : '#fef3c7',
+      isCrit,
     );
   }
 
@@ -1975,13 +2006,17 @@ export class CrabEvoGame {
       enemy.x,
       enemy.y,
       enemy.kind === 'boss' ? '#f59e0b' : '#a3e635',
-      enemy.kind === 'boss' ? 36 : 9,
+      enemy.kind === 'boss' ? 30 : 8,
       50,
       200,
-      2.5,
+      3,
       5.5,
       0.45,
+      enemy.kind === 'boss' ? 'spark' : 'leaf',
     );
+    if (enemy.kind === 'boss' || enemy.kind === 'elite-venom') {
+      this.particles.emitRing(enemy.x, enemy.y, enemy.kind === 'boss' ? '#fde047' : '#34d399', 68, 0.38);
+    }
     this.gems.push({
       id: this.nextId++,
       x: enemy.x,
@@ -2184,7 +2219,8 @@ export class CrabEvoGame {
     const inBush = this.bushes.some(
       (b) => Math.hypot(this.playerX - b.x, this.playerY - b.y) <= b.radius,
     );
-    if (inBush && this.flightTimer <= 0) {
+    this.inBush = inBush && this.flightTimer <= 0;
+    if (this.inBush) {
       this.bushDwellTimer += dt;
       if (this.bushDwellTimer >= bushThreshold && !this.bushAmbushGranted) {
         this.bushAmbushGranted = true;
@@ -2245,6 +2281,7 @@ export class CrabEvoGame {
   }
 
   private spawnEnemyWave(): void {
+    const diff = getDifficultyConfig(this.difficulty);
     const endlessScale = this.endlessMode
       ? 1 + Math.max(0, this.survivalTime - FINAL_BOSS_TIME_SECONDS) / 120
       : 1;
@@ -2267,11 +2304,12 @@ export class CrabEvoGame {
         else if (roll < 0.58) kind = 'hornet';
       }
 
-      const hpScale = (1 + progress * 1.45) * endlessScale;
+      const hpScale = (1 + progress * 1.45) * endlessScale * diff.enemyHpMult;
       const baseHp = kind === 'beetle-brute' ? 88 : kind === 'hornet' ? 32 : 28;
       const speed = kind === 'hornet' ? 126 : kind === 'beetle-brute' ? 68 : 84;
       const radius = kind === 'beetle-brute' ? 21 : kind === 'hornet' ? 12 : 14;
       const damage = kind === 'beetle-brute' ? 18 : 11;
+      const hp = Math.max(10, Math.round(baseHp * hpScale));
 
       this.enemies.push({
         id: this.nextId++,
@@ -2281,10 +2319,13 @@ export class CrabEvoGame {
         vx: 0,
         vy: 0,
         radius,
-        hp: Math.round(baseHp * hpScale),
-        maxHp: Math.round(baseHp * hpScale),
-        speed: speed * (1 + Math.min(0.45, progress * 0.2)),
-        damage: Math.round(damage * (1 + progress * 0.35) * endlessScale),
+        hp,
+        maxHp: hp,
+        speed: speed * (1 + Math.min(0.45, progress * 0.2)) * diff.enemySpeedMult,
+        damage: Math.max(
+          4,
+          Math.round(damage * (1 + progress * 0.35) * endlessScale * diff.enemyDamageMult),
+        ),
         xpValue: kind === 'beetle-brute' ? 12 : 6,
         hitFlash: 0,
         wobble: Math.random() * Math.PI * 2,
@@ -2297,9 +2338,11 @@ export class CrabEvoGame {
   }
 
   private spawnEliteVenomBeetle(): void {
+    const diff = getDifficultyConfig(this.difficulty);
     this.audio.playBossSpawn();
     const ang = -Math.PI / 4;
     const spawnDist = Math.min(this.width, this.height) * 0.48;
+    const hp = Math.round(420 * diff.bossHpMult);
     this.enemies.push({
       id: this.nextId++,
       kind: 'elite-venom',
@@ -2308,10 +2351,10 @@ export class CrabEvoGame {
       vx: 0,
       vy: 0,
       radius: 27,
-      hp: 420,
-      maxHp: 420,
-      speed: 86,
-      damage: 20,
+      hp,
+      maxHp: hp,
+      speed: 86 * diff.enemySpeedMult,
+      damage: Math.round(20 * diff.enemyDamageMult),
       xpValue: 35,
       hitFlash: 0,
       wobble: 0,
@@ -2333,13 +2376,15 @@ export class CrabEvoGame {
         addStatPoints(this.stats, statId, 10);
         this.syncPermanentAllies();
         this.audio.playVictory();
-        this.particles.emitBurst(c.x, c.y, '#fde047', 26, 70, 240, 3, 6, 0.55);
-        this.spawnFloat(c.x, c.y - 24, `基因躍遷 +10！`, '#fde047');
+        this.particles.emitBurst(c.x, c.y, '#fde047', 22, 70, 240, 3.5, 6, 0.55, 'spark');
+        this.particles.emitRing(c.x, c.y, '#fde047', 60, 0.38);
+        this.spawnFloat(c.x, c.y - 24, `基因躍遷 +10！`, '#fde047', true);
       }
     }
   }
 
   private updateBossTelegraphs(dt: number): void {
+    const diff = getDifficultyConfig(this.difficulty);
     const boss = this.enemies.find((e) => e.kind === 'boss');
     for (let i = this.bossTelegraphs.length - 1; i >= 0; i--) {
       const tg = this.bossTelegraphs[i];
@@ -2361,7 +2406,9 @@ export class CrabEvoGame {
           const forward = rx * Math.cos(tg.angle) + ry * Math.sin(tg.angle);
           const lateral = Math.abs(-rx * Math.sin(tg.angle) + ry * Math.cos(tg.angle));
           if (forward >= 0 && forward <= tg.length && lateral <= tg.width * 0.5 + 14) {
-            this.applyDirectPlayerDamage(tg.bossTier === 3 ? 42 : 32);
+            this.applyDirectPlayerDamage(
+              Math.round((tg.bossTier === 3 ? 42 : 32) * diff.enemyDamageMult),
+            );
           }
         }
       } else if (tg.kind === 'cone') {
@@ -2369,28 +2416,30 @@ export class CrabEvoGame {
           tg.x + Math.cos(tg.angle) * 90,
           tg.y + Math.sin(tg.angle) * 90,
           '#ef4444',
-          24,
+          22,
           80,
           260,
-          3,
+          3.5,
           6,
           0.45,
+          'spark',
         );
         if (this.flightTimer <= 0) {
           const dx = this.playerX - tg.x;
           const dy = this.playerY - tg.y;
           const dist = Math.hypot(dx, dy);
-          let diff = Math.abs(Math.atan2(dy, dx) - tg.angle);
-          if (diff > Math.PI) diff = Math.PI * 2 - diff;
-          if (dist <= tg.length + 12 && diff <= tg.width) {
-            this.applyDirectPlayerDamage(36);
+          let diffAng = Math.abs(Math.atan2(dy, dx) - tg.angle);
+          if (diffAng > Math.PI) diffAng = Math.PI * 2 - diffAng;
+          if (dist <= tg.length + 12 && diffAng <= tg.width) {
+            this.applyDirectPlayerDamage(Math.round(36 * diff.enemyDamageMult));
           }
         }
       } else if (tg.kind === 'ring') {
         // Radial poison/thorn nova + projectile ring (projectiles hit airborne too!)
         const boltCount = tg.bossTier === 3 ? 12 : 10;
         const boltColor = tg.bossTier === 3 ? '#f59e0b' : '#a855f7';
-        this.particles.emitBurst(tg.x, tg.y, boltColor, 28, 90, 280, 3, 6, 0.5);
+        this.particles.emitBurst(tg.x, tg.y, boltColor, 24, 90, 280, 3.5, 6, 0.5, 'spark');
+        this.particles.emitRing(tg.x, tg.y, boltColor, tg.length, 0.36);
         for (let b = 0; b < boltCount; b++) {
           const a = (b * Math.PI * 2) / boltCount + tg.angle;
           this.projectiles.push({
@@ -2400,7 +2449,7 @@ export class CrabEvoGame {
             vx: Math.cos(a) * 235,
             vy: Math.sin(a) * 235,
             radius: 5.5,
-            damage: tg.bossTier === 3 ? 26 : 20,
+            damage: Math.round((tg.bossTier === 3 ? 26 : 20) * diff.enemyDamageMult),
             life: 2.2,
             pierce: 0,
             color: boltColor,
@@ -2408,11 +2457,14 @@ export class CrabEvoGame {
           });
         }
         if (this.flightTimer <= 0 && Math.hypot(this.playerX - tg.x, this.playerY - tg.y) <= tg.length) {
-          this.applyDirectPlayerDamage(tg.bossTier === 3 ? 38 : 30);
+          this.applyDirectPlayerDamage(
+            Math.round((tg.bossTier === 3 ? 38 : 30) * diff.enemyDamageMult),
+          );
         }
       } else if (tg.kind === 'cross') {
         // 9:00 Boss Cross Fissure (two perpendicular corridors centered on boss)
-        this.particles.emitBurst(tg.x, tg.y, '#ef4444', 32, 100, 300, 3, 6.5, 0.5);
+        this.particles.emitBurst(tg.x, tg.y, '#ef4444', 28, 100, 300, 3.5, 6.5, 0.5, 'spark');
+        this.particles.emitRing(tg.x, tg.y, '#f59e0b', 90, 0.36);
         if (this.flightTimer <= 0) {
           const rx = this.playerX - tg.x;
           const ry = this.playerY - tg.y;
@@ -2422,7 +2474,7 @@ export class CrabEvoGame {
           const hitArmA = u <= tg.length && v <= halfW;
           const hitArmB = v <= tg.length && u <= halfW;
           if (hitArmA || hitArmB) {
-            this.applyDirectPlayerDamage(44);
+            this.applyDirectPlayerDamage(Math.round(44 * diff.enemyDamageMult));
           }
         }
       }
@@ -2430,6 +2482,7 @@ export class CrabEvoGame {
   }
 
   private spawnBoss(tier: BossTier): void {
+    const diff = getDifficultyConfig(this.difficulty);
     this.audio.playBossSpawn();
     const ang = -Math.PI / 2;
     const spawnDist = this.height * 0.42;
@@ -2437,13 +2490,13 @@ export class CrabEvoGame {
       ? 1 + Math.max(0, this.survivalTime - FINAL_BOSS_TIME_SECONDS) / 150
       : 1;
     const baseHp = tier === 1 ? 1350 : tier === 2 ? 4500 : 9500;
-    const maxHp = Math.round(baseHp * endlessScale);
+    const maxHp = Math.round(baseHp * endlessScale * diff.bossHpMult);
     const radius = tier === 1 ? 38 : tier === 2 ? 40 : 46;
-    const speed = tier === 1 ? 78 : tier === 2 ? 88 : 74;
+    const speed = (tier === 1 ? 78 : tier === 2 ? 88 : 74) * diff.enemySpeedMult;
     const damage = tier === 1 ? 24 : tier === 2 ? 30 : 38;
 
     this.bossPatternStep = 0;
-    this.bossSkillTimer = 2.6;
+    this.bossSkillTimer = 2.6 / diff.bossCadenceMult;
     this.enemies.push({
       id: this.nextId++,
       kind: 'boss',
@@ -2456,7 +2509,7 @@ export class CrabEvoGame {
       hp: maxHp,
       maxHp,
       speed,
-      damage: Math.round(damage * endlessScale),
+      damage: Math.round(damage * endlessScale * diff.enemyDamageMult),
       xpValue: tier * 60,
       hitFlash: 0,
       wobble: 0,
@@ -2472,7 +2525,7 @@ export class CrabEvoGame {
         : tier === 2
           ? '6:00 毒霧棘皇蛛現身！'
           : '9:00 蒼穹古樹暴君現身！';
-    this.spawnFloat(this.playerX, this.playerY - 46, label, '#fbbf24');
+    this.spawnFloat(this.playerX, this.playerY - 46, label, '#fbbf24', true);
   }
 
   private findNearestEnemy(maxRange: number, fromX = this.playerX, fromY = this.playerY): Enemy | null {
@@ -2488,931 +2541,49 @@ export class CrabEvoGame {
     return best;
   }
 
-  private spawnFloat(x: number, y: number, text: string, color: string): void {
-    this.floatingNums.push({ x, y, text, color, life: 0.7, maxLife: 0.7 });
+  private spawnFloat(x: number, y: number, text: string, color: string, isCrit = false): void {
+    this.floatingNums.push({ x, y, text, color, life: 0.7, maxLife: 0.7, isCrit });
   }
 
   private render(): void {
-    const ctx = this.ctx;
-    ctx.save();
-    if (this.shakeTimer > 0) {
-      ctx.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
-    }
-
-    ctx.fillStyle = '#1b2b21';
-    ctx.fillRect(0, 0, this.width, this.height);
-
-    const zoom = this.cameraZoom;
-    const viewW = this.width / zoom;
-    const viewH = this.height / zoom;
-    const camX = this.playerX - viewW * 0.5;
-    const camY = this.playerY - viewH * 0.5;
-
-    ctx.save();
-    ctx.translate(this.width * 0.5, this.height * 0.5);
-    ctx.scale(zoom, zoom);
-    ctx.translate(-this.playerX, -this.playerY);
-
-    this.renderNatureGround(ctx, camX, camY, viewW, viewH);
-    this.renderForestLandmarks(ctx);
-    this.renderBossTelegraphs(ctx);
-    this.renderPathChests(ctx);
-
-    for (const decoy of this.mossDecoys) {
-      ctx.save();
-      ctx.globalAlpha = Math.max(0.25, decoy.life / decoy.maxLife);
-      ctx.fillStyle = '#4ade80';
-      ctx.strokeStyle = '#ecfccb';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(decoy.x, decoy.y, 16, 12, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    for (const g of this.gems) {
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.arc(g.x, g.y, 5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    for (const ai of this.afterimages) {
-      ctx.save();
-      ctx.globalAlpha = (ai.life / ai.maxLife) * 0.38;
-      ctx.fillStyle = ai.color;
-      ctx.beginPath();
-      ctx.ellipse(ai.x, ai.y, 16, 12, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    for (const s of this.slashes) {
-      const alpha = Math.max(0, s.life / s.maxLife);
-      ctx.save();
-      ctx.globalAlpha = alpha * 0.72;
-      ctx.strokeStyle = s.color;
-      ctx.lineWidth = s.fullCircle ? 10 : 8;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      if (s.fullCircle) {
-        ctx.arc(s.x, s.y, s.radius * (1.15 - alpha * 0.25), 0, Math.PI * 2);
-      } else {
-        ctx.arc(s.x, s.y, s.radius, s.angle - 1.05, s.angle + 1.05);
-      }
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    const thornSymbiosis = hasSynergy(this.stats, 'thorn-symbiosis');
-    for (const ally of this.allies) {
-      ctx.save();
-      ctx.translate(ally.x, ally.y);
-      if (thornSymbiosis) {
-        ctx.strokeStyle = '#a3e635';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        for (let k = 0; k < 12; k++) {
-          const a = (k * Math.PI) / 6 + this.survivalTime * 3;
-          const r = k % 2 === 0 ? ally.radius + 5 : ally.radius + 1;
-          if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-        }
-        ctx.closePath();
-        ctx.stroke();
-      }
-      ctx.fillStyle = ally.tint;
-      ctx.beginPath();
-      ctx.arc(0, 0, ally.radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = ally.elite ? '#fde047' : '#ecfccb';
-      ctx.lineWidth = ally.elite ? 2.2 : 1.4;
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    for (const e of this.enemies) {
-      this.renderEnemy(ctx, e);
-    }
-
-    for (const p of this.projectiles) {
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    this.renderCrab(ctx);
-    this.particles.renderParticles(ctx);
-
-    ctx.textAlign = 'center';
-    ctx.font = '800 13px system-ui, sans-serif';
-    for (const fn of this.floatingNums) {
-      ctx.globalAlpha = Math.max(0, fn.life / fn.maxLife);
-      ctx.fillStyle = fn.color;
-      ctx.fillText(fn.text, fn.x, fn.y);
-    }
-    ctx.globalAlpha = 1;
-
-    if (this.debug.showHitboxes) {
-      ctx.strokeStyle = '#ef4444';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(this.playerX, this.playerY, 17, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      ctx.arc(this.playerX, this.playerY, this.stats.attackRange, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-
-    ctx.restore();
-
-    if (this.phase === 'playing') {
-      // 1. Vision Factor: canopy mist / sight clarity radial vignette
-      const { clearRadius, fogAlpha } = computeVisionClarity(
-        this.stats.vision,
-        this.flightTimer > 0,
-      );
-      const cx = this.width * 0.5;
-      const cy = this.height * 0.5;
-      const outerR = Math.max(this.width, this.height) * 0.78;
-      const innerR = Math.min(outerR * 0.85, clearRadius * 0.65);
-      const grad = ctx.createRadialGradient(cx, cy, innerR, cx, cy, Math.max(innerR + 40, clearRadius));
-      grad.addColorStop(0, 'rgba(8, 16, 12, 0)');
-      grad.addColorStop(1, `rgba(8, 16, 12, ${fogAlpha})`);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, this.width, this.height);
-
-      // 2. Extreme Temperature Weather Visuals (Cold snowflakes / Heat shimmer)
-      if (this.weather !== 'normal') {
-        const isCold = this.weather === 'cold';
-        const wGrad = ctx.createRadialGradient(cx, cy, outerR * 0.45, cx, cy, outerR);
-        wGrad.addColorStop(0, 'rgba(0,0,0,0)');
-        wGrad.addColorStop(
-          1,
-          isCold ? 'rgba(56, 189, 248, 0.24)' : 'rgba(249, 115, 22, 0.24)',
-        );
-        ctx.fillStyle = wGrad;
-        ctx.fillRect(0, 0, this.width, this.height);
-
-        ctx.fillStyle = isCold ? 'rgba(224, 242, 254, 0.55)' : 'rgba(253, 186, 116, 0.42)';
-        for (let i = 0; i < 16; i++) {
-          const sx = ((i * 97 + this.survivalTime * (isCold ? 32 : -18)) % (this.width + 40) + this.width + 40) % (this.width + 40) - 20;
-          const sy = ((i * 131 + this.survivalTime * (isCold ? 78 : -64)) % (this.height + 40) + this.height + 40) % (this.height + 40) - 20;
-          ctx.beginPath();
-          ctx.arc(sx, sy, isCold ? 2.4 : 2.1, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      // 3. Perception Factor: Owl & Dangerous Enemy Edge Indicators
-      const perc = computePerceptionRange(this.stats.perception);
-      if (this.owl.active) {
-        const owlDist = Math.hypot(this.owl.x - this.playerX, this.owl.y - this.playerY);
-        if (owlDist <= perc.owlRange) {
-          const arrow = computeEdgeArrow(
-            this.owl.x,
-            this.owl.y,
-            this.playerX,
-            this.playerY,
-            this.width,
-            this.height,
-            zoom,
-          );
-          if (arrow.visible) {
-            this.renderEdgeArrow(ctx, arrow.screenX, arrow.screenY, arrow.angle, '#fde047', '🦉');
-          }
-        }
-      }
-
-      let regularShown = 0;
-      for (const e of this.enemies) {
-        const isMajor = e.kind === 'boss' || e.kind === 'elite-venom';
-        const isMinorThreat =
-          perc.detectRegularThreats &&
-          (e.kind === 'beetle-brute' || e.kind === 'hornet') &&
-          regularShown < 3;
-        if (!isMajor && !isMinorThreat) continue;
-        const d = Math.hypot(e.x - this.playerX, e.y - this.playerY);
-        if (d > perc.dangerRange) continue;
-        const arrow = computeEdgeArrow(
-          e.x,
-          e.y,
-          this.playerX,
-          this.playerY,
-          this.width,
-          this.height,
-          zoom,
-          30,
-        );
-        if (arrow.visible) {
-          const color =
-            e.kind === 'boss' ? '#ef4444' : e.kind === 'elite-venom' ? '#34d399' : '#f97316';
-          const icon = e.kind === 'boss' ? '☠️' : e.kind === 'elite-venom' ? '⚠️' : '!';
-          this.renderEdgeArrow(ctx, arrow.screenX, arrow.screenY, arrow.angle, color, icon);
-          if (!isMajor) regularShown += 1;
-        }
-      }
-    }
-
-    const jv = this.joystick.getVisualState();
-    if (jv.active && this.phase === 'playing') {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(236, 253, 245, 0.35)';
-      ctx.fillStyle = 'rgba(236, 253, 245, 0.08)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(jv.originX, jv.originY, jv.maxRadius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.72)';
-      ctx.beginPath();
-      ctx.arc(jv.knobX, jv.knobY, 18, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    ctx.restore();
-  }
-
-  private renderBossTelegraphs(ctx: CanvasRenderingContext2D): void {
-    for (const tg of this.bossTelegraphs) {
-      const progress = Math.max(0, Math.min(1, 1 - tg.timer / tg.duration));
-      ctx.save();
-      ctx.translate(tg.x, tg.y);
-      ctx.rotate(tg.angle);
-      if (tg.kind === 'charge') {
-        ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
-        ctx.strokeStyle = 'rgba(248, 113, 113, 0.9)';
-        ctx.lineWidth = 2.5;
-        ctx.fillRect(0, -tg.width * 0.5, tg.length, tg.width);
-        ctx.strokeRect(0, -tg.width * 0.5, tg.length, tg.width);
-        ctx.fillStyle = 'rgba(239, 68, 68, 0.45)';
-        ctx.fillRect(0, -tg.width * 0.5, tg.length * progress, tg.width);
-      } else if (tg.kind === 'cone') {
-        ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
-        ctx.strokeStyle = 'rgba(248, 113, 113, 0.92)';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.arc(0, 0, tg.length, -tg.width, tg.width);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(239, 68, 68, 0.48)';
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.arc(0, 0, tg.length * progress, -tg.width, tg.width);
-        ctx.closePath();
-        ctx.fill();
-      } else if (tg.kind === 'ring') {
-        const ringColor = tg.bossTier === 2 ? '168, 85, 247' : '239, 68, 68';
-        ctx.fillStyle = `rgba(${ringColor}, 0.18)`;
-        ctx.strokeStyle = `rgba(${ringColor}, 0.92)`;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(0, 0, tg.length, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = `rgba(${ringColor}, 0.42)`;
-        ctx.beginPath();
-        ctx.arc(0, 0, tg.length * progress, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (tg.kind === 'cross') {
-        ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
-        ctx.strokeStyle = 'rgba(248, 113, 113, 0.92)';
-        ctx.lineWidth = 2.5;
-        ctx.fillRect(-tg.length, -tg.width * 0.5, tg.length * 2, tg.width);
-        ctx.strokeRect(-tg.length, -tg.width * 0.5, tg.length * 2, tg.width);
-        ctx.fillRect(-tg.width * 0.5, -tg.length, tg.width, tg.length * 2);
-        ctx.strokeRect(-tg.width * 0.5, -tg.length, tg.width, tg.length * 2);
-        ctx.fillStyle = 'rgba(239, 68, 68, 0.46)';
-        ctx.fillRect(-tg.length * progress, -tg.width * 0.5, tg.length * 2 * progress, tg.width);
-        ctx.fillRect(-tg.width * 0.5, -tg.length * progress, tg.width, tg.length * 2 * progress);
-      }
-      ctx.restore();
-    }
-  }
-
-  private renderPathChests(ctx: CanvasRenderingContext2D): void {
-    for (const c of this.pathChests) {
-      const scale = 1 + Math.sin(c.pulse) * 0.1;
-      ctx.save();
-      ctx.translate(c.x, c.y);
-      ctx.scale(scale, scale);
-      ctx.fillStyle = '#d97706';
-      ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.roundRect(-14, -11, 28, 22, 5);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#fef08a';
-      ctx.fillRect(-14, -2, 28, 4);
-      ctx.beginPath();
-      ctx.arc(0, 0, 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-  }
-
-  private renderForestLandmarks(ctx: CanvasRenderingContext2D): void {
-    const isFlying = this.flightTimer > 0;
-    const pulse = 0.55 + Math.sin(this.survivalTime * 6) * 0.35;
-
-    for (const b of this.bushes) {
-      ctx.save();
-      ctx.translate(b.x, b.y);
-      ctx.fillStyle = 'rgba(34, 84, 52, 0.65)';
-      ctx.beginPath();
-      ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(74, 148, 84, 0.55)';
-      for (let i = 0; i < 5; i++) {
-        const a = (i * Math.PI * 2) / 5;
-        ctx.beginPath();
-        ctx.arc(Math.cos(a) * b.radius * 0.45, Math.sin(a) * b.radius * 0.45, b.radius * 0.48, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    for (const t of this.greatTrees) {
-      ctx.save();
-      ctx.translate(t.x, t.y);
-      ctx.fillStyle = t.used ? '#292524' : '#451a03';
-      ctx.beginPath();
-      ctx.arc(0, 0, t.radius * 0.45, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = t.used ? 'rgba(55, 65, 55, 0.36)' : 'rgba(22, 101, 52, 0.78)';
-      ctx.strokeStyle = t.used
-        ? 'rgba(100, 116, 104, 0.35)'
-        : hasInsectWings(this.stats)
-          ? 'rgba(190, 242, 100, 0.65)'
-          : 'rgba(20, 83, 45, 0.8)';
-      ctx.lineWidth = !t.used && hasInsectWings(this.stats) ? 2.5 : 1.2;
-      ctx.beginPath();
-      ctx.arc(0, -4, t.radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    for (const f of this.fruits) {
-      if (f.consumed) continue;
-      ctx.save();
-      ctx.translate(f.x, f.y);
-      if (isFlying) {
-        ctx.strokeStyle = `rgba(251, 146, 60, ${pulse})`;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(0, 0, 22 + pulse * 6, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.fillStyle = '#f97316';
-      ctx.strokeStyle = '#fef3c7';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(0, 0, 9, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#84cc16';
-      ctx.beginPath();
-      ctx.ellipse(3, -9, 5, 2.5, -0.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    if (this.owl.active) {
-      ctx.save();
-      ctx.translate(this.owl.x, this.owl.y + Math.sin(this.owl.bob) * 4);
-      if (isFlying) {
-        ctx.strokeStyle = `rgba(253, 224, 71, ${pulse})`;
-        ctx.lineWidth = 3.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, 28 + pulse * 8, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.fillStyle = '#d97706';
-      ctx.strokeStyle = '#fef3c7';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 14, 16, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.arc(-5, -4, 3.8, 0, Math.PI * 2);
-      ctx.arc(5, -4, 3.8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#1c1917';
-      ctx.beginPath();
-      ctx.arc(-5, -4, 1.8, 0, Math.PI * 2);
-      ctx.arc(5, -4, 1.8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-  }
-
-  private renderEdgeArrow(
-    ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    angle: number,
-    color: string,
-    label: string,
-  ): void {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.save();
-    ctx.rotate(angle);
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(14, 0);
-    ctx.lineTo(-8, -9);
-    ctx.lineTo(-4, 0);
-    ctx.lineTo(-8, 9);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-    ctx.font = '14px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, -Math.cos(angle) * 18, -Math.sin(angle) * 18);
-    ctx.restore();
-  }
-
-  private renderNatureGround(
-    ctx: CanvasRenderingContext2D,
-    camX: number,
-    camY: number,
-    viewW: number,
-    viewH: number,
-  ): void {
-    const tile = 96;
-    const startX = Math.floor(camX / tile) - 1;
-    const endX = Math.ceil((camX + viewW) / tile) + 1;
-    const startY = Math.floor(camY / tile) - 1;
-    const endY = Math.ceil((camY + viewH) / tile) + 1;
-
-    for (let gx = startX; gx <= endX; gx++) {
-      for (let gy = startY; gy <= endY; gy++) {
-        const hash = Math.abs(Math.sin(gx * 127.1 + gy * 311.7) * 43758.5453) % 1;
-        const wx = gx * tile + hash * 40;
-        const wy = gy * tile + ((hash * 17) % 1) * 40;
-        if (hash < 0.38) {
-          ctx.fillStyle = 'rgba(54, 83, 62, 0.55)';
-          ctx.beginPath();
-          ctx.ellipse(wx, wy, 22, 14, hash * 3, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (hash < 0.65) {
-          ctx.fillStyle = 'rgba(100, 116, 104, 0.28)';
-          ctx.beginPath();
-          ctx.arc(wx, wy, 5 + hash * 5, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
-          ctx.strokeStyle = 'rgba(132, 204, 22, 0.22)';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.moveTo(wx, wy);
-          ctx.lineTo(wx - 4, wy - 9);
-          ctx.moveTo(wx, wy);
-          ctx.lineTo(wx + 4, wy - 8);
-          ctx.stroke();
-        }
-      }
-    }
-  }
-
-  private renderCrab(ctx: CanvasRenderingContext2D): void {
-    ctx.save();
-    ctx.translate(this.playerX, this.playerY);
-    if (this.flightTimer > 0) {
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-      ctx.beginPath();
-      ctx.ellipse(0, 18, 16, 9, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.translate(0, -18 - Math.sin(this.survivalTime * 10) * 3);
-      ctx.scale(1.12, 1.12);
-    }
-    if (this.frenzyTimer > 0) {
-      ctx.strokeStyle = 'rgba(251, 146, 60, 0.8)';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, 29 + Math.sin(this.survivalTime * 16) * 2.5, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    if (this.barrierShield > 0) {
-      ctx.fillStyle = 'rgba(251, 191, 36, 0.14)';
-      ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(0, 0, 27, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-    if (this.stats.fusionSkill) {
-      // Subtle prismatic fusion aura around evolved creature
-      ctx.strokeStyle = 'rgba(244, 114, 182, 0.5)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([5, 4]);
-      ctx.beginPath();
-      ctx.arc(0, 0, 31 + Math.sin(this.survivalTime * 6) * 1.5, this.survivalTime, this.survivalTime + Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-    if (this.stealthTimer > 0) ctx.globalAlpha = 0.42;
-    else if (this.hitInvuln > 0 && Math.floor(this.hitInvuln * 16) % 2 === 0) ctx.globalAlpha = 0.55;
-
-    const form = getCreatureForm(this.stats);
-    const dominant = getDominantPath(this.stats);
-    const shellColor = this.stats.primaryPath ? PATH_COLORS[dominant] : '#a7f3d0';
-    const defTier = getStatTier(this.stats, 'defense');
-    const atkTier = getStatTier(this.stats, 'attack');
-    const isHeavyBeetle = hasSynergy(this.stats, 'heavy-beetle');
-    const isMantis = hasSynergy(this.stats, 'mantis-raid');
-    const t = this.survivalTime;
-
-    // Cross-path Organ 1: Leather / Gold-Spiked Thorn Ring (Defense >= 15pt / 30pt or Fortress)
-    if (defTier >= 1 || this.fortressTimer > 0) {
-      ctx.save();
-      ctx.strokeStyle =
-        defTier >= 2 || isHeavyBeetle || this.fortressTimer > 0 ? '#fbbf24' : '#b45309';
-      ctx.lineWidth = defTier >= 2 || this.fortressTimer > 0 ? 3.2 : 2.2;
-      const spikes = defTier >= 2 ? 14 : 10;
-      const r = 24;
-      ctx.beginPath();
-      for (let i = 0; i < spikes * 2; i++) {
-        const a = (i * Math.PI) / spikes + t * 1.6;
-        const rad = i % 2 === 0 ? r + (defTier >= 2 ? 8 : 5) : r - 1;
-        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
-        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
-      }
-      ctx.closePath();
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Cross-path Organ 2: Translucent Insect Wings (MoveSpeed >= 15pt) -> Golden-Teal Apex Wings (>= 30pt)
-    if (hasInsectWings(this.stats)) {
-      const apexWings = hasApexWings(this.stats);
-      const flap = Math.sin(t * (apexWings ? 28 : 22)) * 0.24;
-      ctx.save();
-      ctx.fillStyle = apexWings ? 'rgba(56, 189, 248, 0.42)' : 'rgba(217, 249, 157, 0.34)';
-      ctx.strokeStyle = apexWings ? '#fde047' : 'rgba(236, 253, 245, 0.65)';
-      ctx.lineWidth = apexWings ? 1.8 : 1.2;
-      for (const side of [-1, 1]) {
-        ctx.save();
-        ctx.rotate(side * (0.45 + flap));
-        ctx.beginPath();
-        ctx.ellipse(
-          side * (apexWings ? 19 : 16),
-          4,
-          apexWings ? 19 : 15,
-          apexWings ? 9 : 7,
-          side * 0.2,
-          0,
-          Math.PI * 2,
-        );
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      }
-      ctx.restore();
-    }
-
-    if (form === 'proto') {
-      // === 初始型態：特徵不明的原始脈動團塊 (Undefined Proto-Organism) ===
-      const hasFirstTrait = this.stats.primaryPath !== null;
-      const pts = 24;
-      ctx.fillStyle = hasFirstTrait ? shellColor : '#94d2bd';
-      ctx.strokeStyle = 'rgba(236, 253, 245, 0.85)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      for (let i = 0; i <= pts; i++) {
-        const a = (i / pts) * Math.PI * 2;
-        const wobble =
-          Math.sin(a * 3 + t * 4.2) * 2.4 +
-          Math.cos(a * 5 - t * 3.1) * 1.4 +
-          (hasFirstTrait ? Math.sin(a * 2 + this.walkCycle) * 1.8 : 0);
-        const r = 15 + wobble;
-        const px = Math.cos(a) * r;
-        const py = Math.sin(a) * r;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Soft translucent glowing nucleus
-      ctx.fillStyle = 'rgba(236, 253, 245, 0.32)';
-      ctx.beginPath();
-      ctx.ellipse(-2, 1, 7.5 + Math.sin(t * 5) * 1, 6, 0.4, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Tiny curious proto-eyespots
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.arc(-4.5, -4, 2.1, 0, Math.PI * 2);
-      ctx.arc(4.5, -4, 2.1, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(-5, -4.6, 0.8, 0, Math.PI * 2);
-      ctx.arc(4, -4.6, 0.8, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (form === 'stag-crab') {
-      // === 攻路線演化：巨顎赤鉗獸 (Crimson Stag-Behemoth) ===
-      ctx.strokeStyle = '#9a3412';
-      ctx.lineWidth = 3;
-      ctx.lineCap = 'round';
-      const legStretch = 1 + Math.min(0.35, this.stats.statPoints.moveSpeed * 0.012);
-      for (const side of [-1, 1]) {
-        for (let i = -1; i <= 1; i++) {
-          const swing = Math.sin(this.walkCycle + i * 1.3 + side) * 4;
-          ctx.beginPath();
-          ctx.moveTo(side * 12, i * 6);
-          ctx.lineTo(side * (23 * legStretch), i * 8 + swing);
-          ctx.stroke();
-        }
-      }
-      // Curved Stag Mandibles / Pincers
-      const clawScale = atkTier >= 2 ? 1.48 : atkTier >= 1 ? 1.26 : 1.08;
-      const clawLenY = isMantis ? 1.5 : 1;
-      ctx.fillStyle = atkTier >= 2 ? '#b91c1c' : atkTier >= 1 || isHeavyBeetle ? '#dc2626' : '#ea580c';
-      for (const side of [-1, 1]) {
-        ctx.save();
-        ctx.translate(side * 14, -13);
-        ctx.scale(clawScale, clawScale * clawLenY);
-        ctx.beginPath();
-        ctx.arc(0, 0, 7.5, 0.35, Math.PI * 1.85);
-        ctx.lineTo(0, 0);
-        ctx.closePath();
-        ctx.fill();
-        if (atkTier >= 2) {
-          ctx.strokeStyle = '#fde047';
-          ctx.lineWidth = 1.6;
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-      // Angular Crimson Exoskeleton
-      ctx.fillStyle = shellColor;
-      ctx.strokeStyle = defTier >= 1 ? '#fde68a' : '#fecaca';
-      ctx.lineWidth = defTier >= 1 ? 3 : 2;
-      ctx.beginPath();
-      ctx.moveTo(0, -16);
-      ctx.lineTo(17, -6);
-      ctx.lineTo(14, 12);
-      ctx.lineTo(0, 16);
-      ctx.lineTo(-14, 12);
-      ctx.lineTo(-17, -6);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // Fierce eyes
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.arc(-6, -9, 3, 0, Math.PI * 2);
-      ctx.arc(6, -9, 3, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (form === 'armored-beetle') {
-      // === 防路線演化：重裝甲蟲 (Bastion Rhino-Beetle) ===
-      ctx.strokeStyle = '#78350f';
-      ctx.lineWidth = 3.5;
-      ctx.lineCap = 'round';
-      for (const side of [-1, 1]) {
-        for (let i = -1; i <= 1; i++) {
-          const swing = Math.sin(this.walkCycle + i * 1.1 + side) * 3;
-          ctx.beginPath();
-          ctx.moveTo(side * 14, i * 6);
-          ctx.lineTo(side * 22, i * 8 + swing);
-          ctx.stroke();
-        }
-      }
-      // Forward Rhino Horn
-      ctx.fillStyle = '#fbbf24';
-      ctx.strokeStyle = '#78350f';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-5, -14);
-      ctx.lineTo(0, -28);
-      ctx.lineTo(5, -14);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Wide Domed Hexagonal Carapace
-      ctx.fillStyle = shellColor;
-      ctx.strokeStyle = '#fef3c7';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.ellipse(0, 1, 20, 16, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // Overlapping dorsal armor seam
-      ctx.strokeStyle = 'rgba(120, 53, 15, 0.7)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, -14);
-      ctx.lineTo(0, 16);
-      ctx.moveTo(-16, -2);
-      ctx.quadraticCurveTo(0, 4, 16, -2);
-      ctx.stroke();
-
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(-7, -10, 3, 0, Math.PI * 2);
-      ctx.arc(7, -10, 3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.arc(-7, -10.5, 1.5, 0, Math.PI * 2);
-      ctx.arc(7, -10.5, 1.5, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (form === 'swift-mantis') {
-      // === 敏路線演化：疾風螳螂蜂 (Swift Mantis-Wasp) ===
-      // Agile swept legs
-      ctx.strokeStyle = '#115e59';
-      ctx.lineWidth = 2.4;
-      ctx.lineCap = 'round';
-      for (const side of [-1, 1]) {
-        for (let i = 0; i < 2; i++) {
-          const swing = Math.sin(this.walkCycle * 1.4 + i * 1.6 + side) * 5;
-          ctx.beginPath();
-          ctx.moveTo(side * 9, i * 6);
-          ctx.lineTo(side * 22, 6 + i * 7 + swing);
-          ctx.stroke();
-        }
-      }
-      // Razor Fore-Scythes
-      ctx.strokeStyle = isMantis ? '#fb7185' : '#5eead4';
-      ctx.lineWidth = 3.2;
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(side * 9, -8);
-        ctx.lineTo(side * 19, -15);
-        ctx.lineTo(side * 12, -24);
-        ctx.stroke();
-      }
-      // Sleek tapered wasp/mantis body
-      ctx.fillStyle = shellColor;
-      ctx.strokeStyle = '#ccfbf1';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, -17);
-      ctx.quadraticCurveTo(13, -6, 9, 6);
-      ctx.lineTo(0, 21); // Stinger tail
-      ctx.lineTo(-9, 6);
-      ctx.quadraticCurveTo(-13, -6, 0, -17);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // Antennae
-      ctx.strokeStyle = '#99f6e4';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(-4, -15);
-      ctx.quadraticCurveTo(-10, -24, -14, -22);
-      ctx.moveTo(4, -15);
-      ctx.quadraticCurveTo(10, -24, 14, -22);
-      ctx.stroke();
-      // Compound eyes
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.ellipse(-6, -11, 3.2, 4.2, -0.3, 0, Math.PI * 2);
-      ctx.ellipse(6, -11, 3.2, 4.2, 0.3, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      // === 森路線演化：苔蘚森靈 (Mossy Forest Dryad-Sprite) ===
-      // Orbiting forest pollen motes
-      for (let i = 0; i < 3; i++) {
-        const a = t * 2.6 + (i * Math.PI * 2) / 3;
-        ctx.fillStyle = '#bef264';
-        ctx.beginPath();
-        ctx.arc(Math.cos(a) * 22, Math.sin(a) * 18, 2.4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // Branching Antler-Twigs
-      ctx.strokeStyle = '#a3e635';
-      ctx.lineWidth = 2.4;
-      ctx.lineCap = 'round';
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(side * 6, -13);
-        ctx.lineTo(side * 14, -24);
-        ctx.moveTo(side * 10, -18);
-        ctx.lineTo(side * 17, -18);
-        ctx.stroke();
-      }
-      // Leaf-shaped graceful body
-      ctx.fillStyle = shellColor;
-      ctx.strokeStyle = '#dcfce7';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, -16);
-      ctx.bezierCurveTo(17, -10, 15, 10, 0, 18);
-      ctx.bezierCurveTo(-15, 10, -17, -10, 0, -16);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // Glowing forest core rune
-      ctx.fillStyle = 'rgba(190, 242, 100, 0.55)';
-      ctx.beginPath();
-      ctx.arc(0, 2, 5.5 + Math.sin(t * 4) * 1, 0, Math.PI * 2);
-      ctx.fill();
-      // Gentle glowing eyes
-      ctx.fillStyle = '#fef9c3';
-      ctx.beginPath();
-      ctx.arc(-5.5, -7, 2.8, 0, Math.PI * 2);
-      ctx.arc(5.5, -7, 2.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Cross-path Organ 3: Awakened Crimson Claws (Attack >= 15pt on non-stag-crab forms)
-    if (form !== 'stag-crab' && atkTier >= 1) {
-      ctx.fillStyle = atkTier >= 2 ? '#b91c1c' : '#dc2626';
-      for (const side of [-1, 1]) {
-        ctx.save();
-        ctx.translate(side * 15, -12);
-        ctx.scale(atkTier >= 2 ? 1.25 : 1.0, atkTier >= 2 ? 1.25 : 1.0);
-        ctx.beginPath();
-        ctx.arc(0, 0, 6.5, 0.35, Math.PI * 1.85);
-        ctx.lineTo(0, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      }
-    }
-
-    // Cross-path Organ 4: Mossy Leaf Crown (Regen >= 15pt on non-forest-spirit forms)
-    if (form !== 'forest-spirit' && getStatTier(this.stats, 'regen') >= 1) {
-      ctx.fillStyle = '#84cc16';
-      ctx.beginPath();
-      ctx.ellipse(-5, 2, 6, 3.5, -0.5, 0, Math.PI * 2);
-      ctx.ellipse(5, 2, 6, 3.5, 0.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    ctx.restore();
-  }
-
-  private renderEnemy(ctx: CanvasRenderingContext2D, e: Enemy): void {
-    ctx.save();
-    ctx.translate(e.x, e.y);
-
-    const fill =
-      e.hitFlash > 0.2
-        ? '#ffffff'
-        : e.kind === 'boss'
-          ? e.bossTier === 2
-            ? '#581c87'
-            : e.bossTier === 3
-              ? '#3f2e12'
-              : '#7c2d12'
-          : e.kind === 'elite-venom'
-            ? '#065f46'
-            : e.kind === 'beetle-brute'
-              ? '#6b21a8'
-              : e.kind === 'hornet'
-                ? '#ca8a04'
-                : '#4d7c0f';
-
-    ctx.fillStyle = fill;
-    ctx.strokeStyle =
-      e.markedTimer > 0
-        ? '#a3e635'
-        : e.vulnerableTimer > 0
-          ? '#ef4444'
-          : e.kind === 'boss'
-            ? '#fbbf24'
-            : '#142016';
-    ctx.lineWidth = e.markedTimer > 0 || e.vulnerableTimer > 0 || e.kind === 'boss' ? 3 : 2;
-
-    const bob = Math.sin(e.wobble) * 1.5;
-    ctx.beginPath();
-    ctx.ellipse(0, bob, e.radius, e.radius * 0.84, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = e.kind === 'boss' ? '#fde047' : '#fef2f2';
-    ctx.beginPath();
-    ctx.arc(-e.radius * 0.32, -e.radius * 0.15 + bob, e.kind === 'boss' ? 5 : 2.4, 0, Math.PI * 2);
-    ctx.arc(e.radius * 0.32, -e.radius * 0.15 + bob, e.kind === 'boss' ? 5 : 2.4, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (e.kind === 'beetle-brute' || e.kind === 'elite-venom' || e.kind === 'boss') {
-      const bw = e.radius * 1.8;
-      ctx.fillStyle = 'rgba(0,0,0,0.55)';
-      ctx.fillRect(-bw * 0.5, -e.radius - 10, bw, 4);
-      ctx.fillStyle = e.kind === 'boss' ? '#f59e0b' : '#ef4444';
-      ctx.fillRect(-bw * 0.5, -e.radius - 10, bw * Math.max(0, e.hp / e.maxHp), 4);
-    }
-    ctx.restore();
+    this.renderer.render(this.ctx, {
+      width: this.width,
+      height: this.height,
+      cameraZoom: this.cameraZoom,
+      shakeTimer: this.shakeTimer,
+      phase: this.phase,
+      survivalTime: this.survivalTime,
+      weather: this.weather,
+      playerX: this.playerX,
+      playerY: this.playerY,
+      facingAngle: this.facingAngle,
+      walkCycle: this.walkCycle,
+      hitInvuln: this.hitInvuln,
+      stealthTimer: this.stealthTimer,
+      fortressTimer: this.fortressTimer,
+      frenzyTimer: this.frenzyTimer,
+      flightTimer: this.flightTimer,
+      barrierShield: this.barrierShield,
+      ambushStacks: this.ambushStacks,
+      inBush: this.inBush,
+      stats: this.stats,
+      debug: this.debug,
+      bushes: this.bushes,
+      greatTrees: this.greatTrees,
+      fruits: this.fruits,
+      owl: this.owl,
+      enemies: this.enemies,
+      allies: this.allies,
+      mossDecoys: this.mossDecoys,
+      projectiles: this.projectiles,
+      gems: this.gems,
+      pathChests: this.pathChests,
+      bossTelegraphs: this.bossTelegraphs,
+      slashes: this.slashes,
+      afterimages: this.afterimages,
+      floatingNums: this.floatingNums,
+      particles: this.particles,
+      joystickVisual: this.joystick.getVisualState(),
+    });
   }
 }

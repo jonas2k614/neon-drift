@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeJoystickVector } from '../src/engine';
+import { DIFFICULTY_ORDER, getDifficultyConfig, isValidDifficulty } from '../src/games/crab-evo/difficulty';
 import {
   addStatPoints,
   applyEvolutionCard,
@@ -265,6 +266,7 @@ describe('Forest King World & Game Guide', () => {
     expect(world.greatTrees.every((t) => t.used === false)).toBe(true);
 
     const mockSummary = {
+      difficulty: 'normal' as const,
       survivalTime: 90,
       kills: 42,
       level: 8,
@@ -345,5 +347,23 @@ describe('Forest King World & Game Guide', () => {
     expect(computeVisionClarity(s.vision, false).fogAlpha).toBeLessThan(baseVision.fogAlpha);
     expect(computePerceptionRange(s.perception).dangerRange).toBeGreaterThan(basePerc.dangerRange);
     expect(computePerceptionRange(s.perception).detectRegularThreats).toBe(true);
+  });
+
+  it('scales difficulty presets monotonically and validates difficulty ids', () => {
+    expect(DIFFICULTY_ORDER).toEqual(['relaxed', 'normal', 'hard', 'king']);
+    const configs = DIFFICULTY_ORDER.map((id) => getDifficultyConfig(id));
+
+    for (let i = 1; i < configs.length; i++) {
+      expect(configs[i].enemyHpMult).toBeGreaterThan(configs[i - 1].enemyHpMult);
+      expect(configs[i].bossHpMult).toBeGreaterThan(configs[i - 1].bossHpMult);
+      expect(configs[i].enemyDamageMult).toBeGreaterThan(configs[i - 1].enemyDamageMult);
+      expect(configs[i].spawnRateMult).toBeGreaterThan(configs[i - 1].spawnRateMult);
+    }
+
+    expect(getDifficultyConfig('relaxed').xpGainMult).toBeGreaterThan(
+      getDifficultyConfig('normal').xpGainMult,
+    );
+    expect(isValidDifficulty('king')).toBe(true);
+    expect(isValidDifficulty('unknown')).toBe(false);
   });
 });

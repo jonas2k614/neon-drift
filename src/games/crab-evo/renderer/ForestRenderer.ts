@@ -1,0 +1,304 @@
+import { computePerceptionRange, computeVisionClarity } from '../evolution';
+import { computeEdgeArrow } from '../world';
+import { CrabRenderer } from './CrabRenderer';
+import { CreatureRenderer } from './CreatureRenderer';
+import { EnvironmentRenderer } from './EnvironmentRenderer';
+import { VfxRenderer } from './VfxRenderer';
+import type { ForestRenderState } from './types';
+
+interface GroundDrawable {
+  y: number;
+  draw: () => void;
+}
+
+/**
+ * 6-Layer Z-sorted Q-style Forest Renderer:
+ *   Layer 1: Bright cel-shaded meadow tile + drifting dappled sunlight
+ *   Layer 2: Ground decals — boss telegraphs, bushes, gems, contact shadows
+ *   Layer 3: Y-sorted ground entities — tree trunks, fruits, chests, decoys, enemies, allies, ground hero
+ *   Layer 4: GreatTree canopies with automatic anti-occlusion transparency
+ *   Layer 5: Airborne layer & VFX — owl, flying hero, slashes, projectiles, particles, damage floats
+ *   Layer 6: Vision mist, extreme weather (Cold/Heat), perception edge arrows, and virtual joystick
+ */
+export class ForestRenderer {
+  private env = new EnvironmentRenderer();
+  private crab = new CrabRenderer();
+  private creatures = new CreatureRenderer();
+  private vfx = new VfxRenderer();
+
+  render(ctx: CanvasRenderingContext2D, state: ForestRenderState): void {
+    ctx.save();
+    if (state.shakeTimer > 0) {
+      ctx.translate((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7);
+    }
+
+    ctx.fillStyle = '#4e8a4c';
+    ctx.fillRect(-10, -10, state.width + 20, state.height + 20);
+
+    const zoom = state.cameraZoom;
+    const viewW = state.width / zoom;
+    const viewH = state.height / zoom;
+    const camX = state.playerX - viewW * 0.5;
+    const camY = state.playerY - viewH * 0.5;
+    const isFlying = state.flightTimer > 0;
+
+    // World space transform
+    ctx.save();
+    ctx.translate(state.width * 0.5, state.height * 0.5);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-state.playerX, -state.playerY);
+
+    // Layer 1: Meadow Ground & Sunlight
+    this.env.renderGround(ctx, camX, camY, viewW, viewH, state.survivalTime);
+
+    // Layer 2: Ground Decals — Telegraphs, Low Bushes, Gems, & Contact Shadows
+    this.vfx.renderBossTelegraphs(ctx, state.bossTelegraphs);
+    this.env.renderBushes(
+      ctx,
+      state.bushes,
+      state.playerX,
+      state.playerY,
+      state.flightTimer,
+      state.survivalTime,
+    );
+    this.env.renderGems(ctx, state.gems, state.survivalTime);
+
+    for (const e of state.enemies) {
+      this.creatures.renderEnemyShadow(ctx, e);
+    }
+    this.crab.renderGroundShadow(ctx, state);
+    this.crab.renderAfterimages(ctx, state.afterimages, false);
+
+    // Layer 3: Y-sorted Ground Entities
+    const drawables: GroundDrawable[] = [];
+
+    for (const tree of state.greatTrees) {
+      drawables.push({
+        y: tree.y,
+        draw: () => this.env.renderTreeTrunk(ctx, tree, state),
+      });
+    }
+    for (const fruit of state.fruits) {
+      if (fruit.consumed) continue;
+      drawables.push({
+        y: fruit.y,
+        draw: () => this.env.renderFruit(ctx, fruit, isFlying, state.survivalTime),
+      });
+    }
+    for (const chest of state.pathChests) {
+      drawables.push({
+        y: chest.y,
+        draw: () => this.env.renderPathChest(ctx, chest),
+      });
+    }
+    for (const decoy of state.mossDecoys) {
+      drawables.push({
+        y: decoy.y,
+        draw: () => this.creatures.renderMossDecoy(ctx, decoy),
+      });
+    }
+    for (const ally of state.allies) {
+      drawables.push({
+        y: ally.y,
+        draw: () => this.creatures.renderAlly(ctx, ally, state.stats, state.survivalTime),
+      });
+    }
+    for (const enemy of state.enemies) {
+      drawables.push({
+        y: enemy.y,
+        draw: () => this.creatures.renderEnemy(ctx, enemy, state.survivalTime),
+      });
+    }
+    if (!isFlying) {
+      drawables.push({
+        y: state.playerY,
+        draw: () => this.crab.renderCrab(ctx, state),
+      });
+    }
+
+    drawables.sort((a, b) => a.y - b.y);
+    for (const item of drawables) {
+      item.draw();
+    }
+
+    // Layer 4: Tree Canopies (above ground entities, auto-transparent when occluding player/boss)
+    this.env.renderTreeCanopies(ctx, state);
+
+    // Layer 5: Airborne Layer & Combat VFX
+    this.env.renderOwl(ctx, state.owl, isFlying, state.survivalTime, state.playerX, state.playerY);
+    if (isFlying) {
+      this.crab.renderAfterimages(ctx, state.afterimages, true);
+      this.crab.renderCrab(ctx, state);
+    }
+
+    this.vfx.renderSlashes(ctx, state.slashes);
+    this.vfx.renderProjectiles(ctx, state.projectiles);
+    state.particles.renderParticles(ctx);
+    this.vfx.renderFloatingNums(ctx, state.floatingNums);
+
+    if (state.debug.showHitboxes) {
+      this.renderDebugHitboxes(ctx, state);
+    }
+
+    ctx.restore();
+
+    // Layer 6: Vision Mist, Extreme Weather, Perception Edge Indicators, & Joystick
+    if (state.phase === 'playing') {
+      this.renderVisionAndWeather(ctx, state, isFlying);
+      this.renderEdgeIndicators(ctx, state, zoom);
+      this.vfx.renderJoystick(ctx, state.joystickVisual);
+    }
+
+    ctx.restore();
+  }
+
+  private renderVisionAndWeather(
+    ctx: CanvasRenderingContext2D,
+    state: ForestRenderState,
+    isFlying: boolean,
+  ): void {
+    const cx = state.width * 0.5;
+    const cy = state.height * 0.5;
+    const outerR = Math.max(state.width, state.height) * 0.78;
+
+    // 1. Vision Factor: canopy mist radial vignette
+    const { clearRadius, fogAlpha } = computeVisionClarity(state.stats.vision, isFlying);
+    const innerR = Math.min(outerR * 0.85, clearRadius * 0.65);
+    const grad = ctx.createRadialGradient(
+      cx,
+      cy,
+      innerR,
+      cx,
+      cy,
+      Math.max(innerR + 40, clearRadius),
+    );
+    grad.addColorStop(0, 'rgba(12, 24, 16, 0)');
+    grad.addColorStop(1, `rgba(12, 24, 16, ${fogAlpha})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, state.width, state.height);
+
+    // 2. Extreme Weather Overlay (Cold snow / Heat ember shimmer)
+    if (state.weather !== 'normal') {
+      const isCold = state.weather === 'cold';
+      const wGrad = ctx.createRadialGradient(cx, cy, outerR * 0.45, cx, cy, outerR);
+      wGrad.addColorStop(0, 'rgba(0,0,0,0)');
+      wGrad.addColorStop(1, isCold ? 'rgba(56, 189, 248, 0.24)' : 'rgba(249, 115, 22, 0.24)');
+      ctx.fillStyle = wGrad;
+      ctx.fillRect(0, 0, state.width, state.height);
+
+      ctx.fillStyle = isCold ? 'rgba(224, 242, 254, 0.65)' : 'rgba(253, 186, 116, 0.48)';
+      for (let i = 0; i < 16; i++) {
+        const sx =
+          (((i * 97 + state.survivalTime * (isCold ? 32 : -18)) % (state.width + 40)) +
+            state.width +
+            40) %
+            (state.width + 40) -
+          20;
+        const sy =
+          (((i * 131 + state.survivalTime * (isCold ? 78 : -64)) % (state.height + 40)) +
+            state.height +
+            40) %
+            (state.height + 40) -
+          20;
+        ctx.beginPath();
+        ctx.arc(sx, sy, isCold ? 2.5 : 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  private renderEdgeIndicators(
+    ctx: CanvasRenderingContext2D,
+    state: ForestRenderState,
+    zoom: number,
+  ): void {
+    const perc = computePerceptionRange(state.stats.perception);
+
+    if (state.owl.active) {
+      const owlDist = Math.hypot(state.owl.x - state.playerX, state.owl.y - state.playerY);
+      if (owlDist <= perc.owlRange) {
+        const arrow = computeEdgeArrow(
+          state.owl.x,
+          state.owl.y,
+          state.playerX,
+          state.playerY,
+          state.width,
+          state.height,
+          zoom,
+        );
+        if (arrow.visible) {
+          this.vfx.renderEdgeArrow(ctx, arrow.screenX, arrow.screenY, arrow.angle, '#fde047', '🦉');
+        }
+      }
+    }
+
+    const chest = state.pathChests[0];
+    if (chest) {
+      const arrow = computeEdgeArrow(
+        chest.x,
+        chest.y,
+        state.playerX,
+        state.playerY,
+        state.width,
+        state.height,
+        zoom,
+      );
+      if (arrow.visible) {
+        this.vfx.renderEdgeArrow(ctx, arrow.screenX, arrow.screenY, arrow.angle, '#fbbf24', '🎁');
+      }
+    }
+
+    let regularShown = 0;
+    for (const e of state.enemies) {
+      const isMajor = e.kind === 'boss' || e.kind === 'elite-venom';
+      const isMinorThreat =
+        perc.detectRegularThreats &&
+        (e.kind === 'beetle-brute' || e.kind === 'hornet') &&
+        regularShown < 3;
+      if (!isMajor && !isMinorThreat) continue;
+      const d = Math.hypot(e.x - state.playerX, e.y - state.playerY);
+      if (d > perc.dangerRange) continue;
+      const arrow = computeEdgeArrow(
+        e.x,
+        e.y,
+        state.playerX,
+        state.playerY,
+        state.width,
+        state.height,
+        zoom,
+        30,
+      );
+      if (arrow.visible) {
+        const color =
+          e.kind === 'boss' ? '#ef4444' : e.kind === 'elite-venom' ? '#34d399' : '#f97316';
+        const icon = e.kind === 'boss' ? '👑' : e.kind === 'elite-venom' ? '⚠️' : '!';
+        this.vfx.renderEdgeArrow(ctx, arrow.screenX, arrow.screenY, arrow.angle, color, icon);
+        if (!isMajor) regularShown += 1;
+      }
+    }
+  }
+
+  private renderDebugHitboxes(ctx: CanvasRenderingContext2D, state: ForestRenderState): void {
+    ctx.save();
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(state.playerX, state.playerY, 17, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.7)';
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(state.playerX, state.playerY, state.stats.attackRange, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.strokeStyle = '#22c55e';
+    for (const e of state.enemies) {
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}

@@ -1,0 +1,585 @@
+import { hasInsectWings } from '../evolution';
+import type { MapBush, MapFruit, MapGreatTree, MapOwl, PathChest, XpGem } from '../types';
+import { CHIBI_INK, SHADOW_COLOR } from './types';
+import type { ForestRenderState } from './types';
+
+const TILE_SIZE = 256;
+
+/**
+ * Renders the bright minimalist Q-style forest floor (offscreen tiled cache),
+ * bushes, fruits, gems, chests, tree trunks, anti-occlusion canopies, and perched owl.
+ */
+export class EnvironmentRenderer {
+  private groundTile: HTMLCanvasElement | null = null;
+
+  private ensureGroundTile(): HTMLCanvasElement | null {
+    if (this.groundTile) return this.groundTile;
+    if (typeof document === 'undefined') return null;
+    const tile = document.createElement('canvas');
+    tile.width = TILE_SIZE;
+    tile.height = TILE_SIZE;
+    const tctx = tile.getContext('2d');
+    if (!tctx) return null;
+
+    // Clean, cheerful Q-style emerald meadow base
+    tctx.fillStyle = '#4e8a4c';
+    tctx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
+
+    // Soft lighter sunlit grass patches (seamless-friendly interior placements)
+    tctx.fillStyle = '#5a9954';
+    const patches = [
+      { x: 64, y: 56, rx: 42, ry: 28 },
+      { x: 192, y: 176, rx: 46, ry: 30 },
+      { x: 184, y: 58, rx: 28, ry: 20 },
+      { x: 68, y: 196, rx: 32, ry: 22 },
+    ];
+    for (const p of patches) {
+      tctx.beginPath();
+      tctx.ellipse(p.x, p.y, p.rx, p.ry, 0.2, 0, Math.PI * 2);
+      tctx.fill();
+    }
+
+    // One subtle warm sunlit dirt patch per tile
+    tctx.fillStyle = 'rgba(162, 152, 92, 0.24)';
+    tctx.beginPath();
+    tctx.ellipse(134, 122, 34, 21, -0.18, 0, Math.PI * 2);
+    tctx.fill();
+
+    // Minimalist rounded pebbles
+    const pebbles = [
+      { x: 42, y: 132, r: 5 },
+      { x: 152, y: 112, r: 4 },
+      { x: 220, y: 94, r: 4.5 },
+    ];
+    for (const peb of pebbles) {
+      tctx.fillStyle = '#7b8c7c';
+      tctx.strokeStyle = 'rgba(30, 43, 31, 0.35)';
+      tctx.lineWidth = 1.2;
+      tctx.beginPath();
+      tctx.ellipse(peb.x, peb.y, peb.r * 1.25, peb.r * 0.85, 0.2, 0, Math.PI * 2);
+      tctx.fill();
+      tctx.stroke();
+    }
+
+    // Minimalist 2-stroke grass tufts
+    tctx.strokeStyle = '#3c713c';
+    tctx.lineWidth = 2;
+    tctx.lineCap = 'round';
+    const tufts = [
+      [34, 44],
+      [112, 38],
+      [216, 46],
+      [88, 152],
+      [176, 148],
+      [230, 218],
+      [48, 224],
+    ];
+    for (const [gx, gy] of tufts) {
+      tctx.beginPath();
+      tctx.moveTo(gx, gy);
+      tctx.lineTo(gx - 4, gy - 8);
+      tctx.moveTo(gx, gy);
+      tctx.lineTo(gx + 4, gy - 7);
+      tctx.stroke();
+    }
+
+    // Tiny cute 4-petal wildflowers (sparse, subtle)
+    const flowers = [
+      { x: 76, y: 74, c: '#fef9c3' },
+      { x: 202, y: 192, c: '#fff7ed' },
+    ];
+    for (const fl of flowers) {
+      tctx.fillStyle = fl.c;
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2;
+        tctx.beginPath();
+        tctx.arc(fl.x + Math.cos(a) * 3, fl.y + Math.sin(a) * 3, 2.1, 0, Math.PI * 2);
+        tctx.fill();
+      }
+      tctx.fillStyle = '#facc15';
+      tctx.beginPath();
+      tctx.arc(fl.x, fl.y, 1.8, 0, Math.PI * 2);
+      tctx.fill();
+    }
+
+    this.groundTile = tile;
+    return tile;
+  }
+
+  renderGround(
+    ctx: CanvasRenderingContext2D,
+    camX: number,
+    camY: number,
+    viewW: number,
+    viewH: number,
+    survivalTime: number,
+  ): void {
+    const tile = this.ensureGroundTile();
+    if (tile) {
+      const startX = Math.floor(camX / TILE_SIZE) * TILE_SIZE;
+      const endX = camX + viewW + TILE_SIZE;
+      const startY = Math.floor(camY / TILE_SIZE) * TILE_SIZE;
+      const endY = camY + viewH + TILE_SIZE;
+      for (let x = startX; x < endX; x += TILE_SIZE) {
+        for (let y = startY; y < endY; y += TILE_SIZE) {
+          ctx.drawImage(tile, x, y);
+        }
+      }
+    } else {
+      ctx.fillStyle = '#4e8a4c';
+      ctx.fillRect(camX, camY, viewW, viewH);
+    }
+
+    // Subtle soft dappled sunlight pools that drift very gently
+    ctx.save();
+    const cell = 320;
+    const sx = Math.floor(camX / cell) - 1;
+    const ex = Math.ceil((camX + viewW) / cell) + 1;
+    const sy = Math.floor(camY / cell) - 1;
+    const ey = Math.ceil((camY + viewH) / cell) + 1;
+    const drift = Math.sin(survivalTime * 0.45) * 10;
+    ctx.fillStyle = 'rgba(254, 249, 195, 0.09)';
+    for (let gx = sx; gx <= ex; gx++) {
+      for (let gy = sy; gy <= ey; gy++) {
+        const h = Math.abs(Math.sin(gx * 91.7 + gy * 213.3) * 43758.5453) % 1;
+        if (h > 0.55) continue;
+        const wx = gx * cell + h * 180 + drift;
+        const wy = gy * cell + ((h * 13) % 1) * 180;
+        ctx.beginPath();
+        ctx.ellipse(wx, wy, 68 + h * 34, 46 + h * 22, 0.25, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Low cushioned bushes drawn under entities so players remain 100% readable when hiding.
+   */
+  renderBushes(
+    ctx: CanvasRenderingContext2D,
+    bushes: MapBush[],
+    playerX: number,
+    playerY: number,
+    flightTimer: number,
+    survivalTime: number,
+  ): void {
+    for (const b of bushes) {
+      const playerInside =
+        flightTimer <= 0 && Math.hypot(playerX - b.x, playerY - b.y) <= b.radius;
+      const rustle = playerInside ? Math.sin(survivalTime * 12) * 1.4 : 0;
+
+      ctx.save();
+      ctx.translate(b.x + rustle, b.y);
+
+      // Soft ground shadow
+      ctx.fillStyle = SHADOW_COLOR;
+      ctx.beginPath();
+      ctx.ellipse(0, 7, b.radius * 1.04, b.radius * 0.84, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Base bush silhouette (puffy minimalist lobes)
+      ctx.fillStyle = '#2d6a3e';
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 2.2;
+      this.tracePuffyCircle(ctx, b.radius * 0.92, 6, 0.2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner brighter leaf cushion
+      ctx.fillStyle = playerInside ? '#4ba154' : '#3d8b47';
+      this.tracePuffyCircle(ctx, b.radius * 0.66, 5, 0.7);
+      ctx.fill();
+
+      // Clean cel-shaded highlight arc
+      ctx.fillStyle = 'rgba(190, 242, 100, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(-b.radius * 0.24, -b.radius * 0.26, b.radius * 0.28, b.radius * 0.16, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tiny cute wild berries so bushes read distinctly from tall trees
+      ctx.fillStyle = '#fb7185';
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 1.2;
+      const berries = [
+        { x: -b.radius * 0.34, y: b.radius * 0.16, r: 3.0 },
+        { x: b.radius * 0.28, y: -b.radius * 0.14, r: 2.8 },
+        { x: b.radius * 0.12, y: b.radius * 0.3, r: 2.6 },
+      ];
+      for (const br of berries) {
+        ctx.beginPath();
+        ctx.arc(br.x, br.y, br.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Subtle ambush stealth ring when player is inside
+      if (playerInside) {
+        ctx.strokeStyle = 'rgba(190, 242, 100, 0.75)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, b.radius + 3, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  isTreeOccluding(tree: MapGreatTree, state: ForestRenderState): boolean {
+    const canopyY = tree.y - 30;
+    const canopyR = tree.radius * 1.1;
+    if (state.flightTimer <= 0) {
+      if (
+        Math.hypot(state.playerX - tree.x, state.playerY - canopyY) < canopyR + 22 ||
+        Math.hypot(state.playerX - tree.x, state.playerY - tree.y) < tree.radius + 14
+      ) {
+        return true;
+      }
+    }
+    for (const e of state.enemies) {
+      if (
+        (e.kind === 'boss' || e.kind === 'elite-venom') &&
+        Math.hypot(e.x - tree.x, e.y - canopyY) < canopyR + e.radius * 0.7
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  renderTreeTrunk(ctx: CanvasRenderingContext2D, tree: MapGreatTree, state: ForestRenderState): void {
+    const occluded = this.isTreeOccluding(tree, state);
+    ctx.save();
+    ctx.translate(tree.x, tree.y);
+
+    // Wide canopy shadow cast onto ground
+    ctx.fillStyle = tree.used ? 'rgba(18, 36, 20, 0.16)' : 'rgba(18, 36, 20, 0.26)';
+    ctx.beginPath();
+    ctx.ellipse(4, 15, tree.radius * 1.2, tree.radius * 0.76, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (occluded) ctx.globalAlpha = 0.42;
+
+    // Taller, clearly visible chunky cartoon trunk with flared roots
+    ctx.fillStyle = tree.used ? '#524942' : '#7c4a26';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-13, -26);
+    ctx.lineTo(13, -26);
+    ctx.quadraticCurveTo(16, 4, 23, 15);
+    ctx.quadraticCurveTo(9, 18, 0, 13);
+    ctx.quadraticCurveTo(-9, 18, -23, 15);
+    ctx.quadraticCurveTo(-16, 4, -13, -26);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Warm left bark highlight stripe
+    ctx.fillStyle = tree.used ? '#6b6158' : '#a16233';
+    ctx.beginPath();
+    ctx.roundRect(-8, -22, 5, 28, 2.5);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  /**
+   * Layer 4: Tree canopies drawn ABOVE ground entities, with automatic
+   * transparency when the ground player or any boss/elite walks beneath!
+   */
+  renderTreeCanopies(ctx: CanvasRenderingContext2D, state: ForestRenderState): void {
+    const winged = hasInsectWings(state.stats);
+    const pulse = 0.5 + Math.sin(state.survivalTime * 5.5) * 0.3;
+
+    for (const tree of state.greatTrees) {
+      const canopyY = tree.y - 30;
+      const canopyR = tree.radius * 1.1;
+      const occluded = this.isTreeOccluding(tree, state);
+
+      ctx.save();
+      ctx.translate(tree.x, canopyY);
+      if (tree.used) ctx.globalAlpha = occluded ? 0.24 : 0.48;
+      else if (occluded) ctx.globalAlpha = 0.34;
+
+      // Take-off indicator ring when crab has wings and tree is still unused
+      if (!tree.used && winged && state.flightTimer <= 0) {
+        ctx.strokeStyle = `rgba(190, 242, 100, ${0.42 + pulse * 0.45})`;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, canopyR + 5 + pulse * 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Outer deep pine-green canopy puff (muted sage when already used)
+      ctx.fillStyle = tree.used ? '#47594b' : '#1e5732';
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = tree.used ? 2.0 : 2.6;
+      this.tracePuffyCircle(ctx, canopyR, 7, 0.3);
+      ctx.fill();
+      ctx.stroke();
+
+      // Mid vibrant green crown
+      ctx.fillStyle = tree.used ? '#5d7061' : '#2f7f42';
+      ctx.beginPath();
+      ctx.arc(-2, -4, canopyR * 0.76, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Top-left sunlit highlight puff
+      ctx.fillStyle = tree.used ? '#798c7c' : '#5bb353';
+      ctx.beginPath();
+      ctx.ellipse(-canopyR * 0.26, -canopyR * 0.3, canopyR * 0.34, canopyR * 0.24, -0.35, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  renderFruit(
+    ctx: CanvasRenderingContext2D,
+    f: MapFruit,
+    isFlying: boolean,
+    survivalTime: number,
+  ): void {
+    if (f.consumed) return;
+    const bob = Math.sin(survivalTime * 3.5 + f.id) * 1.4;
+    const pulse = 0.55 + Math.sin(survivalTime * 6) * 0.35;
+
+    ctx.save();
+    ctx.translate(f.x, f.y);
+
+    // Contact shadow
+    ctx.fillStyle = SHADOW_COLOR;
+    ctx.beginPath();
+    ctx.ellipse(0, 9, 9, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Flight highlight beacon
+    if (isFlying) {
+      ctx.strokeStyle = `rgba(251, 146, 60, ${pulse})`;
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.arc(0, bob, 20 + pulse * 5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Juicy round cartoon orange fruit
+    ctx.translate(0, bob);
+    ctx.fillStyle = '#f97316';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Cel highlight
+    ctx.fillStyle = '#fed7aa';
+    ctx.beginPath();
+    ctx.ellipse(-3.5, -3.5, 3, 2, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cute leaf on top
+    ctx.fillStyle = '#84cc16';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(3.5, -10.5, 5.2, 2.8, -0.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  renderGems(ctx: CanvasRenderingContext2D, gems: XpGem[], survivalTime: number): void {
+    for (const g of gems) {
+      const shimmer = 1 + Math.sin(survivalTime * 6 + g.id) * 0.08;
+      const r = g.value >= 25 ? 8.5 : 6.2;
+
+      ctx.save();
+      ctx.translate(g.x, g.y);
+
+      // Tiny contact shadow
+      ctx.fillStyle = 'rgba(20, 38, 22, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(0, r + 2, r * 0.85, r * 0.42, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.scale(shimmer, shimmer);
+      // Faceted amber diamond gem
+      ctx.fillStyle = g.value >= 25 ? '#fb923c' : '#facc15';
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.15);
+      ctx.lineTo(r * 0.9, 0);
+      ctx.lineTo(0, r * 1.15);
+      ctx.lineTo(-r * 0.9, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Crisp inner white shine
+      ctx.fillStyle = '#fef9c3';
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.65);
+      ctx.lineTo(r * 0.35, -r * 0.1);
+      ctx.lineTo(0, r * 0.15);
+      ctx.lineTo(-r * 0.35, -r * 0.1);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  renderPathChest(ctx: CanvasRenderingContext2D, c: PathChest): void {
+    const scale = 1 + Math.sin(c.pulse) * 0.07;
+    ctx.save();
+    ctx.translate(c.x, c.y);
+
+    // Shadow
+    ctx.fillStyle = SHADOW_COLOR;
+    ctx.beginPath();
+    ctx.ellipse(0, 12, 17, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Golden aura ring
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.6)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 22 + Math.sin(c.pulse) * 3, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.scale(scale, scale);
+
+    // Chunky cartoon wooden chest
+    ctx.fillStyle = '#b45309';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.roundRect(-15, -12, 30, 23, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Lighter lid top
+    ctx.fillStyle = '#d97706';
+    ctx.beginPath();
+    ctx.roundRect(-14, -11, 28, 9, [5, 5, 1, 1]);
+    ctx.fill();
+
+    // Golden trim band & lock
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(-14, -3, 28, 4);
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(-4, -5, 8, 9, 2.5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  renderOwl(
+    ctx: CanvasRenderingContext2D,
+    owl: MapOwl,
+    isFlying: boolean,
+    survivalTime: number,
+    playerX: number,
+    playerY: number,
+  ): void {
+    if (!owl.active) return;
+    const pulse = 0.55 + Math.sin(survivalTime * 6) * 0.35;
+    const bob = Math.sin(owl.bob) * 3.5;
+    const drawY = owl.y - 20 + bob;
+    const overlapsPlayer = !isFlying && Math.hypot(playerX - owl.x, playerY - drawY) < 34;
+
+    ctx.save();
+    ctx.translate(owl.x, drawY);
+    if (overlapsPlayer) ctx.globalAlpha = 0.45;
+
+    if (isFlying) {
+      ctx.strokeStyle = `rgba(253, 224, 71, ${pulse})`;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 28 + pulse * 7, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Chubby Q-style owl body
+    ctx.fillStyle = '#c27828';
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 15, 17, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Cute ear tufts
+    ctx.beginPath();
+    ctx.moveTo(-11, -11);
+    ctx.lineTo(-14, -19);
+    ctx.lineTo(-5, -15);
+    ctx.moveTo(11, -11);
+    ctx.lineTo(14, -19);
+    ctx.lineTo(5, -15);
+    ctx.fill();
+    ctx.stroke();
+
+    // Cream belly patch
+    ctx.fillStyle = '#fef3c7';
+    ctx.beginPath();
+    ctx.ellipse(0, 5, 9, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Big bright owl eyes
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = '#fef08a';
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(side * 5.5, -4, 4.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = CHIBI_INK;
+      ctx.beginPath();
+      ctx.arc(side * 5.5, -4, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Tiny golden beak
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.moveTo(-2.5, 0);
+    ctx.lineTo(2.5, 0);
+    ctx.lineTo(0, 4);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  private tracePuffyCircle(
+    ctx: CanvasRenderingContext2D,
+    radius: number,
+    lobes: number,
+    phase: number,
+  ): void {
+    const steps = lobes * 8;
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const a = (i / steps) * Math.PI * 2;
+      const r = radius * (0.9 + Math.sin(a * lobes + phase) * 0.1);
+      const px = Math.cos(a) * r;
+      const py = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+}

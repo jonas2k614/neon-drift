@@ -1,4 +1,17 @@
 export type EvoPath = 'offense' | 'defense' | 'agility' | 'forest';
+export type DifficultyId = 'relaxed' | 'normal' | 'hard' | 'king';
+
+export interface DifficultyConfig {
+  id: DifficultyId;
+  color: string;
+  enemyHpMult: number;
+  enemyDamageMult: number;
+  enemySpeedMult: number;
+  bossHpMult: number;
+  bossCadenceMult: number;
+  spawnRateMult: number;
+  xpGainMult: number;
+}
 
 export type CoreStatId =
   | 'attack'
@@ -183,6 +196,17 @@ export interface Afterimage {
   life: number;
   maxLife: number;
   color: string;
+  flying?: boolean;
+}
+
+export interface FloatingNum {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+  isCrit?: boolean;
 }
 
 export interface BossTelegraph {
@@ -228,6 +252,7 @@ export interface MapOwl {
 }
 
 export interface CrabRunSummary {
+  difficulty: DifficultyId;
   survivalTime: number;
   kills: number;
   level: number;
@@ -278,4 +303,6 @@ export interface CrabSaveData extends Record<string, unknown> {
   bestKills: number;
   clears: number;
   totalRuns: number;
+  difficulty: DifficultyId;
+  clearedDifficulties: DifficultyId[];
 }

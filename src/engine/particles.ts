@@ -1,3 +1,5 @@
+export type ParticleShape = 'circle' | 'leaf' | 'spark' | 'ring';
+
 export interface Particle {
   x: number;
   y: number;
@@ -8,6 +10,9 @@ export interface Particle {
   size: number;
   color: string;
   drag: number;
+  shape: ParticleShape;
+  rotation: number;
+  spin: number;
 }
 
 export interface TrailPoint {
@@ -17,7 +22,8 @@ export interface TrailPoint {
 }
 
 /**
- * Lightweight 2D particle burst + neon motion trail renderer.
+ * Lightweight 2D particle burst + motion trail renderer.
+ * Supports circle, leaf, spark, and expanding ring shapes.
  */
 export class ParticleSystem {
   private particles: Particle[] = [];
@@ -45,6 +51,7 @@ export class ParticleSystem {
     sizeMin = 2,
     sizeMax = 5,
     life = 0.45,
+    shape: ParticleShape = 'circle',
   ): void {
     for (let i = 0; i < count; i++) {
       if (this.particles.length >= this.maxParticles) {
@@ -62,9 +69,32 @@ export class ParticleSystem {
         maxLife,
         size: sizeMin + Math.random() * (sizeMax - sizeMin),
         color,
-        drag: 0.94,
+        drag: shape === 'leaf' ? 0.91 : 0.94,
+        shape,
+        rotation: angle,
+        spin: shape === 'leaf' ? (Math.random() - 0.5) * 9 : 0,
       });
     }
+  }
+
+  emitRing(x: number, y: number, color: string, maxRadius = 48, life = 0.32): void {
+    if (this.particles.length >= this.maxParticles) {
+      this.particles.shift();
+    }
+    this.particles.push({
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      life,
+      maxLife: life,
+      size: maxRadius,
+      color,
+      drag: 1,
+      shape: 'ring',
+      rotation: 0,
+      spin: 0,
+    });
   }
 
   pushTrail(x: number, y: number): void {
@@ -87,6 +117,7 @@ export class ParticleSystem {
       p.vy *= damp;
       p.x += p.vx * dt;
       p.y += p.vy * dt + scrollY * dt * 0.25;
+      p.rotation += p.spin * dt;
     }
 
     for (let i = this.trail.length - 1; i >= 0; i--) {
@@ -125,6 +156,55 @@ export class ParticleSystem {
     for (const p of this.particles) {
       const alpha = Math.max(0, p.life / p.maxLife);
       ctx.globalAlpha = alpha;
+
+      if (p.shape === 'ring') {
+        const progress = 1 - alpha;
+        const r = Math.max(4, p.size * (0.25 + progress * 0.85));
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = Math.max(1.5, 4.5 * alpha);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+        continue;
+      }
+
+      if (p.shape === 'leaf') {
+        const s = p.size * (0.65 + 0.45 * alpha);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rotation);
+        ctx.fillStyle = p.color;
+        ctx.strokeStyle = '#1d3321';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-s * 1.3, 0);
+        ctx.quadraticCurveTo(0, -s * 0.9, s * 1.3, 0);
+        ctx.quadraticCurveTo(0, s * 0.9, -s * 1.3, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+
+      if (p.shape === 'spark') {
+        const s = p.size * (0.55 + 0.55 * alpha);
+        const angle = Math.atan2(p.vy, p.vx);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(angle);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.moveTo(s * 1.8, 0);
+        ctx.lineTo(0, s * 0.55);
+        ctx.lineTo(-s * 1.4, 0);
+        ctx.lineTo(0, -s * 0.55);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
+
       ctx.fillStyle = p.color;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.size * (0.4 + 0.6 * alpha), 0, Math.PI * 2);

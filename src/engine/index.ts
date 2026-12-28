@@ -8,7 +8,7 @@ export { SynthAudio } from './audio';
 export type { OscType } from './audio';
 
 export { ParticleSystem } from './particles';
-export type { Particle, TrailPoint } from './particles';
+export type { Particle, ParticleShape, TrailPoint } from './particles';
 
 export { SafeStorage } from './storage';
 export type { StorageLike } from './storage';
