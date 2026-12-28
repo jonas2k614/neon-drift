@@ -64,6 +64,7 @@ import type {
   Projectile,
   SlashEffect,
   SynergyId,
+  UpgradeEvolutionSnapshot,
   WeatherKind,
   XpGem,
 } from './types';
@@ -111,11 +112,13 @@ export class CrabEvoGame {
   private dashVy = 0;
 
   private survivalTime = 0;
+  private nightTimeOffset = 0;
   private kills = 0;
   private level = 1;
   private xp = 0;
   private speciesLeapGenes = 0;
   private levelCapNotified = false;
+  private lastUpgrade: UpgradeEvolutionSnapshot | null = null;
   private eliteSpawned = false;
   private bossesSpawnedCount = 0;
   private bossDefeated = false;
@@ -243,11 +246,13 @@ export class CrabEvoGame {
     this.playerY = 0;
     this.facingAngle = -Math.PI / 2;
     this.survivalTime = 0;
+    this.nightTimeOffset = 0;
     this.kills = 0;
     this.level = 1;
     this.xp = 0;
     this.speciesLeapGenes = 0;
     this.levelCapNotified = false;
+    this.lastUpgrade = null;
     this.eliteSpawned = false;
     this.bossesSpawnedCount = 0;
     this.bossDefeated = false;
@@ -357,6 +362,7 @@ export class CrabEvoGame {
     const prevFusion = this.stats.fusionSkill;
     const prevForm = getCreatureForm(this.stats);
     const prevApex = this.stats.isApexSkill;
+    const prevPrimarySkill = getDominantStatInPath(this.stats, getDominantPath(this.stats));
     const prevPoints = { ...this.stats.statPoints };
 
     applyEvolutionCard(this.stats, cardId);
@@ -372,34 +378,71 @@ export class CrabEvoGame {
       }
     }
 
-    // Check 15 / 30 threshold crossings for celebratory popup
-    for (const key of Object.keys(this.stats.statPoints) as Array<keyof CrabStats['statPoints']>) {
+    // Check 15 / 30 threshold crossings for celebratory popup & playtest diff
+    const unlockedTier1: CoreStatId[] = [];
+    const unlockedTier2: CoreStatId[] = [];
+    for (const key of Object.keys(this.stats.statPoints) as CoreStatId[]) {
       const before = prevPoints[key];
       const after = this.stats.statPoints[key];
       if (before < 30 && after >= 30) {
+        unlockedTier2.push(key);
         this.spawnFloat(this.playerX, this.playerY - 42, '極限蛻變 30！', '#fde047');
         this.audio.playVictory();
       } else if (before < 15 && after >= 15) {
+        unlockedTier1.push(key);
         this.spawnFloat(this.playerX, this.playerY - 36, '器官覺醒 15！', '#86efac');
         this.audio.playLevelUp();
       }
     }
 
     const nextForm = getCreatureForm(this.stats);
-    if (prevForm === 'proto' && nextForm !== 'proto') {
+    const nextPrimaryPath = getDominantPath(this.stats);
+    const nextSecondaryPath = getSecondaryPath(this.stats);
+    const nextPrimarySkill = getDominantStatInPath(this.stats, nextPrimaryPath);
+    const nextSecondarySkill =
+      this.stats.activeSynergy && nextSecondaryPath
+        ? getDominantStatInPath(this.stats, nextSecondaryPath)
+        : null;
+
+    if (prevForm !== nextForm) {
       this.spawnFloat(this.playerX, this.playerY - 48, '生物型態進化！', '#a5f3fc');
       this.audio.playLevelUp();
     }
 
-    if (this.stats.fusionSkill && this.stats.fusionSkill !== prevFusion) {
+    const unlockedFusion =
+      this.stats.fusionSkill && this.stats.fusionSkill !== prevFusion
+        ? this.stats.fusionSkill
+        : null;
+    const unlockedApex = !prevApex && this.stats.isApexSkill;
+    const unlockedSynergy =
+      this.stats.activeSynergy && this.stats.activeSynergy !== prevSynergy
+        ? this.stats.activeSynergy
+        : null;
+
+    if (unlockedFusion) {
       this.spawnFloat(this.playerX, this.playerY - 58, '✦ 融合技能解鎖！', '#f472b6');
       this.audio.playVictory();
-    } else if (!prevApex && this.stats.isApexSkill) {
+    } else if (unlockedApex) {
       this.spawnFloat(this.playerX, this.playerY - 52, 'APEX 主動技解鎖！', '#fbbf24');
-    } else if (this.stats.activeSynergy && this.stats.activeSynergy !== prevSynergy) {
+    } else if (unlockedSynergy) {
       this.spawnFloat(this.playerX, this.playerY - 46, '共鳴啟動！', '#fde047');
       this.audio.playVictory();
     }
+
+    this.lastUpgrade = {
+      cardId,
+      formChanged: prevForm !== nextForm,
+      prevForm,
+      nextForm,
+      primarySkillChanged: prevPrimarySkill !== nextPrimarySkill,
+      primarySkillStat: nextPrimarySkill,
+      secondarySkillStat: nextSecondarySkill,
+      unlockedTier1,
+      unlockedTier2,
+      unlockedSynergy,
+      unlockedFusion,
+      unlockedApex,
+    };
 
     this.pendingChoices = [];
     this.phase = 'playing';
@@ -1110,6 +1153,61 @@ export class CrabEvoGame {
     }
   }
 
+  debugGrantSpeciesLeapGene(): void {
+    if (this.phase !== 'playing') return;
+    this.speciesLeapGenes += 1;
+    this.levelCapNotified = false;
+    const newCap = computeLevelCap(this.speciesLeapGenes, this.endlessMode);
+    this.audio.playVictory();
+    this.spawnFloat(
+      this.playerX,
+      this.playerY - 40,
+      `🧪 實測：物種躍進基因 +1（上限 Lv.${newCap}）`,
+      '#f472b6',
+      true,
+    );
+    this.checkLevelUp();
+  }
+
+  debugTeleportBiome(target: BiomeKind): void {
+    if (this.phase !== 'playing') return;
+    if (target === 'forest') {
+      this.playerX = 0;
+      this.playerY = 0;
+    } else {
+      const zone = this.biomes.find((b) => b.kind === target);
+      if (zone) {
+        this.playerX = zone.x;
+        this.playerY = zone.y + 180;
+      }
+    }
+    this.currentBiome = getBiomeAt(this.playerX, this.playerY, this.biomes);
+    this.spawnFloat(
+      this.playerX,
+      this.playerY - 40,
+      target === 'icefield'
+        ? '🧪 傳送至極寒冰原'
+        : target === 'volcano'
+          ? '🧪 傳送至熾熱火山'
+          : '🧪 返回森林中心',
+      '#a5f3fc',
+    );
+  }
+
+  debugToggleDayNight(): void {
+    if (this.phase !== 'playing') return;
+    const curNight = computeNightFactor(this.survivalTime + this.nightTimeOffset);
+    const targetCycleTime = curNight >= 0.5 ? 20 : 66;
+    const curMod = ((this.survivalTime % 90) + 90) % 90;
+    this.nightTimeOffset = (targetCycleTime - curMod + 90) % 90;
+    this.spawnFloat(
+      this.playerX,
+      this.playerY - 40,
+      curNight >= 0.5 ? '☀️ 實測切換：白天' : '🌙 實測切換：黑夜',
+      curNight >= 0.5 ? '#fde047' : '#c7d2fe',
+    );
+  }
+
   private getEffectiveWeather(): WeatherKind {
     if (this.currentBiome === 'icefield') return 'extreme-cold';
     if (this.currentBiome === 'volcano') return 'extreme-heat';
@@ -1188,7 +1286,7 @@ export class CrabEvoGame {
       forecastWeather,
       forecastCountdown,
       biome: this.currentBiome,
-      nightFactor: computeNightFactor(this.survivalTime),
+      nightFactor: computeNightFactor(this.survivalTime + this.nightTimeOffset),
       heatStunTimer: this.heatStunTimer,
       chillSlowTimer: this.chillSlowTimer,
       coldAdapt: this.stats.coldAdapt,
@@ -1197,6 +1295,7 @@ export class CrabEvoGame {
       perception: this.stats.perception,
       pathPoints: { ...this.stats.pathPoints },
       statPoints: { ...this.stats.statPoints },
+      lastUpgrade: this.lastUpgrade,
     };
   }
 
@@ -3066,7 +3165,7 @@ export class CrabEvoGame {
       phase: this.phase,
       survivalTime: this.survivalTime,
       weather: this.getEffectiveWeather(),
-      nightFactor: computeNightFactor(this.survivalTime),
+      nightFactor: computeNightFactor(this.survivalTime + this.nightTimeOffset),
       biome: this.currentBiome,
       heatStunTimer: this.heatStunTimer,
       chillSlowTimer: this.chillSlowTimer,

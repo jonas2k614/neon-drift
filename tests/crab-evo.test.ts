@@ -428,4 +428,93 @@ describe('Forest King World & Game Guide', () => {
     expect(isValidDifficulty('king')).toBe(true);
     expect(isValidDifficulty('unknown')).toBe(false);
   });
+
+  it('renders live Playtest Mode inspector with creature form, active skills, awakened organs, upgrade diff, and tools', async () => {
+    const { renderPlaytestHudHtml } = await import('../src/games/crab-evo/guide');
+    const summary = {
+      difficulty: 'normal' as const,
+      survivalTime: 120,
+      kills: 50,
+      level: 10,
+      levelCap: 12,
+      speciesLeapGenes: 0,
+      dominantPath: 'agility' as const,
+      secondaryPath: 'forest' as const,
+      activeSynergy: 'phantom-swarm' as const,
+      fusionSkill: null,
+      creatureForm: 'swift-mantis' as const,
+      isApexSkill: false,
+      overdriveStacks: 0,
+      bossDefeated: false,
+      endlessMode: false,
+      hp: 120,
+      maxHp: 120,
+      barrierShield: 0,
+      xp: 0,
+      xpNeeded: 80,
+      skillCooldown: 0,
+      skillMaxCooldown: 6.5,
+      primarySkillStat: 'attackRange' as const,
+      secondarySkillStat: 'friendship' as const,
+      secondarySkillCooldown: 0,
+      secondarySkillMaxCooldown: 8,
+      stealthTimer: 0,
+      fortressTimer: 0,
+      frenzyTimer: 0,
+      flightTimer: 0,
+      ambushStacks: 0,
+      hasWings: true,
+      bossHpRatio: null,
+      activeBossTier: null,
+      weather: 'normal' as const,
+      weatherTimer: 0,
+      forecastWeather: null,
+      forecastCountdown: 0,
+      biome: 'forest' as const,
+      nightFactor: 0,
+      heatStunTimer: 0,
+      chillSlowTimer: 0,
+      coldAdapt: 25,
+      heatAdapt: 25,
+      vision: 25,
+      perception: 25,
+      pathPoints: { offense: 0, defense: 0, agility: 30, forest: 15 },
+      statPoints: {
+        attack: 0,
+        lifesteal: 0,
+        crit: 0,
+        hp: 0,
+        defense: 0,
+        shieldRate: 0,
+        attackSpeed: 0,
+        moveSpeed: 15,
+        attackRange: 15,
+        stealth: 0,
+        friendship: 15,
+        regen: 0,
+      },
+      lastUpgrade: {
+        cardId: 'stat-attackRange',
+        formChanged: true,
+        prevForm: 'proto' as const,
+        nextForm: 'swift-mantis' as const,
+        primarySkillChanged: true,
+        primarySkillStat: 'attackRange' as const,
+        secondarySkillStat: 'friendship' as const,
+        unlockedTier1: ['attackRange' as const],
+        unlockedTier2: [],
+        unlockedSynergy: null,
+        unlockedFusion: null,
+        unlockedApex: false,
+      },
+    };
+    const html = renderPlaytestHudHtml(summary, 'zh-TW', true, false);
+    expect(html).toContain('疾風螳螂蜂');
+    expect(html).toContain('萬針齊射');
+    expect(html).toContain('森靈呼喚');
+    expect(html).toContain('🆕');
+    expect(html).toContain('✓自動毒針');
+    expect(html).toContain('❄️冰原');
+    expect(html).toContain('🌙日夜');
+  });
 });

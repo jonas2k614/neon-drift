@@ -179,6 +179,151 @@ export function renderPauseEvolutionPanelHtml(s: CrabRunSummary, locale: HubLoca
   `;
 }
 
+const SKILL_LABEL: Record<CoreStatId, { zh: string; en: string }> = {
+  attack: { zh: '巨鉗裂地', en: 'Pincer Slam' },
+  lifesteal: { zh: '血顎噬咬', en: 'Crimson Maw' },
+  crit: { zh: '狂爪連斬', en: 'Claw Flurry' },
+  hp: { zh: '泰坦衝壓', en: 'Titan Quake' },
+  defense: { zh: '棘甲堡壘', en: 'Thorn Fort' },
+  shieldRate: { zh: '琥珀晶盾', en: 'Amber Nova' },
+  attackSpeed: { zh: '疾影閃襲', en: 'Mirage Rush' },
+  moveSpeed: { zh: '皇翼升空', en: 'Wing Updraft' },
+  attackRange: { zh: '萬針齊射', en: 'Spine Storm' },
+  stealth: { zh: '幽影幻分', en: 'Moss Decoy' },
+  friendship: { zh: '森靈呼喚', en: 'Swarm Call' },
+  regen: { zh: '古樹綻放', en: 'Elder Bloom' },
+};
+
+const FUSION_LABEL: Record<string, { zh: string; en: string }> = {
+  'heavy-beetle': { zh: '重裝震甲裂', en: 'Titan Juggernaut' },
+  'mantis-raid': { zh: '緋刃螳螂瞬斬', en: 'Mantis Flash' },
+  'thorn-symbiosis': { zh: '荊棘古樹堡壘', en: 'Thorn Bastion' },
+  'phantom-swarm': { zh: '幽影毒針蜂暴', en: 'Swarm Volley' },
+};
+
+/**
+ * Renders the live Playtest Mode inspector strip so players can immediately see
+ * their evolved creature form, active skills (Normal / APEX / Fusion / Resonance),
+ * awakened organs (15/30), latest upgrade diff, and quick playtest controls.
+ */
+export function renderPlaytestHudHtml(
+  s: CrabRunSummary,
+  locale: HubLocale,
+  toolsExpanded: boolean,
+  godMode: boolean,
+): string {
+  const isZh = locale === 'zh-TW';
+  const primary = s.dominantPath;
+  const primaryPts = s.pathPoints[primary];
+  const formText =
+    s.creatureForm === 'proto'
+      ? isZh
+        ? `原始生物 (${primaryPts}/${CREATURE_MORPH_THRESHOLD})`
+        : `Proto (${primaryPts}/${CREATURE_MORPH_THRESHOLD})`
+      : isZh
+        ? PATH_META[primary].formZh
+        : PATH_META[primary].formEn;
+
+  const primarySkillName = s.fusionSkill
+    ? `✦ ${isZh ? FUSION_LABEL[s.fusionSkill]?.zh : FUSION_LABEL[s.fusionSkill]?.en}`
+    : `${s.isApexSkill ? '★ ' : ''}${isZh ? SKILL_LABEL[s.primarySkillStat].zh : SKILL_LABEL[s.primarySkillStat].en}`;
+
+  const secondarySkillName = s.secondarySkillStat
+    ? isZh
+      ? SKILL_LABEL[s.secondarySkillStat].zh
+      : SKILL_LABEL[s.secondarySkillStat].en
+    : isZh
+      ? '未解鎖'
+      : 'Locked';
+
+  // Awakened organs (15pt / 30pt)
+  const organChips: string[] = [];
+  for (const statId of Object.keys(s.statPoints) as CoreStatId[]) {
+    const pts = s.statPoints[statId];
+    if (pts >= 30) {
+      const m = STAT_META[statId];
+      organChips.push(
+        `<span class="pt-chip tier2">★${isZh ? m.t30Zh : m.t30En}</span>`,
+      );
+    } else if (pts >= 15) {
+      const m = STAT_META[statId];
+      organChips.push(
+        `<span class="pt-chip tier1">✓${isZh ? m.t15Zh : m.t15En}</span>`,
+      );
+    }
+  }
+
+  // Latest upgrade diff highlight
+  let diffHtml = '';
+  if (s.lastUpgrade) {
+    const u = s.lastUpgrade;
+    const parts: string[] = [];
+    if (u.formChanged) {
+      parts.push(isZh ? `型態→${formText}` : `Form→${formText}`);
+    }
+    if (u.unlockedFusion) {
+      parts.push(
+        isZh
+          ? `融合技→${FUSION_LABEL[u.unlockedFusion]?.zh ?? u.unlockedFusion}`
+          : `Fusion→${FUSION_LABEL[u.unlockedFusion]?.en ?? u.unlockedFusion}`,
+      );
+    } else if (u.unlockedApex) {
+      parts.push(isZh ? 'APEX強化！' : 'APEX Unlocked!');
+    } else if (u.primarySkillChanged) {
+      parts.push(
+        isZh
+          ? `主招→${SKILL_LABEL[u.primarySkillStat].zh}`
+          : `Skill→${SKILL_LABEL[u.primarySkillStat].en}`,
+      );
+    }
+    for (const id of u.unlockedTier2) {
+      parts.push(isZh ? `蛻變30:${STAT_META[id].t30Zh}` : `Apex30:${STAT_META[id].t30En}`);
+    }
+    for (const id of u.unlockedTier1) {
+      parts.push(isZh ? `覺醒15:${STAT_META[id].t15Zh}` : `Tier15:${STAT_META[id].t15En}`);
+    }
+    if (parts.length > 0) {
+      diffHtml = `<div class="pt-diff">🆕 ${parts.join(' · ')}</div>`;
+    }
+  }
+
+  const ptsSummary = isZh
+    ? `攻${s.pathPoints.offense} 防${s.pathPoints.defense} 敏${s.pathPoints.agility} 森${s.pathPoints.forest}`
+    : `O${s.pathPoints.offense} D${s.pathPoints.defense} A${s.pathPoints.agility} F${s.pathPoints.forest}`;
+
+  const toolsHtml = toolsExpanded
+    ? `
+      <div class="pt-tools">
+        <button class="pt-btn" id="pt-lvl">LVL+</button>
+        <button class="pt-btn" id="pt-gene">${isZh ? '基因+1' : 'Gene+1'}</button>
+        <button class="pt-btn" id="pt-ice">${isZh ? '❄️冰原' : '❄️Ice'}</button>
+        <button class="pt-btn" id="pt-fire">${isZh ? '🌋火山' : '🌋Volc'}</button>
+        <button class="pt-btn" id="pt-forest">${isZh ? '🌲森林' : '🌲Home'}</button>
+        <button class="pt-btn" id="pt-wth">${isZh ? '🌤️氣候' : '🌤️Wth'}</button>
+        <button class="pt-btn" id="pt-night">${isZh ? '🌙日夜' : '🌙Day'}</button>
+        <button class="pt-btn ${godMode ? 'on' : ''}" id="pt-god">${isZh ? '🛡️無敵' : '🛡️God'}</button>
+      </div>
+    `
+    : '';
+
+  return `
+    <div class="playtest-panel">
+      <div class="pt-row">
+        <span class="pt-form">🧪 ${isZh ? '型態' : 'Form'}：<strong>${formText}</strong></span>
+        <span class="pt-pts">${ptsSummary}</span>
+        <button class="pt-toggle-tools" id="pt-toggle-tools" type="button">${toolsExpanded ? (isZh ? '▴收合' : '▴Hide') : (isZh ? '▾工具' : '▾Tools')}</button>
+      </div>
+      <div class="pt-row pt-skills">
+        <span>${isZh ? '主招' : 'Main'}：<strong>${primarySkillName}</strong></span>
+        <span>${isZh ? '共鳴副招' : 'Sub'}：<strong>${secondarySkillName}</strong></span>
+      </div>
+      ${diffHtml}
+      ${organChips.length > 0 ? `<div class="pt-organs">${organChips.join('')}</div>` : ''}
+      ${toolsHtml}
+    </div>
+  `;
+}
+
 export function renderForestKingGuideHtml(locale: HubLocale): string {
   if (locale === 'en') {
     return `

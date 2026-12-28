@@ -3,7 +3,11 @@ import type { HubLocale, HubMountContext, MiniGameEntry, MiniGameHandle } from '
 import { CrabEvoGame } from './CrabEvoGame';
 import { DIFFICULTY_ORDER, getDifficultyConfig, isValidDifficulty } from './difficulty';
 import { PATH_COLORS } from './evolution';
-import { renderForestKingGuideHtml, renderPauseEvolutionPanelHtml } from './guide';
+import {
+  renderForestKingGuideHtml,
+  renderPauseEvolutionPanelHtml,
+  renderPlaytestHudHtml,
+} from './guide';
 import { CRAB_LOCALES } from './locales';
 import type { CrabTextKey } from './locales';
 import type { CrabPhase, CrabRunSummary, CrabSaveData, DifficultyId, EvoCard } from './types';
@@ -15,6 +19,7 @@ const DEFAULT_SAVE: CrabSaveData = {
   totalRuns: 0,
   difficulty: 'normal',
   clearedDifficulties: [],
+  playtestMode: false,
 };
 
 function formatTime(sec: number): string {
@@ -39,6 +44,8 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
   let lastSummary: CrabRunSummary | null = null;
   let activeChoices: EvoCard[] = [];
   let showGuide = false;
+  let playtestMode = Boolean(saveData.playtestMode);
+  let playtestToolsExpanded = false;
   let destroyed = false;
 
   const game = new CrabEvoGame(
@@ -204,6 +211,11 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       s.ambushStacks > 0 ? `<span class="badge badge-nature" style="color:#d9f99d;border-color:#84cc16;">伏擊</span>` : '',
     ].join('');
 
+    const locale = ctx.getSharedSettings().locale;
+    const playtestHtml = playtestMode
+      ? renderPlaytestHudHtml(s, locale, playtestToolsExpanded, game.getDebugOptions().godMode)
+      : '';
+
     ctx.hudEl.innerHTML = `
       <div class="crab-hud-panel">
         <div class="hud-row">
@@ -213,6 +225,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
           </div>
           <div class="hud-badges">
             <span class="badge badge-nature" style="color:${pathColor};border-color:${pathColor};">${formName}${primaryPts > 0 ? ` ${primaryPts}` : ''}</span>
+            <button class="hud-playtest-btn ${playtestMode ? 'on' : ''}" id="btn-playtest-hud" aria-label="Playtest Mode" title="實測模式">🧪</button>
             <button class="hud-pause-btn hud-pause-nature" id="btn-pause" aria-label="Pause">II</button>
           </div>
         </div>
@@ -229,6 +242,8 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       </div>
 
       ${synBadge || statusBadges ? `<div class="hud-badges" style="flex-wrap:wrap;">${synBadge}${statusBadges}</div>` : ''}
+
+      ${playtestHtml}
 
       ${
         s.bossHpRatio !== null
@@ -252,6 +267,38 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     `;
 
     document.getElementById('btn-pause')?.addEventListener('click', () => game.pause());
+    document.getElementById('btn-playtest-hud')?.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      ctx.audio.playClick();
+      playtestMode = !playtestMode;
+      saveData.playtestMode = playtestMode;
+      storage.save(saveData);
+      renderHud(game.getSummary());
+    });
+    const bindPt = (id: string, fn: () => void) => {
+      document.getElementById(id)?.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        fn();
+        renderHud(game.getSummary());
+      });
+    };
+    bindPt('pt-toggle-tools', () => {
+      playtestToolsExpanded = !playtestToolsExpanded;
+    });
+    bindPt('pt-lvl', () => game.debugForceLevelUp());
+    bindPt('pt-gene', () => game.debugGrantSpeciesLeapGene());
+    bindPt('pt-ice', () => game.debugTeleportBiome('icefield'));
+    bindPt('pt-fire', () => game.debugTeleportBiome('volcano'));
+    bindPt('pt-forest', () => game.debugTeleportBiome('forest'));
+    bindPt('pt-wth', () => game.debugCycleWeather());
+    bindPt('pt-night', () => game.debugToggleDayNight());
+    bindPt('pt-god', () => {
+      const cur = game.getDebugOptions();
+      game.setDebugOptions({ godMode: !cur.godMode });
+      renderDebugPanel();
+    });
     document.getElementById('btn-active-skill')?.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       e.preventDefault();
@@ -361,6 +408,10 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       ctx.getSharedSettings().locale === 'zh-TW' ? '📖 遊戲說明書' : '📖 Game Guide';
 
     if (phase === 'menu') {
+      const isZh = ctx.getSharedSettings().locale === 'zh-TW';
+      const playtestBtnLabel = isZh
+        ? `🧪 實測模式：${playtestMode ? '開啟' : '關閉'}`
+        : `🧪 Playtest: ${playtestMode ? 'ON' : 'OFF'}`;
       ctx.overlayEl.innerHTML = `
         <div class="card card-nature">
           <div class="title-block">
@@ -385,6 +436,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
             <span class="path-pill" style="border-color:${PATH_COLORS.forest};color:${PATH_COLORS.forest};">${i18n.t('path_forest')}</span>
           </div>
           <button class="btn btn-nature" id="btn-play">${i18n.t('play')}</button>
+          <button class="btn btn-secondary playtest-menu-toggle ${playtestMode ? 'on' : ''}" id="btn-playtest-menu" type="button">${playtestBtnLabel}</button>
           <div class="btn-row">
             <button class="btn btn-secondary" id="btn-guide">${guideBtnLabel}</button>
             <button class="btn btn-ghost" id="btn-hub">${i18n.t('hub')}</button>
@@ -394,6 +446,13 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       `;
       bindDifficultySelector(phase);
       document.getElementById('btn-play')?.addEventListener('click', () => game.startRun());
+      document.getElementById('btn-playtest-menu')?.addEventListener('click', () => {
+        ctx.audio.playClick();
+        playtestMode = !playtestMode;
+        saveData.playtestMode = playtestMode;
+        storage.save(saveData);
+        renderUI(phase);
+      });
       document.getElementById('btn-guide')?.addEventListener('click', () => {
         ctx.audio.playClick();
         showGuide = true;
@@ -405,7 +464,8 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
 
     if (phase === 'levelup') {
       const s = lastSummary ?? game.getSummary();
-      const isZh = ctx.getSharedSettings().locale === 'zh-TW';
+      const locale = ctx.getSharedSettings().locale;
+      const isZh = locale === 'zh-TW';
       const cardsHtml = activeChoices
         .map((card) => {
           const color = card.path ? PATH_COLORS[card.path] : '#fde047';
@@ -442,12 +502,17 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
         })
         .join('');
 
+      const playtestBanner = playtestMode
+        ? renderPlaytestHudHtml(s, locale, false, game.getDebugOptions().godMode)
+        : '';
+
       ctx.overlayEl.innerHTML = `
         <div class="card card-nature">
           <div class="title-block">
             <h2 class="crab-title" style="font-size:24px;">${i18n.t('levelUpTitle')}</h2>
             <p class="game-subtitle" style="margin-top:4px;">${i18n.t('levelUpHint')}</p>
           </div>
+          ${playtestBanner}
           <div class="evo-card-list">${cardsHtml}</div>
         </div>
       `;

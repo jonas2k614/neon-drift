@@ -291,6 +291,21 @@ export interface MapOwl {
   fleeCooldown?: number;
 }
 
+export interface UpgradeEvolutionSnapshot {
+  cardId: string;
+  formChanged: boolean;
+  prevForm: CreatureForm;
+  nextForm: CreatureForm;
+  primarySkillChanged: boolean;
+  primarySkillStat: CoreStatId;
+  secondarySkillStat: CoreStatId | null;
+  unlockedTier1: CoreStatId[];
+  unlockedTier2: CoreStatId[];
+  unlockedSynergy: SynergyId | null;
+  unlockedFusion: SynergyId | null;
+  unlockedApex: boolean;
+}
+
 export interface CrabRunSummary {
   difficulty: DifficultyId;
   survivalTime: number;
@@ -340,6 +355,7 @@ export interface CrabRunSummary {
   perception: number;
   pathPoints: Record<EvoPath, number>;
   statPoints: Record<CoreStatId, number>;
+  lastUpgrade?: UpgradeEvolutionSnapshot | null;
 }
 
 export interface CrabDebugOptions {
@@ -354,4 +370,5 @@ export interface CrabSaveData extends Record<string, unknown> {
   totalRuns: number;
   difficulty: DifficultyId;
   clearedDifficulties: DifficultyId[];
+  playtestMode?: boolean;
 }
