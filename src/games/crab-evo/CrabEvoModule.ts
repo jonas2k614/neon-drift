@@ -232,11 +232,22 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       e.preventDefault();
       game.triggerSecondarySkill();
     });
+    syncDebugPanelPosition();
+  };
+
+  const syncDebugPanelPosition = () => {
+    if (ctx.debugEl.classList.contains('hidden')) return;
+    if (!ctx.hudEl.classList.contains('hidden') && ctx.hudEl.offsetHeight > 0) {
+      ctx.debugEl.style.top = `${ctx.hudEl.offsetHeight + 4}px`;
+    } else {
+      ctx.debugEl.style.top = '';
+    }
   };
 
   const renderDebugPanel = () => {
     if (!ctx.getSharedSettings().debugEnabled) {
       ctx.debugEl.classList.add('hidden');
+      ctx.debugEl.style.top = '';
       return;
     }
     const dbg = game.getDebugOptions();
@@ -290,20 +301,21 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     }
     ctx.debugEl.querySelector('#dbg-hit')?.classList.toggle('on', dbg.showHitboxes);
     ctx.debugEl.querySelector('#dbg-god')?.classList.toggle('on', dbg.godMode);
+    syncDebugPanelPosition();
   };
 
   const renderUI = (phase: CrabPhase) => {
-    renderDebugPanel();
-
     if (phase === 'playing') {
       ctx.hudEl.classList.remove('hidden');
       ctx.overlayEl.classList.add('hidden');
+      renderDebugPanel();
       return;
     }
 
     ctx.overlayEl.classList.remove('hidden');
     if (phase === 'menu') ctx.hudEl.classList.add('hidden');
     else ctx.hudEl.classList.remove('hidden');
+    renderDebugPanel();
 
     if (showGuide) {
       ctx.overlayEl.innerHTML = renderForestKingGuideHtml(ctx.getSharedSettings().locale);
@@ -509,6 +521,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       ctx.hudEl.innerHTML = '';
       ctx.overlayEl.innerHTML = '';
       ctx.debugEl.innerHTML = '';
+      ctx.debugEl.style.top = '';
     },
     onSharedSettingsChanged: () => {
       i18n.setLocale(ctx.getSharedSettings().locale);

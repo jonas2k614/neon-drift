@@ -380,24 +380,24 @@ body {
   color: var(--muted);
 }
 
-/* Mobile Debug Panel (anchored safely below top HUD bars, clear of bottom bars & skill FABs) */
+/* Mobile Debug Panel (dynamically anchored below top HUD bars, layered below modal overlays) */
 .debug-panel {
   position: absolute;
   top: calc(env(safe-area-inset-top, 0px) + 124px);
-  left: 12px;
-  right: 12px;
-  z-index: 40;
-  background: rgba(5, 8, 18, 0.88);
-  border: 1px solid rgba(34, 197, 94, 0.6);
+  left: 16px;
+  right: 16px;
+  z-index: 15;
+  background: rgba(5, 8, 18, 0.86);
+  border: 1px solid rgba(34, 197, 94, 0.55);
   border-radius: 10px;
-  padding: 5px 8px;
+  padding: 4px 8px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px 6px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
+  font-size: 10.5px;
   color: #86efac;
   pointer-events: auto;
   touch-action: manipulation;
@@ -406,16 +406,16 @@ body {
 .debug-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 4px;
 }
 
 .debug-chip {
-  padding: 5px 8px;
-  border-radius: 8px;
+  padding: 3px 7px;
+  border-radius: 7px;
   border: 1px solid rgba(134, 239, 172, 0.45);
   background: rgba(34, 197, 94, 0.14);
   color: #bbf7d0;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   cursor: pointer;
   touch-action: manipulation;

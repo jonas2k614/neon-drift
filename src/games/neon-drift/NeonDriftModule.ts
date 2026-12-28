@@ -113,11 +113,22 @@ function mountNeonDrift(ctx: HubMountContext): MiniGameHandle {
       </div>
     `;
     document.getElementById('btn-pause')?.addEventListener('click', () => game.pause());
+    syncDebugPanelPosition();
+  };
+
+  const syncDebugPanelPosition = () => {
+    if (ctx.debugEl.classList.contains('hidden')) return;
+    if (!ctx.hudEl.classList.contains('hidden') && ctx.hudEl.offsetHeight > 0) {
+      ctx.debugEl.style.top = `${ctx.hudEl.offsetHeight + 4}px`;
+    } else {
+      ctx.debugEl.style.top = '';
+    }
   };
 
   const renderDebugPanel = () => {
     if (!saveData.settings.debugEnabled) {
       ctx.debugEl.classList.add('hidden');
+      ctx.debugEl.style.top = '';
       return;
     }
     const dbg = game.getDebugOptions();
@@ -153,6 +164,7 @@ function mountNeonDrift(ctx: HubMountContext): MiniGameHandle {
     }
     ctx.debugEl.querySelector('#dbg-hit')?.classList.toggle('on', dbg.showHitboxes);
     ctx.debugEl.querySelector('#dbg-god')?.classList.toggle('on', dbg.godMode);
+    syncDebugPanelPosition();
   };
 
   const hubLabel = () => (saveData.settings.locale === 'zh-TW' ? '← 返回大廳' : '← Arcade Hub');
@@ -411,6 +423,7 @@ function mountNeonDrift(ctx: HubMountContext): MiniGameHandle {
       ctx.hudEl.innerHTML = '';
       ctx.overlayEl.innerHTML = '';
       ctx.debugEl.innerHTML = '';
+      ctx.debugEl.style.top = '';
     },
     onSharedSettingsChanged: () => {
       syncFromHub();
