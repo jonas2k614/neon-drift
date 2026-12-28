@@ -401,10 +401,27 @@ describe('Forest King World & Game Guide', () => {
     expect(getBiomeAt(world.biomes[0].x, world.biomes[0].y, world.biomes)).toBe('icefield');
     expect(getBiomeAt(world.biomes[1].x, world.biomes[1].y, world.biomes)).toBe('volcano');
 
-    // 4-path environment synergies
+    // 4-path environment synergies & Forest foraging / Friendship hostility
+    const { computeWildlifeHostility, getRequiredForestPointsForFood } = await import(
+      '../src/games/crab-evo/evolution'
+    );
     expect(computeOwlCaptureChance(35)).toBeGreaterThan(computeOwlCaptureChance(0));
-    expect(computeForestFruitBonus(0).bonusXp).toBe(0);
-    expect(computeForestFruitBonus(15).bonusXp).toBeGreaterThan(0);
+    expect(getRequiredForestPointsForFood('berry')).toBe(0);
+    expect(getRequiredForestPointsForFood('mushroom')).toBe(10);
+    expect(getRequiredForestPointsForFood('fruit')).toBe(20);
+    expect(getRequiredForestPointsForFood('nut')).toBe(30);
+    expect(computeForestFruitBonus(0, 'berry').bonusXp).toBe(0);
+    expect(computeForestFruitBonus(30, 'nut').bonusXp).toBeGreaterThan(
+      computeForestFruitBonus(30, 'mushroom').bonusXp,
+    );
+
+    const lowHostility = computeWildlifeHostility(0);
+    const highHostility = computeWildlifeHostility(80);
+    expect(highHostility.damageMult).toBeLessThan(lowHostility.damageMult);
+    expect(highHostility.aggroChance).toBeLessThan(lowHostility.aggroChance);
+    expect(highHostility.peacefulRecruitChance).toBeGreaterThan(0);
+    expect(lowHostility.peacefulRecruitChance).toBe(0);
+
     expect(computeHazardMitigation(0).immune).toBe(false);
     expect(computeHazardMitigation(20).immune).toBe(true);
     expect(computeOffenseKillBonus(20).xpMult).toBeGreaterThan(1);

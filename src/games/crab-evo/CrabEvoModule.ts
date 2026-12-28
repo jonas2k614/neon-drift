@@ -194,7 +194,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
 
     const capLocked = !s.endlessMode && s.level >= s.levelCap;
     const capBadge = capLocked
-      ? `<span class="badge badge-nature" style="color:#f472b6;border-color:#f472b6;">🔒 上限 Lv.${s.levelCap} · 往冰原/火山突破</span>`
+      ? `<span class="badge badge-nature" style="color:#f472b6;border-color:#f472b6;">🔒 上限 Lv.${s.levelCap} · 擊破冰原/火山霸主或首領突破</span>`
       : '';
 
     const statusBadges = [

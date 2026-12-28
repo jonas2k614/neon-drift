@@ -182,7 +182,7 @@ export const CRAB_LOCALES: Record<HubLocale, Record<CrabTextKey, string>> = {
     'card_stat-stealth_name': '隱匿值 (+5 森)',
     'card_stat-stealth_desc': '降低小怪追蹤速度｜15 點：0.3s 樹叢伏擊｜30 點：破隱留林間誘餌',
     'card_stat-friendship_name': '友好值 (+5 森)',
-    'card_stat-friendship_desc': '提高感化小怪機率｜15 點：2 隻甲蟲護衛｜30 點：4 隻菁英甲蟲＋免死護主',
+    'card_stat-friendship_desc': '降低野生動物敵意與攻擊力、可和平感化或使其無視你｜15 點：2 甲蟲｜30 點：4 菁英＋免死',
     'card_stat-regen_name': '血量恢復力 (+5 森)',
     'card_stat-regen_desc': '回血 +1.8/s｜15 點：苔蘚葉冠再生｜30 點：每 6 秒古樹生機脈衝',
     'card_eco-fur_name': '環境適應：厚實毛皮（抗寒）',

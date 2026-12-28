@@ -46,7 +46,7 @@ export type SynergyId =
 
 export type WeatherKind = 'normal' | 'cold' | 'heat' | 'extreme-cold' | 'extreme-heat';
 export type BiomeKind = 'forest' | 'icefield' | 'volcano';
-export type FruitKind = 'berry' | 'honey-fig' | 'frost-plum' | 'sun-nut';
+export type FruitKind = 'berry' | 'mushroom' | 'fruit' | 'nut';
 export type HazardKind = 'thorn' | 'rock';
 
 export type CrabPhase = 'menu' | 'playing' | 'levelup' | 'paused' | 'victory' | 'gameover';
@@ -136,6 +136,7 @@ export interface Enemy {
   shootTimer: number;
   bossTier?: BossTier;
   biomeId?: string;
+  pacified?: boolean;
 }
 
 export interface ForestAlly {
@@ -245,6 +246,7 @@ export interface MapFruit {
   x: number;
   y: number;
   consumed: boolean;
+  respawnTimer: number;
 }
 
 export interface MapBush {
@@ -280,6 +282,7 @@ export interface MapBiomeZone {
   radius: number;
   guardianSpawned: boolean;
   geneCollected: boolean;
+  respawnTimer: number;
 }
 
 export interface MapOwl {

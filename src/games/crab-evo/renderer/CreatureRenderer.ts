@@ -29,8 +29,13 @@ export class CreatureRenderer {
     const facingLeft = e.vx < -5;
     const isHit = e.hitFlash > 0.22;
 
-    // Status aura ring beneath/around marked or vulnerable foes
-    if (e.markedTimer > 0 || e.vulnerableTimer > 0) {
+    // Status aura ring beneath/around marked, vulnerable, or pacified foes
+    if (e.pacified) {
+      ctx.fillStyle = '#86efac';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('💚', 0, -e.radius - 6);
+    } else if (e.markedTimer > 0 || e.vulnerableTimer > 0) {
       ctx.strokeStyle = e.markedTimer > 0 ? '#a3e635' : '#ef4444';
       ctx.lineWidth = 2.6;
       ctx.beginPath();

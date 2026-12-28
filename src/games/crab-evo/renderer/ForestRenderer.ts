@@ -86,7 +86,14 @@ export class ForestRenderer {
       if (fruit.consumed) continue;
       drawables.push({
         y: fruit.y,
-        draw: () => this.env.renderFruit(ctx, fruit, isFlying, state.survivalTime),
+        draw: () =>
+          this.env.renderFruit(
+            ctx,
+            fruit,
+            isFlying,
+            state.survivalTime,
+            state.stats.pathPoints.forest,
+          ),
       });
     }
     for (const chest of state.pathChests) {

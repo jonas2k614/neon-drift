@@ -404,18 +404,18 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
         </section>
 
         <section class="guide-sec">
-          <h3>三、冰原／火山地形與物種躍進基因（等級突破）</h3>
+          <h3>三、冰原／火山地形與物種躍進基因（可重複突破上限）</h3>
           <ul>
-            <li><strong>角色等級上限</strong>：初始等級上限為 <strong>Lv.12</strong>。</li>
-            <li><strong>極寒冰原（西北）＆ 熾熱火山（東南）</strong>：長年處於極寒／酷熱狀態，中心駐守高階霸主（猛獁霜獸／熔岩巨蠍）。</li>
-            <li><strong>突破方式</strong>：擊敗霸主<strong>或</strong>以高「森林之友（友好值）」靠近收編，即可獲得<strong>物種躍進基因</strong>，每次將等級上限提升 <strong>+6 級</strong>（12 → 18 → 24，無盡模式無上限）！</li>
+            <li><strong>角色等級上限</strong>：初始上限為 <strong>Lv.12</strong>；擊敗／收編冰原與火山中心霸主，<strong>或</strong>擊破 <strong>3:00／6:00 首領</strong>皆可獲得物種躍進基因，每次上限 <strong>+6 級</strong>（冰原／火山霸主於 85 秒後會再度甦醒，可持續突破！）。</li>
+            <li><strong>極寒冰原（西北）＆ 熾熱火山（東南）</strong>：長年極寒／酷熱，建議先強化毛皮／汗腺再前往挑戰。</li>
           </ul>
         </section>
 
         <section class="guide-sec">
-          <h3>四、多種果實、1:30 基因躍遷箱與 3/6/9 分鐘首領戰</h3>
+          <h3>四、森系採集路線、友善降敵意與首領戰</h3>
           <ul>
-            <li><strong>四種果實</strong>：漿果（回血／狂熱）、蜜果（高回血＋護盾）、冰梅（回血＋解除中暑）、暖陽果（回血＋解除凍僵）。</li>
+            <li><strong>四階採集食物（會隨時間再生）</strong>：<strong>野漿果</strong>（森 0+，回少量血）→ <strong>林間香菇</strong>（森 10+，回血＋經驗＋孢子隱匿）→ <strong>鮮甜水果</strong>（森 20+，高回血＋經驗＋護盾＋解除異常）→ <strong>古樹堅果</strong>（森 30+，海量經驗＋永久 MaxHP +6＋狂熱）。</li>
+            <li><strong>森林友善降低敵意</strong>：友好值愈高，野生動物的攻擊力與追擊意願愈低，會主動無視角色（💚）或靠近時直接和平感化加入己方！</li>
             <li><strong>1:30 菁英毒甲蟲 ＆ 3/6/9 分鐘首領</strong>：擊敗菁英必掉<strong>基因躍遷箱</strong>（+10 點），依序擊敗三大首領即可通關並進入無盡超限模式！</li>
           </ul>
         </section>

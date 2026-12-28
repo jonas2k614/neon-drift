@@ -587,19 +587,64 @@ export function computeOwlCaptureChance(agilityPts: number): number {
 }
 
 /**
- * Forest composite score (pathPoints.forest) amplifies fruit/plant healing, buff duration,
- * and unlocks bonus XP from eating fruits once forestPts >= 10.
+ * Forest foraging progression:
+ * - Berry: 0+ Forest pts (small HP heal)
+ * - Mushroom: 10+ Forest pts (HP + XP + stealth spore)
+ * - Fruit: 20+ Forest pts (high HP + XP + shield + climate cleanse)
+ * - Nut: 30+ Forest pts (huge HP + XP + frenzy + permanent MaxHP)
  */
-export function computeForestFruitBonus(forestPts: number): {
+export function getRequiredForestPointsForFood(kind: 'berry' | 'mushroom' | 'fruit' | 'nut'): number {
+  switch (kind) {
+    case 'berry':
+      return 0;
+    case 'mushroom':
+      return 10;
+    case 'fruit':
+      return 20;
+    case 'nut':
+      return 30;
+  }
+}
+
+/**
+ * Forest composite score (pathPoints.forest) amplifies foraging healing, buff duration,
+ * and unlocks bonus XP from eating food once forestPts >= 10.
+ */
+export function computeForestFruitBonus(
+  forestPts: number,
+  kind: 'berry' | 'mushroom' | 'fruit' | 'nut' = 'berry',
+): {
   healMult: number;
   buffMult: number;
   bonusXp: number;
 } {
   const pts = Math.max(0, forestPts);
+  const tierBaseXp =
+    kind === 'nut' ? 42 : kind === 'fruit' ? 24 : kind === 'mushroom' ? 14 : 8;
   return {
     healMult: Number((1 + pts * 0.018).toFixed(2)),
     buffMult: Number((1 + pts * 0.015).toFixed(2)),
-    bonusXp: pts >= 10 ? Math.round(10 + (pts - 10) * 1.1) : 0,
+    bonusXp: pts >= 10 ? Math.round(tierBaseXp + (pts - 10) * 1.15) : 0,
+  };
+}
+
+/**
+ * High Friendship lowers wild animal hostility:
+ * - damageMult: reduces wild animal attack damage (1.0 -> 0.45 at 100 friendship)
+ * - aggroChance: lowers willingness to attack/chase player (1.0 -> 0.25 at 100 friendship)
+ * - peacefulRecruitChance: chance per second when near wildlife to peacefully recruit them as allies
+ */
+export function computeWildlifeHostility(friendship: number): {
+  damageMult: number;
+  aggroChance: number;
+  peacefulRecruitChance: number;
+} {
+  const clamped = Math.max(0, Math.min(100, friendship));
+  return {
+    damageMult: Number((1 - clamped * 0.0055).toFixed(3)),
+    aggroChance: Number((1 - clamped * 0.0075).toFixed(3)),
+    peacefulRecruitChance:
+      clamped >= 25 ? Number(Math.min(0.35, (clamped - 20) * 0.0044).toFixed(3)) : 0,
   };
 }
 

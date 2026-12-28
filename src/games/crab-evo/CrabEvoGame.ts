@@ -22,10 +22,12 @@ import {
   computeThornsDamage,
   computeWeatherForecastLead,
   computeWeatherPenaltyFactor,
+  computeWildlifeHostility,
   createBaseCrabStats,
   getCreatureForm,
   getDominantPath,
   getDominantStatInPath,
+  getRequiredForestPointsForFood,
   getSecondaryPath,
   getStatTier,
   hasApexWings,
@@ -1999,6 +2001,7 @@ export class CrabEvoGame {
   private updateEnemies(dt: number): void {
     const detectRadius = computeEnemyDetectRadius(this.stats.stealth);
     const trackingSpeedFactor = computeEnemyTrackingSpeedFactor(this.stats.stealth);
+    const hostility = computeWildlifeHostility(this.stats.friendship);
     const decoy = this.mossDecoys[0] ?? null;
 
     for (let i = this.enemies.length - 1; i >= 0; i--) {
@@ -2021,10 +2024,45 @@ export class CrabEvoGame {
       const dist = Math.hypot(dx, dy) || 1;
       const playerDist = Math.hypot(this.playerX - e.x, this.playerY - e.y) || 1;
 
+      const isRegularWildlife =
+        e.kind !== 'boss' &&
+        e.kind !== 'ice-guardian' &&
+        e.kind !== 'fire-guardian' &&
+        e.kind !== 'elite-venom';
+
+      // High Friendship can peacefully recruit nearby wildlife into allies without combat
+      if (
+        isRegularWildlife &&
+        hostility.peacefulRecruitChance > 0 &&
+        playerDist <= 115 &&
+        this.allies.length < 9 &&
+        Math.random() < hostility.peacefulRecruitChance * dt
+      ) {
+        this.enemies.splice(i, 1);
+        this.allies.push({
+          id: this.nextId++,
+          x: e.x,
+          y: e.y,
+          radius: 10,
+          damage: Math.round(this.stats.attack * 0.55),
+          orbitAngle: Math.random() * Math.PI * 2,
+          attackCooldown: 0,
+          life: 16,
+          tint: '#86efac',
+          elite: getStatTier(this.stats, 'friendship') >= 2,
+        });
+        this.particles.emitBurst(e.x, e.y, '#86efac', 10, 40, 130, 2, 4, 0.35, 'leaf');
+        this.spawnFloat(e.x, e.y - 18, '💚 和平感化！', '#86efac');
+        continue;
+      }
+
       const lostAggro =
         !decoy &&
         e.kind !== 'boss' &&
-        (this.stealthTimer > 0 || e.aggroLostTimer > 0 || playerDist > detectRadius + 160);
+        (e.pacified === true ||
+          this.stealthTimer > 0 ||
+          e.aggroLostTimer > 0 ||
+          playerDist > detectRadius + 160);
       const diff = getDifficultyConfig(this.difficulty);
 
       if (lostAggro) {
@@ -2052,7 +2090,7 @@ export class CrabEvoGame {
               vx: Math.cos(ang) * 210,
               vy: Math.sin(ang) * 210,
               radius: 4.5,
-              damage: Math.max(8, Math.round(e.damage * 0.85)),
+              damage: Math.max(4, Math.round(e.damage * 0.85 * hostility.damageMult)),
               life: 1.8,
               pierce: 0,
               color: '#facc15',
@@ -2378,12 +2416,20 @@ export class CrabEvoGame {
         this.callbacks.onRunFinished(summary);
         this.callbacks.onPhaseChange(this.phase, summary);
       } else {
+        this.speciesLeapGenes += 1;
+        this.levelCapNotified = false;
+        const newCap = computeLevelCap(this.speciesLeapGenes, this.endlessMode);
         this.spawnFloat(
           enemy.x,
           enemy.y - 26,
-          tier === 1 ? '3:00 首領擊破！+基因箱' : tier === 2 ? '6:00 首領擊破！+基因箱' : '無盡首領擊破！',
+          tier === 1
+            ? `3:00 首領擊破！上限→Lv.${newCap}`
+            : tier === 2
+              ? `6:00 首領擊破！上限→Lv.${newCap}`
+              : '無盡首領擊破！',
           '#fde047',
         );
+        this.checkLevelUp();
       }
     }
   }
@@ -2469,9 +2515,16 @@ export class CrabEvoGame {
   private handlePlayerHit(attacker: Enemy): void {
     if (this.flightTimer > 0) return;
     if (this.hitInvuln > 0) return;
-    this.applyDirectPlayerDamage(attacker.damage);
+    if (attacker.pacified) return;
 
-    const thorns = computeThornsDamage(attacker.damage, this.stats, this.fortressTimer > 0);
+    const hostility = computeWildlifeHostility(this.stats.friendship);
+    const effectiveDamage =
+      attacker.kind === 'boss'
+        ? attacker.damage
+        : Math.max(2, Math.round(attacker.damage * hostility.damageMult));
+    this.applyDirectPlayerDamage(effectiveDamage);
+
+    const thorns = computeThornsDamage(effectiveDamage, this.stats, this.fortressTimer > 0);
     if (thorns > 0) {
       const defTier = getStatTier(this.stats, 'defense');
       const radius = defTier >= 2 ? 125 : 78;
@@ -2495,20 +2548,38 @@ export class CrabEvoGame {
     const swarmEcoBoost = this.survivalTime >= 120 ? 1.45 : 1;
     const ecoRate = this.stats.ecoSpawnBonus * swarmEcoBoost;
 
-    // 1. Diverse Fruits (HP restore + special effect + Forest composite stat XP & buff amplification)
-    const forestBonus = computeForestFruitBonus(this.stats.pathPoints.forest);
+    // 1. Tiered Forest Foraging (Berry 0+ -> Mushroom 10+ -> Fruit 20+ -> Nut 30+, regenerates over time)
+    const forestPts = this.stats.pathPoints.forest;
+    const regenRate = ecoRate * (1 + forestPts * 0.015);
     for (const fruit of this.fruits) {
-      if (fruit.consumed) continue;
-      if (Math.hypot(this.playerX - fruit.x, this.playerY - fruit.y) <= 26) {
+      if (fruit.consumed) {
+        if (fruit.respawnTimer > 0) {
+          fruit.respawnTimer -= dt * regenRate;
+          if (fruit.respawnTimer <= 0) {
+            fruit.consumed = false;
+            fruit.respawnTimer = 0;
+          }
+        }
+        continue;
+      }
+
+      const reqForest = getRequiredForestPointsForFood(fruit.kind);
+      if (forestPts < reqForest) continue;
+
+      if (Math.hypot(this.playerX - fruit.x, this.playerY - fruit.y) <= 28) {
         fruit.consumed = true;
+        fruit.respawnTimer = 34;
         this.audio.playPickup('shield');
 
+        const forestBonus = computeForestFruitBonus(forestPts, fruit.kind);
         const baseHealRatio =
-          fruit.kind === 'honey-fig'
-            ? 0.32
-            : fruit.kind === 'frost-plum' || fruit.kind === 'sun-nut'
-              ? 0.24
-              : 0.22;
+          fruit.kind === 'nut'
+            ? 0.4
+            : fruit.kind === 'fruit'
+              ? 0.32
+              : fruit.kind === 'mushroom'
+                ? 0.22
+                : 0.12;
         const heal = Math.round(this.stats.maxHp * baseHealRatio * forestBonus.healMult);
 
         if (this.stats.hp < this.stats.maxHp) {
@@ -2516,28 +2587,32 @@ export class CrabEvoGame {
           this.particles.emitBurst(fruit.x, fruit.y, '#4ade80', 14, 50, 160, 2.5, 5, 0.4);
           this.spawnFloat(fruit.x, fruit.y - 18, `+${heal} HP`, '#4ade80');
         } else {
-          const frenzyDur = Number((5.0 * forestBonus.buffMult).toFixed(1));
+          const baseFrenzy = fruit.kind === 'nut' ? 6.0 : fruit.kind === 'berry' ? 3.0 : 4.5;
+          const frenzyDur = Number((baseFrenzy * forestBonus.buffMult).toFixed(1));
           this.frenzyTimer = Math.max(this.frenzyTimer, frenzyDur);
           this.particles.emitBurst(fruit.x, fruit.y, '#fb923c', 18, 70, 210, 3, 5.5, 0.45);
           this.spawnFloat(fruit.x, fruit.y - 20, `飽食狂熱 ${frenzyDur}s!`, '#fb923c');
         }
 
-        if (fruit.kind === 'honey-fig') {
-          const bonusShield = Math.round(this.stats.maxHp * 0.1 * forestBonus.buffMult);
+        if (fruit.kind === 'mushroom') {
+          this.stealthTimer = Math.max(this.stealthTimer, 3.5);
+          this.spawnFloat(fruit.x, fruit.y - 34, '🍄 香菇孢子隱匿 3.5s!', '#c4b5fd');
+        } else if (fruit.kind === 'fruit') {
+          const bonusShield = Math.round(this.stats.maxHp * 0.14 * forestBonus.buffMult);
           this.barrierShield = Math.max(this.barrierShield, bonusShield);
-          this.spawnFloat(fruit.x, fruit.y - 34, `蜜果護盾 +${bonusShield}`, '#fde047');
-        } else if (fruit.kind === 'frost-plum') {
           this.heatStunTimer = 0;
-          this.heatStunCooldown = Math.max(this.heatStunCooldown, 6);
-          this.spawnFloat(fruit.x, fruit.y - 34, '❄️ 冰梅降溫！', '#7dd3fc');
-        } else if (fruit.kind === 'sun-nut') {
           this.chillSlowTimer = 0;
-          this.spawnFloat(fruit.x, fruit.y - 34, '☀️ 暖陽果驅寒！', '#fdba74');
+          this.spawnFloat(fruit.x, fruit.y - 34, `🍎 鮮果護盾 +${bonusShield} & 淨化!`, '#fde047');
+        } else if (fruit.kind === 'nut') {
+          this.stats.maxHp += 6;
+          this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + 6);
+          this.frenzyTimer = Math.max(this.frenzyTimer, Number((6.0 * forestBonus.buffMult).toFixed(1)));
+          this.spawnFloat(fruit.x, fruit.y - 34, '🌰 古樹堅果 MaxHP +6!', '#fdba74');
         }
 
         if (forestBonus.bonusXp > 0) {
           this.xp += forestBonus.bonusXp;
-          this.spawnFloat(fruit.x, fruit.y - 48, `森之滋養 +${forestBonus.bonusXp} XP`, '#86efac');
+          this.spawnFloat(fruit.x, fruit.y - 48, `森之採集 +${forestBonus.bonusXp} XP`, '#86efac');
           this.checkLevelUp();
         }
       }
@@ -2708,9 +2783,25 @@ export class CrabEvoGame {
       }
     }
 
-    // 6. Extreme Biomes (Icefield & Volcano): Spawn Center Guardian & Allow Forest Friend Recruitment
+    // 6. Extreme Biomes (Icefield & Volcano): Spawn & Respawn Center Guardian for Repeatable Breakthroughs
     for (const biome of this.biomes) {
-      if (biome.geneCollected) continue;
+      if (biome.geneCollected) {
+        if (biome.respawnTimer > 0) {
+          biome.respawnTimer -= dt;
+          if (biome.respawnTimer <= 0) {
+            biome.geneCollected = false;
+            biome.guardianSpawned = false;
+            biome.respawnTimer = 0;
+            this.spawnFloat(
+              this.playerX,
+              this.playerY - 40,
+              biome.kind === 'icefield' ? '❄️ 冰原霸主再度甦醒！可再次突破' : '🌋 火山霸主再度甦醒！可再次突破',
+              biome.kind === 'icefield' ? '#7dd3fc' : '#fb923c',
+            );
+          }
+        }
+        continue;
+      }
       const distToCenter = Math.hypot(this.playerX - biome.x, this.playerY - biome.y);
       if (!biome.guardianSpawned && distToCenter <= biome.radius + 120) {
         biome.guardianSpawned = true;
@@ -2748,6 +2839,8 @@ export class CrabEvoGame {
 
   private spawnAmbushEnemy(x: number, y: number, ambush: AmbushEncounter): void {
     const diff = getDifficultyConfig(this.difficulty);
+    const hostility = computeWildlifeHostility(this.stats.friendship);
+    const pacified = Math.random() > hostility.aggroChance;
     const tierScale = ambush.tier === 3 ? 1.85 : ambush.tier === 2 ? 1.35 : 1.0;
     const baseHp = ambush.kind === 'beetle-brute' ? 95 : ambush.kind === 'hornet' ? 42 : 34;
     const hp = Math.round(baseHp * tierScale * diff.enemyHpMult);
@@ -2774,15 +2867,22 @@ export class CrabEvoGame {
       vulnerableTimer: 0,
       aggroLostTimer: 0,
       shootTimer: 1.8,
+      pacified,
     });
-    this.particles.emitBurst(x, y, '#fb7185', 14, 50, 170, 2.5, 5, 0.35, 'leaf');
-    this.spawnFloat(x, y - 28, `⚠️ Lv.${ambush.tier} 伏擊突襲！`, '#fb7185', true);
+    this.particles.emitBurst(x, y, pacified ? '#86efac' : '#fb7185', 14, 50, 170, 2.5, 5, 0.35, 'leaf');
+    this.spawnFloat(
+      x,
+      y - 28,
+      pacified ? '💚 友善動物無視了你' : `⚠️ Lv.${ambush.tier} 伏擊突襲！`,
+      pacified ? '#86efac' : '#fb7185',
+      !pacified,
+    );
   }
 
   private spawnBiomeGuardian(biome: MapBiomeZone): void {
     const diff = getDifficultyConfig(this.difficulty);
     const isIce = biome.kind === 'icefield';
-    const hp = Math.round(680 * diff.bossHpMult);
+    const hp = Math.round(680 * diff.bossHpMult * (1 + this.speciesLeapGenes * 0.18));
     this.audio.playBossSpawn();
     this.enemies.push({
       id: this.nextId++,
@@ -2822,7 +2922,10 @@ export class CrabEvoGame {
   ): void {
     const biome = this.biomes.find((b) => b.id === biomeId);
     if (biome && biome.geneCollected) return;
-    if (biome) biome.geneCollected = true;
+    if (biome) {
+      biome.geneCollected = true;
+      biome.respawnTimer = 85;
+    }
 
     this.speciesLeapGenes += 1;
     this.levelCapNotified = false;
@@ -2861,7 +2964,7 @@ export class CrabEvoGame {
         this.spawnFloat(
           this.playerX,
           this.playerY - 40,
-          `🔒 已達 Lv.${cap} 上限！前往冰原/火山獲取躍進基因`,
+          `🔒 已達 Lv.${cap} 上限！擊敗冰原/火山霸主或首領突破`,
           '#f472b6',
           true,
         );
@@ -2892,6 +2995,7 @@ export class CrabEvoGame {
 
   private spawnEnemyWave(): void {
     const diff = getDifficultyConfig(this.difficulty);
+    const hostility = computeWildlifeHostility(this.stats.friendship);
     const endlessScale = this.endlessMode
       ? 1 + Math.max(0, this.survivalTime - FINAL_BOSS_TIME_SECONDS) / 120
       : 1;
@@ -2943,6 +3047,7 @@ export class CrabEvoGame {
         vulnerableTimer: 0,
         aggroLostTimer: 0,
         shootTimer: 2.2 + Math.random() * 1.4,
+        pacified: Math.random() > hostility.aggroChance,
       });
     }
   }

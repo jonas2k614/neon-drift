@@ -1,4 +1,8 @@
-import { computeHazardMitigation, hasInsectWings } from '../evolution';
+import {
+  computeHazardMitigation,
+  getRequiredForestPointsForFood,
+  hasInsectWings,
+} from '../evolution';
 import type {
   MapBiomeZone,
   MapBush,
@@ -520,22 +524,17 @@ export class EnvironmentRenderer {
     f: MapFruit,
     isFlying: boolean,
     survivalTime: number,
+    forestPts = 0,
   ): void {
     if (f.consumed) return;
+    const reqForest = getRequiredForestPointsForFood(f.kind);
+    const unlocked = forestPts >= reqForest;
     const bob = Math.sin(survivalTime * 3.5 + f.id) * 1.4;
     const pulse = 0.55 + Math.sin(survivalTime * 6) * 0.35;
 
-    const palette =
-      f.kind === 'honey-fig'
-        ? { body: '#eab308', hi: '#fef08a', leaf: '#a3e635' }
-        : f.kind === 'frost-plum'
-          ? { body: '#38bdf8', hi: '#e0f2fe', leaf: '#67e8f9' }
-          : f.kind === 'sun-nut'
-            ? { body: '#f97316', hi: '#fed7aa', leaf: '#fde047' }
-            : { body: '#f43f5e', hi: '#fecdd3', leaf: '#84cc16' };
-
     ctx.save();
     ctx.translate(f.x, f.y);
+    if (!unlocked) ctx.globalAlpha = 0.42;
 
     // Contact shadow
     ctx.fillStyle = SHADOW_COLOR;
@@ -543,8 +542,8 @@ export class EnvironmentRenderer {
     ctx.ellipse(0, 9, 9, 5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Flight highlight beacon
-    if (isFlying) {
+    // Flight highlight beacon (only for unlocked forage nodes)
+    if (isFlying && unlocked) {
       ctx.strokeStyle = `rgba(251, 146, 60, ${pulse})`;
       ctx.lineWidth = 2.8;
       ctx.beginPath();
@@ -552,30 +551,98 @@ export class EnvironmentRenderer {
       ctx.stroke();
     }
 
-    // Juicy round cartoon fruit
     ctx.translate(0, bob);
-    ctx.fillStyle = palette.body;
     ctx.strokeStyle = CHIBI_INK;
     ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 10, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
 
-    // Cel highlight
-    ctx.fillStyle = palette.hi;
-    ctx.beginPath();
-    ctx.ellipse(-3.5, -3.5, 3, 2, -0.5, 0, Math.PI * 2);
-    ctx.fill();
+    if (f.kind === 'berry') {
+      // Cute 3-berry crimson cluster (Forest 0+)
+      const pts = [
+        { x: -4.5, y: 2, r: 5.2 },
+        { x: 4.5, y: 2, r: 5.2 },
+        { x: 0, y: -3.5, r: 5.5 },
+      ];
+      ctx.fillStyle = '#e11d48';
+      for (const p of pts) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#84cc16';
+      ctx.beginPath();
+      ctx.ellipse(3, -9.5, 4.5, 2.4, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (f.kind === 'mushroom') {
+      // Chunky Q-style forest mushroom (Forest 10+)
+      ctx.fillStyle = '#fef3c7';
+      ctx.beginPath();
+      ctx.roundRect(-4.5, -1, 9, 10, 3);
+      ctx.fill();
+      ctx.stroke();
 
-    // Cute leaf on top
-    ctx.fillStyle = palette.leaf;
-    ctx.strokeStyle = CHIBI_INK;
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.ellipse(3.5, -10.5, 5.2, 2.8, -0.45, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+      ctx.fillStyle = '#a855f7';
+      ctx.beginPath();
+      ctx.ellipse(0, -3, 11.5, 7.5, 0, Math.PI, Math.PI * 2);
+      ctx.quadraticCurveTo(11.5, 2, 0, 1);
+      ctx.quadraticCurveTo(-11.5, 2, -11.5, -3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#f3e8ff';
+      ctx.beginPath();
+      ctx.arc(-4.5, -5, 2.2, 0, Math.PI * 2);
+      ctx.arc(3.5, -6, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (f.kind === 'fruit') {
+      // Glossy golden forest fruit (Forest 20+)
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.ellipse(-3.5, -3.5, 3.2, 2.1, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#4ade80';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(3.8, -11, 5.5, 2.8, -0.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Ancient Tree Nut / Acorn (Forest 30+)
+      ctx.fillStyle = '#b45309';
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 8.5, 9.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#78350f';
+      ctx.beginPath();
+      ctx.ellipse(0, -4.5, 10.5, 5.5, 0, Math.PI, Math.PI * 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath();
+      ctx.ellipse(-3, 2, 2.2, 3.5, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (!unlocked) {
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = '#d9f99d';
+      ctx.font = 'bold 9.5px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`森${reqForest}`, 0, -14);
+    }
 
     ctx.restore();
   }

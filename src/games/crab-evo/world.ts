@@ -24,7 +24,7 @@ export interface EdgeArrowIndicator {
   angle: number;
 }
 
-const FRUIT_KINDS: FruitKind[] = ['berry', 'honey-fig', 'frost-plum', 'sun-nut'];
+const FRUIT_KINDS: FruitKind[] = ['berry', 'berry', 'mushroom', 'berry', 'fruit', 'mushroom', 'nut'];
 
 function createAmbush(tier: 1 | 2 | 3): AmbushEncounter {
   const kind: AmbushEncounter['kind'] =
@@ -34,8 +34,8 @@ function createAmbush(tier: 1 | 2 | 3): AmbushEncounter {
 
 /**
  * Generates deterministic-ring organic forest landmarks around the starting clearing,
- * including ambush-enabled bushes/great trees, multi-type fruits, thorn/rock hazards,
- * and distant Icefield (NW) & Volcano (SE) extreme biome zones.
+ * including ambush-enabled bushes/great trees, tiered forageable foods (berry/mushroom/fruit/nut),
+ * thorn/rock hazards, and distant Icefield (NW) & Volcano (SE) extreme biome zones.
  */
 export function generateForestWorld(): ForestWorldObjects {
   const bushes: MapBush[] = [];
@@ -85,11 +85,11 @@ export function generateForestWorld(): ForestWorldObjects {
     }
   }
 
-  // Diverse Fruit nodes near clearings & trees (single-use)
+  // Tiered Forage Food nodes: Berries (Forest 0+), Mushrooms (Forest 10+), Fruits (Forest 20+), Nuts (Forest 30+)
   const fruitRings = [
-    { count: 6, radius: 280 },
-    { count: 10, radius: 600 },
-    { count: 12, radius: 960 },
+    { count: 8, radius: 270 },
+    { count: 12, radius: 590 },
+    { count: 14, radius: 950 },
   ];
   let fruitIdx = 0;
   for (const ring of fruitRings) {
@@ -101,6 +101,7 @@ export function generateForestWorld(): ForestWorldObjects {
         x: Math.cos(a) * ring.radius,
         y: Math.sin(a) * ring.radius,
         consumed: false,
+        respawnTimer: 0,
       });
       fruitIdx += 1;
     }
@@ -137,6 +138,7 @@ export function generateForestWorld(): ForestWorldObjects {
       radius: 480,
       guardianSpawned: false,
       geneCollected: false,
+      respawnTimer: 0,
     },
     {
       id: 'biome-volcano',
@@ -146,25 +148,28 @@ export function generateForestWorld(): ForestWorldObjects {
       radius: 480,
       guardianSpawned: false,
       geneCollected: false,
+      respawnTimer: 0,
     },
   ];
 
-  // Add bonus biome fruits around the edges of Icefield & Volcano
+  // Add bonus high-tier forage nodes around the edges of Icefield & Volcano
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI * 2) / 4 + 0.3;
     fruits.push({
       id: id++,
-      kind: 'sun-nut',
+      kind: i % 2 === 0 ? 'fruit' : 'nut',
       x: biomes[0].x + Math.cos(a) * (biomes[0].radius * 0.72),
       y: biomes[0].y + Math.sin(a) * (biomes[0].radius * 0.72),
       consumed: false,
+      respawnTimer: 0,
     });
     fruits.push({
       id: id++,
-      kind: 'frost-plum',
+      kind: i % 2 === 0 ? 'fruit' : 'nut',
       x: biomes[1].x + Math.cos(a) * (biomes[1].radius * 0.72),
       y: biomes[1].y + Math.sin(a) * (biomes[1].radius * 0.72),
       consumed: false,
+      respawnTimer: 0,
     });
   }
 
