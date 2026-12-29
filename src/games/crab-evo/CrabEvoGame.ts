@@ -26,6 +26,7 @@ import {
   computeOwlCaptureChance,
   computePermanentAllyCap,
   computePincerSlamCone,
+  computePrimaryPathShare,
   computeThornsDamage,
   computeWeatherForecastLead,
   computeWeatherPenaltyFactor,
@@ -90,15 +91,19 @@ export type SandboxPresetId =
   | 'offense-10'
   | 'offense-15'
   | 'offense-30'
+  | 'offense-40'
   | 'defense-10'
   | 'defense-15'
   | 'defense-30'
+  | 'defense-40'
   | 'agility-10'
   | 'agility-15'
   | 'agility-30'
+  | 'agility-40'
   | 'forest-10'
   | 'forest-15'
   | 'forest-30'
+  | 'forest-40'
   | 'fusion-heavy-beetle'
   | 'fusion-mantis-raid'
   | 'fusion-thorn-symbiosis'
@@ -480,6 +485,7 @@ export class CrabEvoGame {
   pickEvolution(cardId: string): void {
     if (this.phase !== 'levelup') return;
     const prevSynergy = this.stats.activeSynergy;
+    const prevPureMastery = this.stats.pureMasteryPath;
     const prevFusion = this.stats.fusionSkill;
     const prevForm = getCreatureForm(this.stats);
     const prevApex = this.stats.isApexSkill;
@@ -524,9 +530,10 @@ export class CrabEvoGame {
       this.stats.activeSynergy && nextSecondaryPath
         ? getDominantStatInPath(this.stats, nextSecondaryPath)
         : null;
+    const isPureMastery = this.stats.pureMasteryPath !== null;
 
     if (prevForm !== nextForm) {
-      const stage = getSpeciesStage(nextForm, this.stats.pathPoints[nextPrimaryPath]);
+      const stage = getSpeciesStage(nextForm, this.stats.pathPoints[nextPrimaryPath], isPureMastery);
       const sp = SPECIES_CATALOG[nextForm];
       this.particles.emitRing(this.playerX, this.playerY, sp.palette.primary, 74, 0.55);
       this.particles.emitBurst(this.playerX, this.playerY, sp.palette.accent, 26, 70, 220, 2.5, 5.5, 0.5);
@@ -539,6 +546,10 @@ export class CrabEvoGame {
       this.audio.playLevelUp();
     }
 
+    const unlockedPureMastery =
+      this.stats.pureMasteryPath && this.stats.pureMasteryPath !== prevPureMastery
+        ? this.stats.pureMasteryPath
+        : null;
     const unlockedFusion =
       this.stats.fusionSkill && this.stats.fusionSkill !== prevFusion
         ? this.stats.fusionSkill
@@ -549,7 +560,18 @@ export class CrabEvoGame {
         ? this.stats.activeSynergy
         : null;
 
-    if (unlockedFusion) {
+    if (unlockedPureMastery) {
+      const stage = getSpeciesStage(nextForm, this.stats.pathPoints[nextPrimaryPath], true);
+      this.particles.emitRing(this.playerX, this.playerY, PATH_COLORS[unlockedPureMastery], 92, 0.68);
+      this.particles.emitBurst(this.playerX, this.playerY, '#fef08a', 32, 85, 250, 3, 6, 0.55);
+      this.spawnFloat(
+        this.playerX,
+        this.playerY - 58,
+        `✨ 純血專精進化！${stage.nameZh}`,
+        '#fef08a',
+      );
+      this.audio.playVictory();
+    } else if (unlockedFusion) {
       const hyb = HYBRID_SPECIES_CATALOG[unlockedFusion as keyof typeof HYBRID_SPECIES_CATALOG];
       this.particles.emitRing(this.playerX, this.playerY, '#f472b6', 88, 0.65);
       this.spawnFloat(
@@ -560,7 +582,7 @@ export class CrabEvoGame {
       );
       this.audio.playVictory();
     } else if (unlockedApex) {
-      const stage = getSpeciesStage(nextForm, this.stats.pathPoints[nextPrimaryPath]);
+      const stage = getSpeciesStage(nextForm, this.stats.pathPoints[nextPrimaryPath], isPureMastery);
       this.particles.emitRing(this.playerX, this.playerY, '#fbbf24', 82, 0.6);
       this.spawnFloat(
         this.playerX,
@@ -584,6 +606,7 @@ export class CrabEvoGame {
       unlockedTier1,
       unlockedTier2,
       unlockedSynergy,
+      unlockedPureMastery,
       unlockedFusion,
       unlockedApex,
     };
@@ -606,6 +629,92 @@ export class CrabEvoGame {
       return;
     }
     this.executeOrganSkill(statId, this.stats.isApexSkill);
+    if (this.stats.pureMasteryPath) {
+      const power = computeOrganSkillPower(this.stats, statId, this.stats.isApexSkill);
+      this.triggerPureMasteryBonus(this.stats.pureMasteryPath, power);
+    }
+  }
+
+  /**
+   * 40pt Pure Specialization Mastery (>=70% primary path share) signature active bonus.
+   * Keeps pure specialists growing along their own species identity instead of forcing hybrid fusion.
+   */
+  private triggerPureMasteryBonus(path: EvoPath, power: number): void {
+    if (path === 'offense') {
+      this.huntBuffTimer = Math.max(this.huntBuffTimer, 5.0);
+      const radius = 155;
+      const dmg = Math.round(this.stats.attack * 1.15 * power);
+      this.particles.emitRing(this.playerX, this.playerY, '#f97316', radius, 0.35);
+      for (const e of this.enemies) {
+        if (Math.hypot(e.x - this.playerX, e.y - this.playerY) <= radius + e.radius) {
+          this.damageEnemy(e, dmg, true);
+        }
+      }
+      this.spawnFloat(this.playerX, this.playerY - 52, '✨ 專精猛攻追擊！', '#fed7aa');
+    } else if (path === 'defense') {
+      const bonusShield = Math.round(this.stats.maxHp * 0.25);
+      this.barrierShield = Math.min(
+        Math.round(this.stats.maxHp * 0.75),
+        this.barrierShield + bonusShield,
+      );
+      const radius = 190;
+      const dmg = Math.round((this.stats.defense * 3.2 + this.stats.attack * 0.9) * power);
+      this.particles.emitRing(this.playerX, this.playerY, '#fde047', radius, 0.42);
+      for (const e of this.enemies) {
+        const dx = e.x - this.playerX;
+        const dy = e.y - this.playerY;
+        const d = Math.hypot(dx, dy);
+        if (d <= radius + e.radius) {
+          this.damageEnemy(e, dmg, false);
+          const ang = Math.atan2(dy, dx);
+          const push = e.kind === 'boss' ? 18 : 72;
+          e.x += Math.cos(ang) * push;
+          e.y += Math.sin(ang) * push;
+        }
+      }
+      this.spawnFloat(this.playerX, this.playerY - 52, `✨ 玄岩護盾 +${bonusShield}`, '#fde047');
+    } else if (path === 'agility') {
+      this.flightTimer = Math.max(this.flightTimer, 3.0);
+      this.kineticSurgeTimer = Math.max(this.kineticSurgeTimer, 4.0);
+      const blades = 4;
+      for (let i = 0; i < blades; i++) {
+        const a = this.facingAngle + ((i - 1.5) * Math.PI) / 4;
+        this.projectiles.push({
+          id: this.nextId++,
+          x: this.playerX,
+          y: this.playerY,
+          vx: Math.cos(a) * 470,
+          vy: Math.sin(a) * 470,
+          radius: 5.5,
+          damage: Math.round(this.stats.attack * 1.05 * power),
+          life: 1.5,
+          pierce: 2,
+          color: '#5eead4',
+          homing: true,
+        });
+      }
+      this.spawnFloat(this.playerX, this.playerY - 52, '✨ 四翼升空・追蹤風刃！', '#99f6e4');
+    } else {
+      const heal = Math.round(this.stats.maxHp * 0.14);
+      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
+      this.particles.emitRing(this.playerX, this.playerY, '#86efac', 175, 0.45);
+      for (let i = 0; i < 2; i++) {
+        const a = i * Math.PI + this.survivalTime;
+        this.allies.push({
+          id: this.nextId++,
+          x: this.playerX + Math.cos(a) * 34,
+          y: this.playerY + Math.sin(a) * 34,
+          radius: 10,
+          damage: Math.round(this.stats.attack * 0.72 * power),
+          orbitAngle: a,
+          attackCooldown: 0,
+          life: 12,
+          tint: '#86efac',
+          elite: true,
+        });
+      }
+      this.spawnFloat(this.playerX, this.playerY - 52, `✨ 古樹共生 +${heal} & 盟友×2`, '#bbf7d0');
+    }
   }
 
   /**
@@ -643,7 +752,7 @@ export class CrabEvoGame {
             e.y += Math.sin(ang) * push;
           }
         }
-        this.spawnFloat(this.playerX, this.playerY - 34, '✦ 重裝震甲裂！', '#fbbf24');
+        this.spawnFloat(this.playerX, this.playerY - 34, '✦ 鱗甲裂地衝！', '#fbbf24');
         break;
       }
       case 'mantis-raid': {
@@ -688,7 +797,7 @@ export class CrabEvoGame {
           });
         }
         this.particles.emitBurst(this.playerX, this.playerY, '#fb7185', 30, 90, 280, 3, 5.5, 0.45);
-        this.spawnFloat(this.playerX, this.playerY - 34, '✦ 緋刃螳螂瞬斬！', '#fb7185');
+        this.spawnFloat(this.playerX, this.playerY - 34, '✦ 翼爪疾風斬！', '#fb7185');
         break;
       }
       case 'thorn-symbiosis': {
@@ -758,7 +867,7 @@ export class CrabEvoGame {
             elite: true,
           });
         }
-        this.spawnFloat(this.playerX, this.playerY - 34, `✦ 荊棘古樹堡壘 +${heal}`, '#a3e635');
+        this.spawnFloat(this.playerX, this.playerY - 34, `✦ 荊花苔甲陣 +${heal}`, '#a3e635');
         break;
       }
       case 'phantom-swarm':
@@ -831,7 +940,7 @@ export class CrabEvoGame {
             elite: true,
           });
         }
-        this.spawnFloat(this.playerX, this.playerY - 34, '✦ 幽影毒針蜂暴！', '#2dd4bf');
+        this.spawnFloat(this.playerX, this.playerY - 34, '✦ 葉翼花粉潮！', '#2dd4bf');
         break;
       }
     }
@@ -1443,7 +1552,11 @@ export class CrabEvoGame {
     }
     const nextForm = getCreatureForm(this.stats);
     const nextPrimary = getDominantPath(this.stats);
-    const stage = getSpeciesStage(nextForm, this.stats.pathPoints[nextPrimary]);
+    const stage = getSpeciesStage(
+      nextForm,
+      this.stats.pathPoints[nextPrimary],
+      this.stats.pureMasteryPath !== null,
+    );
     const sp = SPECIES_CATALOG[nextForm];
     this.audio.playClick();
     this.particles.emitRing(this.playerX, this.playerY, sp.palette.primary, 68, 0.45);
@@ -1452,7 +1565,7 @@ export class CrabEvoGame {
       this.playerY - 42,
       prevForm !== nextForm
         ? `✨ 形態變更：${sp.speciesZh}・${stage.nameZh}`
-        : `🧪 ${sp.speciesZh}（${statId} ${this.stats.statPoints[statId]}）`,
+        : `🧪 ${stage.nameZh}（${statId} ${this.stats.statPoints[statId]}）`,
       '#fde047',
     );
     this.render();
@@ -1483,7 +1596,7 @@ export class CrabEvoGame {
   }
 
   /**
-   * Sandbox helper: switch immediately into any single-path 10/15/30pt Forest Beast stage
+   * Sandbox helper: switch immediately into any single-path 10/15/30/40pt Pure Mastery stage
    * or 40pt Dual-Path Hybrid Fusion form (preserving environmental organs).
    */
   debugApplyPresetBuild(preset: SandboxPresetId): void {
@@ -1514,6 +1627,12 @@ export class CrabEvoGame {
             ['crit', 10],
             ['lifesteal', 5],
           ];
+        case 'offense-40':
+          return [
+            ['attack', 20],
+            ['crit', 10],
+            ['lifesteal', 10],
+          ];
         case 'defense-10':
           return [['defense', 10]];
         case 'defense-15':
@@ -1523,6 +1642,12 @@ export class CrabEvoGame {
             ['defense', 15],
             ['hp', 10],
             ['shieldRate', 5],
+          ];
+        case 'defense-40':
+          return [
+            ['defense', 20],
+            ['hp', 10],
+            ['shieldRate', 10],
           ];
         case 'agility-10':
           return [['moveSpeed', 10]];
@@ -1534,6 +1659,12 @@ export class CrabEvoGame {
             ['attackRange', 10],
             ['attackSpeed', 5],
           ];
+        case 'agility-40':
+          return [
+            ['moveSpeed', 20],
+            ['attackRange', 10],
+            ['attackSpeed', 10],
+          ];
         case 'forest-10':
           return [['friendship', 10]];
         case 'forest-15':
@@ -1543,6 +1674,12 @@ export class CrabEvoGame {
             ['friendship', 15],
             ['regen', 10],
             ['stealth', 5],
+          ];
+        case 'forest-40':
+          return [
+            ['friendship', 20],
+            ['regen', 10],
+            ['stealth', 10],
           ];
         case 'fusion-heavy-beetle':
           return [
@@ -1580,7 +1717,11 @@ export class CrabEvoGame {
     const form = getCreatureForm(this.stats);
     const primary = getDominantPath(this.stats);
     const sp = SPECIES_CATALOG[form];
-    const stage = getSpeciesStage(form, this.stats.pathPoints[primary]);
+    const stage = getSpeciesStage(
+      form,
+      this.stats.pathPoints[primary],
+      this.stats.pureMasteryPath !== null,
+    );
     const hyb = this.stats.fusionSkill
       ? HYBRID_SPECIES_CATALOG[this.stats.fusionSkill as keyof typeof HYBRID_SPECIES_CATALOG]
       : null;
@@ -1592,8 +1733,10 @@ export class CrabEvoGame {
       this.playerX,
       this.playerY - 46,
       hyb
-        ? `✦ 實測變身：${hyb.speciesZh}`
-        : `✨ 實測變身：${sp.speciesZh}・${stage.nameZh}`,
+        ? `✦ 實測變身（融合）：${hyb.speciesZh}`
+        : this.stats.pureMasteryPath
+          ? `✨ 實測變身（純血專精）：${stage.nameZh}`
+          : `✨ 實測變身：${sp.speciesZh}・${stage.nameZh}`,
       '#fde047',
     );
     this.render();
@@ -1700,6 +1843,8 @@ export class CrabEvoGame {
       dominantPath: primary,
       secondaryPath: secondary,
       activeSynergy: this.stats.activeSynergy,
+      pureMasteryPath: this.stats.pureMasteryPath,
+      primaryPathShare: computePrimaryPathShare(this.stats.primaryPath, this.stats.pathPoints),
       fusionSkill: this.stats.fusionSkill,
       creatureForm: getCreatureForm(this.stats),
       isApexSkill: this.stats.isApexSkill,

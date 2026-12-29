@@ -111,6 +111,7 @@ export interface CrabStats {
   primaryPath: EvoPath | null;
   secondaryPath: EvoPath | null;
   activeSynergy: SynergyId | null;
+  pureMasteryPath: EvoPath | null;
   fusionSkill: SynergyId | null;
   isApexSkill: boolean;
   overdriveStacks: number;
@@ -338,6 +339,7 @@ export interface UpgradeEvolutionSnapshot {
   unlockedTier1: CoreStatId[];
   unlockedTier2: CoreStatId[];
   unlockedSynergy: SynergyId | null;
+  unlockedPureMastery?: EvoPath | null;
   unlockedFusion: SynergyId | null;
   unlockedApex: boolean;
 }
@@ -352,6 +354,8 @@ export interface CrabRunSummary {
   dominantPath: EvoPath;
   secondaryPath: EvoPath | null;
   activeSynergy: SynergyId | null;
+  pureMasteryPath?: EvoPath | null;
+  primaryPathShare?: number;
   fusionSkill: SynergyId | null;
   creatureForm: CreatureForm;
   isApexSkill: boolean;

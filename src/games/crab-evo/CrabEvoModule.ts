@@ -155,7 +155,9 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       : i18n.t(`skill_${s.primarySkillStat}` as CrabTextKey);
     const pathColor = s.creatureForm === 'proto' ? '#94d2bd' : PATH_COLORS[s.dominantPath];
     const primaryPts = s.pathPoints[s.dominantPath];
-    const formName = i18n.t(`form_${s.creatureForm}` as CrabTextKey);
+    const formName = s.pureMasteryPath
+      ? i18n.t(`pure_${s.pureMasteryPath}` as CrabTextKey)
+      : i18n.t(`form_${s.creatureForm}` as CrabTextKey);
     const diffCfg = getDifficultyConfig(s.difficulty);
 
     const secReady = s.secondarySkillCooldown <= 0.05;
@@ -171,11 +173,13 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
         </button>`
       : '';
 
-    const synBadge = s.fusionSkill
-      ? `<span class="badge badge-nature" style="color:#f472b6;border-color:#f472b6;">✦ ${i18n.t(`fusion_${s.fusionSkill}` as CrabTextKey)}</span>`
-      : s.activeSynergy
-        ? `<span class="badge badge-nature" style="color:#fde047;border-color:#fde047;">★ ${i18n.t(`syn_${s.activeSynergy}` as CrabTextKey)}</span>`
-        : '';
+    const synBadge = s.pureMasteryPath
+      ? `<span class="badge badge-nature" style="color:#fef08a;border-color:${pathColor};">✨ 專精・${i18n.t(`pure_${s.pureMasteryPath}` as CrabTextKey)}</span>`
+      : s.fusionSkill
+        ? `<span class="badge badge-nature" style="color:#f472b6;border-color:#f472b6;">✦ ${i18n.t(`fusion_${s.fusionSkill}` as CrabTextKey)}</span>`
+        : s.activeSynergy
+          ? `<span class="badge badge-nature" style="color:#fde047;border-color:#fde047;">★ ${i18n.t(`syn_${s.activeSynergy}` as CrabTextKey)}</span>`
+          : '';
 
     const weatherBadge =
       s.weather === 'extreme-cold'

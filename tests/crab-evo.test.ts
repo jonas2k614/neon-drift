@@ -146,15 +146,17 @@ describe('Forest King World & Game Guide', () => {
     expect(offScreen.screenX).toBeCloseTo(400 - 34, 1);
   });
 
-  it('renders bilingual Game Guide documenting 15/30/45+ evolution tiers', () => {
+  it('renders bilingual Game Guide documenting 15/30/40pt Pure Mastery & Hybrid tiers', () => {
     const zh = renderForestKingGuideHtml('zh-TW');
     const en = renderForestKingGuideHtml('en');
-    expect(zh).toContain('原始生物');
-    expect(zh).toContain('融合技能');
-    expect(zh).toContain('血顎噬咬');
-    expect(zh).toContain('狂爪連斬');
+    expect(zh).toContain('林間原初幼體');
+    expect(zh).toContain('純血專精進化');
+    expect(zh).toContain('雙路線融合亞種');
+    expect(zh).toContain('長鬃劍齒豹');
+    expect(zh).toContain('鱗甲劍齒貓');
     expect(zh).toContain('基因躍遷箱');
-    expect(en).toContain('Fusion Skill');
+    expect(en).toContain('Pure Mastery');
+    expect(en).toContain('Dual-Path Hybrid');
     expect(en).toContain('Apex Metamorphosis');
   });
 
@@ -333,9 +335,9 @@ describe('Forest King World & Game Guide', () => {
       },
     };
     const html = renderPauseEvolutionPanelHtml(mockSummary, 'zh-TW');
-    expect(html).toContain('緋爪劍齒山貓');
-    expect(html).toContain('血紋獵貓');
-    expect(html).toContain('35/40');
+    expect(html).toContain('劍齒山貓');
+    expect(html).toContain('赤紋山貓');
+    expect(html).toContain('40/40');
     expect(html).toContain('✓ 15 破甲追擊');
     expect(html).toContain('互斥');
     expect(html).toContain('毛皮 25 · 汗腺 50');
@@ -530,8 +532,8 @@ describe('Forest King World & Game Guide', () => {
       },
     };
     const html = renderPlaytestHudHtml(summary, 'zh-TW', true, false);
-    expect(html).toContain('疾翼蒼風飛鼯');
-    expect(html).toContain('皇翼迅雷天鼯');
+    expect(html).toContain('風翼飛鼯');
+    expect(html).toContain('長尾風鼯');
     expect(html).toContain('疾行傾向');
     expect(html).toContain('行為XP');
     expect(html).toContain('動能65%');
@@ -605,7 +607,7 @@ describe('Forest King World & Game Guide', () => {
     }
   });
 
-  it('defines complete Forest Beast species, hybrid subspecies, and environmental organ visual references', async () => {
+  it('defines complete Scheme 1 Forest species (10/15/30/40pt Pure Mastery), hybrid subspecies, and environmental organ visual references', async () => {
     const {
       ENV_ORGAN_VISUALS,
       HYBRID_SPECIES_CATALOG,
@@ -620,14 +622,19 @@ describe('Forest King World & Game Guide', () => {
       'swift-mantis',
       'forest-spirit',
     ]);
-    expect(SPECIES_CATALOG['stag-crab'].speciesZh).toBe('緋爪劍齒山貓');
-    expect(SPECIES_CATALOG['armored-beetle'].speciesZh).toBe('岩鱗穿山甲');
-    expect(SPECIES_CATALOG['swift-mantis'].speciesZh).toBe('疾翼蒼風飛鼯');
-    expect(SPECIES_CATALOG['forest-spirit'].speciesZh).toBe('古木森靈鹿');
+    expect(SPECIES_CATALOG['stag-crab'].speciesZh).toBe('劍齒山貓');
+    expect(SPECIES_CATALOG['armored-beetle'].speciesZh).toBe('岩甲穿山甲');
+    expect(SPECIES_CATALOG['swift-mantis'].speciesZh).toBe('風翼飛鼯');
+    expect(SPECIES_CATALOG['forest-spirit'].speciesZh).toBe('林間角鹿');
 
-    expect(getSpeciesStage('stag-crab', 10).nameZh).toBe('幼爪山貓');
-    expect(getSpeciesStage('stag-crab', 15).nameZh).toBe('血紋獵貓');
-    expect(getSpeciesStage('stag-crab', 30).nameZh).toBe('緋皇劍齒虎');
+    expect(getSpeciesStage('stag-crab', 10, false).nameZh).toBe('幼山貓');
+    expect(getSpeciesStage('stag-crab', 15, false).nameZh).toBe('赤紋山貓');
+    expect(getSpeciesStage('stag-crab', 30, false).nameZh).toBe('劍齒山貓');
+    expect(getSpeciesStage('stag-crab', 40, false).nameZh).toBe('劍齒山貓');
+    expect(getSpeciesStage('stag-crab', 40, true).nameZh).toBe('長鬃劍齒豹');
+    expect(getSpeciesStage('armored-beetle', 40, true).nameZh).toBe('玄岩巨穿山甲');
+    expect(getSpeciesStage('swift-mantis', 40, true).nameZh).toBe('四翼冠飛鼯');
+    expect(getSpeciesStage('forest-spirit', 40, true).nameZh).toBe('共生古樹鹿');
 
     expect(Object.keys(HYBRID_SPECIES_CATALOG)).toEqual([
       'heavy-beetle',
@@ -635,7 +642,82 @@ describe('Forest King World & Game Guide', () => {
       'thorn-symbiosis',
       'phantom-swarm',
     ]);
+    expect(HYBRID_SPECIES_CATALOG['heavy-beetle'].speciesZh).toBe('鱗甲劍齒貓');
+    expect(HYBRID_SPECIES_CATALOG['mantis-raid'].speciesZh).toBe('翼膜飛貓');
+    expect(HYBRID_SPECIES_CATALOG['thorn-symbiosis'].speciesZh).toBe('荊花苔甲獸');
+    expect(HYBRID_SPECIES_CATALOG['phantom-swarm'].speciesZh).toBe('葉翼角鹿');
     expect(ENV_ORGAN_VISUALS.map((o) => o.id)).toEqual(['fur', 'sweat', 'vision', 'perception']);
+  });
+
+  it('branches 40pt evolution into Pure Mastery (>=70% primary share) vs Dual Fusion (<70% share)', async () => {
+    const {
+      computeActiveSkillCooldown,
+      computeAgilityDodgeChance,
+      computeOrganSkillPower,
+      computePermanentAllyCap,
+      computePrimaryPathShare,
+    } = await import('../src/games/crab-evo/evolution');
+
+    // Pure 40/0 single-path -> Pure Mastery (100% >= 70%), no hybrid fusion
+    const pureOff = createBaseCrabStats();
+    addStatPoints(pureOff, 'attack', 20);
+    addStatPoints(pureOff, 'crit', 10);
+    addStatPoints(pureOff, 'lifesteal', 10);
+    expect(computePrimaryPathShare(pureOff.primaryPath, pureOff.pathPoints)).toBe(1);
+    expect(pureOff.pureMasteryPath).toBe('offense');
+    expect(pureOff.fusionSkill).toBeNull();
+
+    // High-specialization 35/10 on compatible pair (77.8% >= 70%) -> stays Pure Mastery, NOT forced into Fusion!
+    const specOff = createBaseCrabStats();
+    addStatPoints(specOff, 'attack', 25);
+    addStatPoints(specOff, 'crit', 10);
+    addStatPoints(specOff, 'defense', 10);
+    expect(specOff.activeSynergy).toBe('heavy-beetle');
+    expect(specOff.pureMasteryPath).toBe('offense');
+    expect(specOff.fusionSkill).toBeNull();
+
+    // Exact boundary 35/15 (70.0% >= 70%) -> Pure Mastery
+    const edgePure = createBaseCrabStats();
+    addStatPoints(edgePure, 'attack', 35);
+    addStatPoints(edgePure, 'defense', 15);
+    expect(edgePure.pureMasteryPath).toBe('offense');
+    expect(edgePure.fusionSkill).toBeNull();
+
+    // Balanced dual-path 25/15 (62.5% < 70%) -> Dual Fusion Hybrid!
+    const hybridOd = createBaseCrabStats();
+    addStatPoints(hybridOd, 'attack', 25);
+    addStatPoints(hybridOd, 'defense', 15);
+    expect(hybridOd.pureMasteryPath).toBeNull();
+    expect(hybridOd.fusionSkill).toBe('heavy-beetle');
+
+    // Balanced dual-path 30/15 (66.7% < 70%) -> Dual Fusion Hybrid!
+    const hybrid3015 = createBaseCrabStats();
+    addStatPoints(hybrid3015, 'attack', 30);
+    addStatPoints(hybrid3015, 'defense', 15);
+    expect(hybrid3015.pureMasteryPath).toBeNull();
+    expect(hybrid3015.fusionSkill).toBe('heavy-beetle');
+
+    // Pure Mastery boosts skill power, lowers cooldown, boosts agility dodge & forest ally cap
+    const nonPure30 = createBaseCrabStats();
+    addStatPoints(nonPure30, 'attack', 30);
+    expect(computeOrganSkillPower(pureOff, 'attack', true)).toBeGreaterThan(
+      computeOrganSkillPower(nonPure30, 'attack', true),
+    );
+    expect(computeActiveSkillCooldown(pureOff, 6.5)).toBeLessThan(
+      computeActiveSkillCooldown(nonPure30, 6.5),
+    );
+
+    const pureAgi = createBaseCrabStats();
+    addStatPoints(pureAgi, 'moveSpeed', 30);
+    addStatPoints(pureAgi, 'attackSpeed', 10);
+    expect(pureAgi.pureMasteryPath).toBe('agility');
+    expect(computeAgilityDodgeChance(pureAgi)).toBe(0.32);
+
+    const pureFor = createBaseCrabStats();
+    addStatPoints(pureFor, 'friendship', 30);
+    addStatPoints(pureFor, 'regen', 10);
+    expect(pureFor.pureMasteryPath).toBe('forest');
+    expect(computePermanentAllyCap(pureFor)).toBe(5);
   });
 
   it('computes pure-negative Hunter omen lead, Bear Trap snare reduction, trap visibility, and Playtest/Guide coverage', async () => {
@@ -779,19 +861,21 @@ describe('Forest King World & Game Guide', () => {
     };
 
     const formsHtml = renderSkillLabHtml(summary, 'zh-TW', 'forms', false);
-    expect(formsHtml).toContain('緋爪劍齒山貓');
-    expect(formsHtml).toContain('岩鱗穿山甲');
-    expect(formsHtml).toContain('疾翼蒼風飛鼯');
-    expect(formsHtml).toContain('古木森靈鹿');
-    expect(formsHtml).toContain('熔甲劍齒戰獅');
+    expect(formsHtml).toContain('劍齒山貓');
+    expect(formsHtml).toContain('岩甲穿山甲');
+    expect(formsHtml).toContain('風翼飛鼯');
+    expect(formsHtml).toContain('林間角鹿');
+    expect(formsHtml).toContain('鱗甲劍齒貓');
+    expect(formsHtml).toContain('長鬃劍齒豹');
     expect(formsHtml).toContain('data-lab-preset="offense-30"');
+    expect(formsHtml).toContain('data-lab-preset="offense-40"');
     expect(formsHtml).toContain('data-lab-preset-cast="fusion-heavy-beetle"');
 
     const statsHtml = renderSkillLabHtml(summary, 'zh-TW', 'stats', false);
     expect(statsHtml).toContain('巨鉗裂地');
     expect(statsHtml).toContain('血顎噬咬');
     expect(statsHtml).toContain('萬針齊射');
-    expect(statsHtml).toContain('古樹綻放');
+    expect(statsHtml).toContain('古木綻放');
     expect(statsHtml).toContain('data-lab-cast="attack"');
     expect(statsHtml).toContain('data-lab-stat="moveSpeed"');
 

@@ -125,10 +125,18 @@ export class CrabRenderer {
       ? (CHIBI_SHELL_COLORS[dominant] ?? PATH_COLORS[dominant])
       : '#8fe3c4';
 
+    const isPureMastery = Boolean(stats.pureMasteryPath);
     const stageTier: 0 | 1 | 2 | 3 =
       form === 'proto' ? 0 : dominantPts >= 30 ? 3 : dominantPts >= 15 ? 2 : 1;
-    const stageScale =
-      stageTier === 3 ? 1.24 : stageTier === 2 ? 1.13 : stageTier === 1 ? 1.03 : 0.9;
+    const stageScale = isPureMastery
+      ? 1.3
+      : stageTier === 3
+        ? 1.24
+        : stageTier === 2
+          ? 1.13
+          : stageTier === 1
+            ? 1.03
+            : 0.9;
 
     const atkTier = getStatTier(stats, 'attack');
     const defTier = getStatTier(stats, 'defense');
@@ -188,8 +196,25 @@ export class CrabRenderer {
       ctx.restore();
     }
 
-    // 1b. 40pt Fusion Skill prismatic aura ring
-    if (isFusion) {
+    // 1b. 40pt Pure Mastery solid double aura OR Dual-Path Fusion dashed aura
+    if (isPureMastery && stats.pureMasteryPath) {
+      ctx.save();
+      const pureCol = PATH_COLORS[stats.pureMasteryPath];
+      const pulse = 1 + Math.sin(survivalTime * 3.6) * 0.04;
+      ctx.strokeStyle = pureCol;
+      ctx.globalAlpha = 0.72;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 31 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#fef9c3';
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 35 * pulse, survivalTime * 1.3, survivalTime * 1.3 + Math.PI * 1.4);
+      ctx.stroke();
+      ctx.restore();
+    } else if (isFusion) {
       ctx.save();
       ctx.strokeStyle =
         stats.fusionSkill === 'heavy-beetle'

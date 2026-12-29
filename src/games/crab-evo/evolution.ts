@@ -9,6 +9,9 @@ import type {
 } from './types';
 
 export const FUSION_COMBINED_THRESHOLD = 40;
+export const PURE_MASTERY_MIN_TOTAL = 40;
+export const PURE_MASTERY_MIN_PRIMARY = 30;
+export const PURE_MASTERY_SHARE_THRESHOLD = 0.7;
 export const CREATURE_MORPH_THRESHOLD = 10;
 export const BASE_LEVEL_CAP = 12;
 export const SPECIES_LEAP_CAP_BONUS = 6;
@@ -154,6 +157,7 @@ export function createBaseCrabStats(): CrabStats {
     primaryPath: null,
     secondaryPath: null,
     activeSynergy: null,
+    pureMasteryPath: null,
     fusionSkill: null,
     isApexSkill: false,
     overdriveStacks: 0,
@@ -252,15 +256,61 @@ export function computeActiveSynergy(
 }
 
 /**
- * Upgrades the Primary Active Skill into a Fusion Skill once a valid resonance is active
- * AND the combined points of Primary + Secondary paths reach FUSION_COMBINED_THRESHOLD (40).
+ * Returns the primary path's share of total evolution points across all 4 paths (0..1).
+ */
+export function computePrimaryPathShare(
+  primary: EvoPath | null,
+  pathPoints: Record<EvoPath, number>,
+): number {
+  if (!primary) return 0;
+  const total =
+    pathPoints.offense + pathPoints.defense + pathPoints.agility + pathPoints.forest;
+  if (total <= 0) return 0;
+  return Number((pathPoints[primary] / total).toFixed(4));
+}
+
+/**
+ * Unlocks 40pt Pure Specialization Mastery when total evolution points >= 40,
+ * Primary path >= 30, and either:
+ * - Primary path accounts for >= 70% of all evolution points (PURE_MASTERY_SHARE_THRESHOLD), OR
+ * - No valid resonance synergy is active and Primary path alone reaches >= 40 pts.
+ * Pure Mastery keeps the creature advancing along its pure lineage instead of forcing Dual Fusion.
+ */
+export function computePureMasteryPath(
+  primary: EvoPath | null,
+  pathPoints: Record<EvoPath, number>,
+  activeSynergy: SynergyId | null,
+): EvoPath | null {
+  if (!primary) return null;
+  const total =
+    pathPoints.offense + pathPoints.defense + pathPoints.agility + pathPoints.forest;
+  const primaryPts = pathPoints[primary];
+  if (total < PURE_MASTERY_MIN_TOTAL || primaryPts < PURE_MASTERY_MIN_PRIMARY) {
+    return null;
+  }
+  const share = primaryPts / total;
+  if (share + 1e-6 >= PURE_MASTERY_SHARE_THRESHOLD) {
+    return primary;
+  }
+  if (!activeSynergy && primaryPts >= PURE_MASTERY_MIN_TOTAL) {
+    return primary;
+  }
+  return null;
+}
+
+/**
+ * Upgrades the Primary Active Skill into a Dual-Path Fusion Skill once a valid resonance is active,
+ * Primary + Secondary reach FUSION_COMBINED_THRESHOLD (40), AND the build has NOT specialized
+ * into Pure Mastery (>= 70% primary path share).
  */
 export function computeFusionSkill(
   primary: EvoPath | null,
   secondary: EvoPath | null,
   pathPoints: Record<EvoPath, number>,
   activeSynergy: SynergyId | null,
+  pureMasteryPath: EvoPath | null = null,
 ): SynergyId | null {
+  if (pureMasteryPath !== null) return null;
   if (!primary || !secondary || !activeSynergy) return null;
   return pathPoints[primary] + pathPoints[secondary] >= FUSION_COMBINED_THRESHOLD
     ? activeSynergy
@@ -323,11 +373,17 @@ function recomputeDerivedProgression(stats: CrabStats): void {
     stats.secondaryPath,
     stats.pathPoints,
   );
+  stats.pureMasteryPath = computePureMasteryPath(
+    stats.primaryPath,
+    stats.pathPoints,
+    stats.activeSynergy,
+  );
   stats.fusionSkill = computeFusionSkill(
     stats.primaryPath,
     stats.secondaryPath,
     stats.pathPoints,
     stats.activeSynergy,
+    stats.pureMasteryPath,
   );
 }
 
@@ -841,15 +897,17 @@ export function computeOrganSkillPower(
   const statPts = stats.statPoints[statId];
   const scaleBonus = 1 + pathPts * 0.018 + statPts * 0.028;
   const apexMult = isApex ? 1.2 : 1;
+  const pureMult = stats.pureMasteryPath === path ? 1.25 : 1;
   const odMult = computeOverdriveDamageMult(stats);
-  return Number((scaleBonus * apexMult * odMult).toFixed(2));
+  return Number((scaleBonus * apexMult * pureMult * odMult).toFixed(2));
 }
 
 /**
  * Agility innate evasion chance: 5% baseline so Lv.1 agility players can trigger dodge XP,
- * scaling to 9% at 5pt, 16% at 15pt wings, and 26% at 30pt Apex wings.
+ * scaling to 9% at 5pt, 16% at 15pt wings, 26% at 30pt Apex wings, and 32% at 40pt Pure Mastery.
  */
 export function computeAgilityDodgeChance(stats: CrabStats): number {
+  if (stats.pureMasteryPath === 'agility') return 0.32;
   const moveTier = getStatTier(stats, 'moveSpeed');
   if (moveTier >= 2) return 0.26;
   if (moveTier >= 1) return 0.16;
@@ -864,12 +922,13 @@ export function computeOverdriveDamageMult(stats: CrabStats): number {
 }
 
 /**
- * Active skill cooldown accounting for Apex (-20%) & Overdrive (-5% per stack).
+ * Active skill cooldown accounting for Apex (-20%), Pure Mastery (-12%) & Overdrive (-5% per stack).
  */
 export function computeActiveSkillCooldown(stats: CrabStats, base = 6.5): number {
   const apexMult = stats.isApexSkill ? 0.8 : 1;
+  const pureMult = stats.pureMasteryPath !== null ? 0.88 : 1;
   const odMult = Math.max(0.55, 1 - stats.overdriveStacks * 0.05);
-  return Number((base * apexMult * odMult).toFixed(2));
+  return Number(Math.max(2.2, base * apexMult * pureMult * odMult).toFixed(2));
 }
 
 /**
@@ -896,10 +955,11 @@ export function computeMantisMeleeBonus(stats: CrabStats): number {
  * Permanent allies unlocked via Friendship >= 15 (2 guards) or >= 30 (4 elite guards).
  */
 export function computePermanentAllyCap(stats: CrabStats): number {
+  const pureBonus = stats.pureMasteryPath === 'forest' ? 1 : 0;
   const tier = getStatTier(stats, 'friendship');
-  if (tier >= 2) return 4;
-  if (tier >= 1) return 2;
-  return stats.primaryPath === 'forest' && stats.pathPoints.forest >= 10 ? 1 : 0;
+  if (tier >= 2) return 4 + pureBonus;
+  if (tier >= 1) return 2 + pureBonus;
+  return (stats.primaryPath === 'forest' && stats.pathPoints.forest >= 10 ? 1 : 0) + pureBonus;
 }
 
 /**

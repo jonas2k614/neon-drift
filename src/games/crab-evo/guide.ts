@@ -4,7 +4,9 @@ import {
   FUSION_COMBINED_THRESHOLD,
   PATH_COLORS,
   PATH_STATS,
+  PURE_MASTERY_SHARE_THRESHOLD,
   arePathsMutuallyExclusive,
+  computePrimaryPathShare,
 } from './evolution';
 import {
   ENV_ORGAN_VISUALS,
@@ -31,7 +33,7 @@ const STAT_META: Record<CoreStatId, StatMeta> = {
   defense: { zh: '防禦力', en: 'Defense', t15Zh: '皮甲反傷', t30Zh: '金刺震退', t15En: 'Leather Thorns', t30En: 'Gold Spikes' },
   shieldRate: { zh: '護盾生成', en: 'Shield Rate', t15Zh: '自動琥珀盾', t30Zh: '破盾回血', t15En: 'Amber Shield', t30En: 'Shatter Heal' },
   attackSpeed: { zh: '攻速', en: 'Atk Speed', t15Zh: '疾風連擊', t30Zh: '狂嵐雙擊', t15En: 'Gale Cadence', t30En: 'Double Strike' },
-  moveSpeed: { zh: '移動速度', en: 'Move Speed', t15Zh: '翼膜飛空4s', t30Zh: '皇翼飛空6s', t15En: 'Glider 4s', t30En: 'Apex Wings 6s' },
+  moveSpeed: { zh: '移動速度', en: 'Move Speed', t15Zh: '翼膜飛空4s', t30Zh: '長尾滑翔6s', t15En: 'Glider 4s', t30En: 'Gale Wings 6s' },
   attackRange: { zh: '攻擊距離', en: 'Range', t15Zh: '自動毒針', t30Zh: '貫穿分裂刺', t15En: 'Auto Spines', t30En: 'Split Spines' },
   stealth: { zh: '隱匿值', en: 'Stealth', t15Zh: '0.3s伏擊', t30Zh: '破隱誘餌', t15En: '0.3s Ambush', t30En: 'Moss Decoy' },
   friendship: { zh: '友好值', en: 'Friendship', t15Zh: '雙甲蟲護衛', t30Zh: '四菁英+免死', t15En: '2 Beetles', t30En: '4 Elites+Save' },
@@ -40,32 +42,32 @@ const STAT_META: Record<CoreStatId, StatMeta> = {
 
 const PATH_META: Record<EvoPath, { zh: string; en: string; formZh: string; formEn: string; affinityZh: string; affinityEn: string }> = {
   offense: {
-    zh: '攻・緋爪猛攻',
-    en: 'Offense',
+    zh: '攻・劍齒山貓',
+    en: 'Offense · Saber-Lynx',
     formZh: SPECIES_CATALOG['stag-crab'].speciesZh,
     formEn: SPECIES_CATALOG['stag-crab'].speciesEn,
     affinityZh: '🔥 狩獵傾向',
     affinityEn: '🔥 Hunt Affinity',
   },
   defense: {
-    zh: '防・岩鱗壁壘',
-    en: 'Defense',
+    zh: '防・岩甲穿山甲',
+    en: 'Defense · Crag Pangolin',
     formZh: SPECIES_CATALOG['armored-beetle'].speciesZh,
     formEn: SPECIES_CATALOG['armored-beetle'].speciesEn,
     affinityZh: '🛡️ 鍛甲傾向',
     affinityEn: '🛡️ Temper Affinity',
   },
   agility: {
-    zh: '敏・疾翼蒼風',
-    en: 'Agility',
+    zh: '敏・風翼飛鼯',
+    en: 'Agility · Wind Glider',
     formZh: SPECIES_CATALOG['swift-mantis'].speciesZh,
     formEn: SPECIES_CATALOG['swift-mantis'].speciesEn,
     affinityZh: '⚡ 疾行傾向',
     affinityEn: '⚡ Kinetic Affinity',
   },
   forest: {
-    zh: '森・古木森靈',
-    en: 'Forest',
+    zh: '森・林間角鹿',
+    en: 'Forest · Woodland Stag',
     formZh: SPECIES_CATALOG['forest-spirit'].speciesZh,
     formEn: SPECIES_CATALOG['forest-spirit'].speciesEn,
     affinityZh: '🌿 覓食傾向',
@@ -80,8 +82,15 @@ export function renderPauseEvolutionPanelHtml(s: CrabRunSummary, locale: HubLoca
   const secondary = s.secondaryPath;
   const secondaryPts = secondary ? s.pathPoints[secondary] : 0;
   const combinedPts = secondary ? primaryPts + secondaryPts : primaryPts;
+  const totalPts =
+    s.pathPoints.offense + s.pathPoints.defense + s.pathPoints.agility + s.pathPoints.forest;
+  const share =
+    s.primaryPathShare ?? computePrimaryPathShare(primaryPts > 0 ? primary : null, s.pathPoints);
+  const sharePct = Math.round(share * 100);
+  const pureThresholdPct = Math.round(PURE_MASTERY_SHARE_THRESHOLD * 100);
+  const isPureMastery = Boolean(s.pureMasteryPath);
   const isMutuallyExclusive = secondary ? arePathsMutuallyExclusive(primary, secondary) : false;
-  const stage = getSpeciesStage(s.creatureForm, primaryPts);
+  const stage = getSpeciesStage(s.creatureForm, primaryPts, isPureMastery);
 
   const formLine =
     s.creatureForm === 'proto'
@@ -89,28 +98,32 @@ export function renderPauseEvolutionPanelHtml(s: CrabRunSummary, locale: HubLoca
         ? `${SPECIES_CATALOG.proto.speciesZh}（任一路線達 ${CREATURE_MORPH_THRESHOLD} 點進化，目前最高 ${primaryPts}/${CREATURE_MORPH_THRESHOLD}）`
         : `${SPECIES_CATALOG.proto.speciesEn} (Evolves at ${CREATURE_MORPH_THRESHOLD} pts, best ${primaryPts}/${CREATURE_MORPH_THRESHOLD})`
       : isZh
-        ? `已進化：${PATH_META[primary].formZh}・${stage.nameZh}（主線 ${primaryPts} 點 · APEX ${Math.min(primaryPts, 30)}/30）`
-        : `Evolved: ${PATH_META[primary].formEn} · ${stage.nameEn} (Primary ${primaryPts} pts · APEX ${Math.min(primaryPts, 30)}/30)`;
+        ? `已進化：${stage.nameZh}（主線 ${primaryPts} 點 · 佔比 ${sharePct}% · 成熟 ${Math.min(primaryPts, 30)}/30）`
+        : `Evolved: ${stage.nameEn} (Primary ${primaryPts} pts · Share ${sharePct}% · Tier ${Math.min(primaryPts, 30)}/30)`;
 
   let resonanceLine: string;
-  if (s.fusionSkill) {
+  if (s.pureMasteryPath) {
+    resonanceLine = isZh
+      ? `✨ 純血專精「${stage.nameZh}」已啟動！（總點數 ${totalPts} ≥ ${FUSION_COMBINED_THRESHOLD}，主線佔比 ${sharePct}% ≥ ${pureThresholdPct}%，不轉融合版）`
+      : `✨ Pure Mastery "${stage.nameEn}" ACTIVE! (${totalPts} pts, ${sharePct}% ≥ ${pureThresholdPct}% share)`;
+  } else if (s.fusionSkill) {
     const hyb = HYBRID_SPECIES_CATALOG[s.fusionSkill as keyof typeof HYBRID_SPECIES_CATALOG];
     const hybName = hyb ? (isZh ? hyb.speciesZh : hyb.speciesEn) : s.fusionSkill;
     resonanceLine = isZh
-      ? `✦ 融合型態「${hybName}」已啟動！（主+副 = ${combinedPts} ≥ ${FUSION_COMBINED_THRESHOLD}）`
-      : `✦ Hybrid "${hybName}" Fusion Skill ACTIVE! (${combinedPts} ≥ ${FUSION_COMBINED_THRESHOLD})`;
+      ? `✦ 融合亞種「${hybName}」已啟動！（主+副 = ${combinedPts} ≥ ${FUSION_COMBINED_THRESHOLD}，主線佔比 ${sharePct}% < ${pureThresholdPct}%）`
+      : `✦ Hybrid "${hybName}" Fusion ACTIVE! (${combinedPts} ≥ ${FUSION_COMBINED_THRESHOLD}, share ${sharePct}% < ${pureThresholdPct}%)`;
   } else if (isMutuallyExclusive) {
     resonanceLine = isZh
-      ? `⚠ 主副路線互斥（攻✕森、防✕敏無法共鳴）`
-      : `⚠ Primary & Secondary mutually exclusive (Off✕For, Def✕Agi)`;
+      ? `⚠ 主副互斥（攻✕森、防✕敏無法融合；主線達 40pt 或佔比 ≥ ${pureThresholdPct}% 改進純血專精）`
+      : `⚠ Mutually exclusive pair (Off✕For, Def✕Agi); reach 40pt Pure Mastery instead`;
   } else if (s.activeSynergy) {
     resonanceLine = isZh
-      ? `★ 共鳴啟動中｜融合技能門檻：主+副 ${combinedPts}/${FUSION_COMBINED_THRESHOLD}（還差 ${Math.max(0, FUSION_COMBINED_THRESHOLD - combinedPts)} 點）`
-      : `★ Synergy Active | Fusion threshold: ${combinedPts}/${FUSION_COMBINED_THRESHOLD} (${Math.max(0, FUSION_COMBINED_THRESHOLD - combinedPts)} left)`;
+      ? `★ 共鳴啟動中｜40pt 分支：主線佔比 ≥ ${pureThresholdPct}% → 純血專精；< ${pureThresholdPct}% → 雙線融合（目前 ${totalPts}/40，佔比 ${sharePct}%）`
+      : `★ Synergy Active | 40pt Branch: ≥ ${pureThresholdPct}% → Pure Mastery; < ${pureThresholdPct}% → Hybrid (${totalPts}/40, ${sharePct}%)`;
   } else {
     resonanceLine = isZh
-      ? `共鳴門檻：主 ≥ 15 且 副 ≥ 10（目前主 ${primaryPts} / 副 ${secondaryPts}，攻✕森、防✕敏互斥）`
-      : `Synergy: Primary ≥ 15 & Secondary ≥ 10 (Now ${primaryPts} / ${secondaryPts}; Off✕For, Def✕Agi excluded)`;
+      ? `40pt 分支：純血佔比 ≥ ${pureThresholdPct}% 走專精進化；主≥15且副≥10（<${pureThresholdPct}%）走雙線融合`
+      : `40pt Branch: ≥ ${pureThresholdPct}% primary share → Pure Mastery; Primary ≥15 & Secondary ≥10 (<${pureThresholdPct}%) → Hybrid`;
   }
 
   const affinityText = s.dominantAffinity
@@ -248,8 +261,8 @@ const SKILL_LABEL: Record<
     descEn: 'Stands still to fire linear piercing crescent slash waves',
   },
   hp: {
-    zh: '泰坦衝壓',
-    en: 'Titan Quake',
+    zh: '岩甲震地',
+    en: 'Crag Stomp',
     descZh: '大範圍震地衝擊並回復最大生命值',
     descEn: 'Wide shockwave stomp that restores max HP',
   },
@@ -272,7 +285,7 @@ const SKILL_LABEL: Record<
     descEn: 'High-speed dash slash through foes with i-frames',
   },
   moveSpeed: {
-    zh: '皇翼升空',
+    zh: '風翼升空',
     en: 'Wing Updraft',
     descZh: '振翼升空無視地形與捕獸夾，同時吹飛敵人',
     descEn: 'Takes flight over hazards & gusts enemies back',
@@ -296,7 +309,7 @@ const SKILL_LABEL: Record<
     descEn: 'Summons spirit bees & recruits nearby wildlife',
   },
   regen: {
-    zh: '古樹綻放',
+    zh: '古木綻放',
     en: 'Elder Bloom',
     descZh: '綻放治癒脈衝大量回血並擊退周遭敵人',
     descEn: 'Healing nature bloom that restores HP & pushes foes',
@@ -304,16 +317,16 @@ const SKILL_LABEL: Record<
 };
 
 const FUSION_LABEL: Record<string, { zh: string; en: string }> = {
-  'heavy-beetle': { zh: '熔甲震地裂', en: 'Molten Juggernaut' },
-  'mantis-raid': { zh: '赤翼迅雷瞬斬', en: 'Crimson Gale Flash' },
-  'thorn-symbiosis': { zh: '古樹棘甲堡壘', en: 'Thorn Canopy Bastion' },
-  'phantom-swarm': { zh: '月影螢翼蜂暴', en: 'Moonwing Swarm Volley' },
+  'heavy-beetle': { zh: '鱗甲裂地衝', en: 'Scale-Shell Slam' },
+  'mantis-raid': { zh: '翼爪疾風斬', en: 'Wing-Claw Gust' },
+  'thorn-symbiosis': { zh: '荊花苔甲陣', en: 'Thorn-Moss Bastion' },
+  'phantom-swarm': { zh: '葉翼花粉潮', en: 'Leaf-Wing Pollen Gale' },
 };
 
 /**
  * Renders the live Playtest Mode inspector strip so players can immediately see
  * their evolved Forest Beast stage, dominant behavior affinity, live behavior XP breakdown,
- * active skills (Normal / APEX / Fusion / Resonance), awakened organs (15/30),
+ * active skills (Normal / APEX / Pure Mastery / Fusion / Resonance), awakened organs (15/30),
  * latest upgrade diff, and quick playtest controls.
  */
 export function renderPlaytestHudHtml(
@@ -325,19 +338,26 @@ export function renderPlaytestHudHtml(
   const isZh = locale === 'zh-TW';
   const primary = s.dominantPath;
   const primaryPts = s.pathPoints[primary];
-  const stage = getSpeciesStage(s.creatureForm, primaryPts);
-  const formText =
-    s.creatureForm === 'proto'
+  const isPureMastery = Boolean(s.pureMasteryPath);
+  const stage = getSpeciesStage(s.creatureForm, primaryPts, isPureMastery);
+  const hyb = s.fusionSkill
+    ? HYBRID_SPECIES_CATALOG[s.fusionSkill as keyof typeof HYBRID_SPECIES_CATALOG]
+    : null;
+  const formText = hyb
+    ? `✦ ${isZh ? hyb.speciesZh : hyb.speciesEn}`
+    : s.creatureForm === 'proto'
       ? isZh
         ? `${SPECIES_CATALOG.proto.speciesZh} (${primaryPts}/${CREATURE_MORPH_THRESHOLD})`
         : `${SPECIES_CATALOG.proto.speciesEn} (${primaryPts}/${CREATURE_MORPH_THRESHOLD})`
-      : isZh
-        ? `${PATH_META[primary].formZh}・${stage.nameZh}`
-        : `${PATH_META[primary].formEn} · ${stage.nameEn}`;
+      : isPureMastery
+        ? `✨ ${isZh ? stage.nameZh : stage.nameEn}`
+        : isZh
+          ? `${PATH_META[primary].formZh}・${stage.nameZh}`
+          : `${PATH_META[primary].formEn} · ${stage.nameEn}`;
 
   const primarySkillName = s.fusionSkill
     ? `✦ ${isZh ? FUSION_LABEL[s.fusionSkill]?.zh : FUSION_LABEL[s.fusionSkill]?.en}`
-    : `${s.isApexSkill ? '★ ' : ''}${isZh ? SKILL_LABEL[s.primarySkillStat].zh : SKILL_LABEL[s.primarySkillStat].en}`;
+    : `${isPureMastery ? '✨ ' : s.isApexSkill ? '★ ' : ''}${isZh ? SKILL_LABEL[s.primarySkillStat].zh : SKILL_LABEL[s.primarySkillStat].en}`;
 
   const secondarySkillName = s.secondarySkillStat
     ? isZh
@@ -372,7 +392,9 @@ export function renderPlaytestHudHtml(
     if (u.formChanged) {
       parts.push(isZh ? `型態→${formText}` : `Form→${formText}`);
     }
-    if (u.unlockedFusion) {
+    if (u.unlockedPureMastery) {
+      parts.push(isZh ? `✨純血專精→${stage.nameZh}` : `✨Pure Mastery→${stage.nameEn}`);
+    } else if (u.unlockedFusion) {
       parts.push(
         isZh
           ? `融合技→${FUSION_LABEL[u.unlockedFusion]?.zh ?? u.unlockedFusion}`
@@ -481,8 +503,9 @@ export function renderSkillLabHtml(
   const isZh = locale === 'zh-TW';
   const primary = s.dominantPath;
   const primaryPts = s.pathPoints[primary];
+  const isPureMastery = Boolean(s.pureMasteryPath);
   const sp = SPECIES_CATALOG[s.creatureForm];
-  const stage = getSpeciesStage(s.creatureForm, primaryPts);
+  const stage = getSpeciesStage(s.creatureForm, primaryPts, isPureMastery);
   const hyb = s.fusionSkill
     ? HYBRID_SPECIES_CATALOG[s.fusionSkill as keyof typeof HYBRID_SPECIES_CATALOG]
     : null;
@@ -493,13 +516,15 @@ export function renderSkillLabHtml(
       ? isZh
         ? sp.speciesZh
         : sp.speciesEn
-      : isZh
-        ? `${sp.speciesZh}・${stage.nameZh}`
-        : `${sp.speciesEn} · ${stage.nameEn}`;
+      : isPureMastery
+        ? `✨ ${isZh ? stage.nameZh : stage.nameEn}`
+        : isZh
+          ? `${sp.speciesZh}・${stage.nameZh}`
+          : `${sp.speciesEn} · ${stage.nameEn}`;
 
   const primarySkillLabel = s.fusionSkill
     ? `✦ ${isZh ? FUSION_LABEL[s.fusionSkill]?.zh : FUSION_LABEL[s.fusionSkill]?.en}`
-    : `${s.isApexSkill ? '★ ' : ''}${isZh ? SKILL_LABEL[s.primarySkillStat].zh : SKILL_LABEL[s.primarySkillStat].en}`;
+    : `${isPureMastery ? '✨ ' : s.isApexSkill ? '★ ' : ''}${isZh ? SKILL_LABEL[s.primarySkillStat].zh : SKILL_LABEL[s.primarySkillStat].en}`;
 
   let tabContentHtml = '';
 
@@ -518,6 +543,7 @@ export function renderSkillLabHtml(
         const st0 = spec.stages[0];
         const st1 = spec.stages[1];
         const st2 = spec.stages[2];
+        const st3 = spec.stages[3];
         const isCurrent = s.creatureForm === form && !s.fusionSkill;
         return `
           <div class="lab-item ${isCurrent ? 'active' : ''}" style="border-color:${color}66;">
@@ -529,7 +555,12 @@ export function renderSkillLabHtml(
             <div class="lab-actions">
               <button class="lab-btn" data-lab-preset="${path}-10">10pt ${isZh ? st0.nameZh : st0.nameEn}</button>
               <button class="lab-btn" data-lab-preset="${path}-15">15pt ${isZh ? st1.nameZh : st1.nameEn}</button>
-              <button class="lab-btn lab-btn-apex" data-lab-preset="${path}-30">30pt ${isZh ? st2.nameZh : st2.nameEn}</button>
+              <button class="lab-btn" data-lab-preset="${path}-30">30pt ${isZh ? st2.nameZh : st2.nameEn}</button>
+              ${
+                st3
+                  ? `<button class="lab-btn lab-btn-apex" data-lab-preset="${path}-40">✨40pt ${isZh ? st3.nameZh : st3.nameEn}</button>`
+                  : ''
+              }
             </div>
           </div>
         `;
@@ -560,9 +591,9 @@ export function renderSkillLabHtml(
       .join('');
 
     tabContentHtml = `
-      <div class="lab-section-title">${isZh ? '單路線森林百獸（10 / 15 / 30 點三階段外型）' : 'Single-Path Forest Beasts (10 / 15 / 30pt)'}</div>
+      <div class="lab-section-title">${isZh ? '單路線專精演化（10 / 15 / 30 / 40pt 純血專精 ≥70%）' : 'Single-Path Evolution (10 / 15 / 30 / 40pt Pure Mastery ≥70%)'}</div>
       ${speciesCards}
-      <div class="lab-section-title">${isZh ? '雙路線融合亞種（40 點融合技能＆外型）' : 'Dual-Path Hybrid Subspecies (40pt Fusion)'}</div>
+      <div class="lab-section-title">${isZh ? '雙路線融合亞種（40pt 主線佔比 <70% 融合進化）' : 'Dual-Path Hybrid Subspecies (40pt <70% Primary Share)'}</div>
       ${fusionCards}
     `;
   } else if (activeTab === 'stats') {
@@ -692,7 +723,11 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
     .map((form) => {
       const sp = SPECIES_CATALOG[form];
       const stageChain = sp.stages
-        .map((st) => `${st.minPoints}pt ${isZh ? st.nameZh : st.nameEn}`)
+        .map((st) =>
+          st.requiresPureMastery
+            ? `${isZh ? '40pt專精' : '40pt Pure'} ${isZh ? st.nameZh : st.nameEn}`
+            : `${st.minPoints}pt ${isZh ? st.nameZh : st.nameEn}`,
+        )
         .join(' → ');
       return `<li><strong style="color:${sp.palette.primary};">${isZh ? sp.speciesZh : sp.speciesEn}</strong>（${stageChain}）：${isZh ? sp.silhouetteZh : sp.silhouetteEn}</li>`;
     })
@@ -730,17 +765,17 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
           </section>
 
           <section class="guide-sec">
-            <h3>2. Representative Forest Beast Species &amp; Visual Reference</h3>
+            <h3>2. Forest Field-Guide Species &amp; 40pt Branches</h3>
             <ul>${speciesItemsHtml}</ul>
-            <p style="margin-top:6px;"><strong>40pt Dual-Path Hybrid Species (Fusion Skill)</strong>:</p>
+            <p style="margin-top:6px;"><strong>40pt Dual-Path Hybrid Subspecies (&lt;70% primary share)</strong>:</p>
             <ul>${hybridItemsHtml}</ul>
             <p style="margin-top:6px;"><strong>Stackable Environmental Organs</strong>: ${envOrganHtml}</p>
           </section>
 
           <section class="guide-sec">
-            <h3>3. Fusion Skill, Climate, Day/Night, Vision &amp; Smell Perception</h3>
+            <h3>3. 40pt Pure Mastery vs Hybrid, Climate, Vision &amp; Perception</h3>
             <ul>
-              <li><strong>Single Synergy &amp; 40pt Fusion Skill</strong>: Primary ≥ 15 &amp; Secondary ≥ 10 activates 1 synergy (Offense ✕ Forest, Defense ✕ Agility excluded); combined ≥ 40 pts unlocks a <strong>Fusion Skill</strong>.</li>
+              <li><strong>40pt Pure Mastery (≥70% Share) vs Dual Hybrid</strong>: Reaching 40 total pts with ≥70% in one path continues into <strong>Pure Mastery</strong> (boosted pure-lineage form &amp; signature skill bonus); below 70% on a compatible pair (Off✕For, Def✕Agi excluded) unlocks a <strong>Dual-Path Hybrid</strong>!</li>
               <li><strong>Fur (Cold) &amp; Sweat Glands (Heat)</strong>: Cold risks chill slow; Heat risks 0.8s heatstroke stun (8s CD). Extreme Cold/Heat drains % Max HP per second until negated at 75 adapt.</li>
               <li><strong>15s+ Climate Omen &amp; Smell Perception</strong>: Weather changes warn 15s ahead (+3s per 20 Perception) and reveal hidden Bush/Tree ambushes (Lv.1/2/3 at 25/50/75).</li>
               <li><strong>Human Hunter &amp; Bear Traps (Pure Negative Hazard)</strong>: Periodically patrols the forest (never during Bosses). <strong>Untargetable &amp; awards ZERO XP</strong>! Entering bush stealth breaks sniper aim lock; flying glides over Bear Traps; Vision/Perception ≥ 25 reveals hidden traps and high Defense shortens snare duration.</li>
@@ -766,13 +801,13 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
     <div class="card card-nature guide-card">
       <div class="title-block">
         <h2 class="crab-title" style="font-size:22px;">📖 森林之王・遊戲說明書</h2>
-        <p class="game-subtitle">四大行為驅動演化・森林百獸進化圖鑑・極端氣候與獵人威脅</p>
+        <p class="game-subtitle">四大行為驅動演化・森林生態圖鑑・純血專精與物種融合</p>
       </div>
 
       <div class="guide-scroll">
         <section class="guide-sec">
-          <h3>一、四大行為驅動升級（用進廢退）與器官主動技</h3>
-          <p>開局為<strong>原始生物</strong>（林間原初幼體），你的日常行為會直接產生經驗並累積<strong>行為傾向</strong>，自動加權主線升級卡！單項達 15 點覺醒、30 點極限蛻變；主副相容共鳴合計 40 點升級<strong>融合技能</strong>（攻✕森、防✕敏互斥）。主技能依最高特質動態變換（如攻系：巨鉗裂地／<strong>血顎噬咬</strong>／<strong>狂爪連斬</strong>）。</p>
+          <h3>一、四大行為驅動升級（用進廢退）與 40pt 雙分支</h3>
+          <p>開局為<strong>林間原初幼體</strong>，你的日常行為會直接產生經驗並累積<strong>行為傾向</strong>，自動加權主線升級卡！單項達 15 點覺醒、30 點成熟；達 40 總點數時依專精比例分流：<strong>主路線佔比 ≥ 70%</strong> 將持續發展<strong>純血專精進化</strong>（保留並強化單系主招），<strong>佔比 &lt; 70%</strong> 且相容副線達標則演化為<strong>雙路線融合亞種</strong>（攻✕森、防✕敏互斥）。</p>
           <ul>
             <li><strong style="color:#e05a47;">攻・以戰養戰</strong>：對敵人造成傷害與擊殺即可直接轉化經驗，並疊加「狩獵亢奮」連擊（提升攻傷與攻速）。</li>
             <li><strong style="color:#d99b26;">防・以傷鍛甲</strong>：承受攻擊（以減傷／護盾前的原始傷害計算）、棘刺反傷與接觸<strong>荊棘／岩石</strong>地形皆獲鍛甲經驗；承傷蓄滿自動釋放「重甲反震波」，防達 20 完全免疫地形傷害。</li>
@@ -782,9 +817,9 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
         </section>
 
         <section class="guide-sec">
-          <h3>二、代表進化物種與視覺美術參考圖鑑</h3>
+          <h3>二、森林生態進化物種圖鑑</h3>
           <ul>${speciesItemsHtml}</ul>
-          <p style="margin-top:6px;"><strong>40 點雙路線融合亞種（融合技能型態）</strong>：</p>
+          <p style="margin-top:6px;"><strong>40 點雙路線融合亞種（主線佔比 &lt; 70%）</strong>：</p>
           <ul>${hybridItemsHtml}</ul>
           <p style="margin-top:6px;"><strong>可疊加環境器官外觀</strong>：${envOrganHtml}</p>
         </section>
