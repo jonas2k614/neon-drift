@@ -27,7 +27,9 @@ import {
   computePermanentAllyCap,
   computePincerSlamCone,
   computePrimaryPathShare,
+  computeTargetCameraZoom,
   computeThornsDamage,
+  computeVisionClarity,
   computeWeatherForecastLead,
   computeWeatherPenaltyFactor,
   computeWildlifeHostility,
@@ -45,6 +47,7 @@ import {
   pickGeneLeapStat,
   recordBehaviorAffinity,
   rollEvolutionChoices,
+  smoothDamp,
   xpForNextLevel,
 } from './evolution';
 import { ForestRenderer } from './renderer/ForestRenderer';
@@ -260,6 +263,15 @@ export class CrabEvoGame {
   private inBush = false;
   private flightCooldown = 0;
   private cameraZoom = 1;
+  private cameraZoomVel = 0;
+  private visionClearRadius = 178;
+  private visionClearRadiusVel = 0;
+  private visionFogAlpha = 0.56;
+  private visionFogAlphaVel = 0;
+  private displayNightFactor = 0;
+  private displayNightFactorVel = 0;
+  private flightBlend = 0;
+  private flightBlendVel = 0;
 
   private enemies: Enemy[] = [];
   private allies: ForestAlly[] = [];
@@ -433,7 +445,18 @@ export class CrabEvoGame {
     this.bushAmbushGranted = false;
     this.inBush = false;
     this.flightCooldown = 0;
-    this.cameraZoom = 1;
+    const initNight = computeNightFactor(0);
+    const initClarity = computeVisionClarity(this.stats.vision, false, initNight);
+    this.displayNightFactor = initNight;
+    this.displayNightFactorVel = 0;
+    this.cameraZoom = computeTargetCameraZoom(this.stats.vision, false, initNight);
+    this.cameraZoomVel = 0;
+    this.visionClearRadius = initClarity.clearRadius;
+    this.visionClearRadiusVel = 0;
+    this.visionFogAlpha = initClarity.fogAlpha;
+    this.visionFogAlphaVel = 0;
+    this.flightBlend = 0;
+    this.flightBlendVel = 0;
 
     this.enemies = [];
     this.allies = [];
@@ -2300,9 +2323,68 @@ export class CrabEvoGame {
       }
     }
 
-    // Smooth Flight Camera Zoom (0.75 while airborne)
-    const targetZoom = this.flightTimer > 0 ? 0.75 : 1.0;
-    this.cameraZoom += (targetZoom - this.cameraZoom) * Math.min(1, rawDt * 6.5);
+    // Critically-damped smooth Zoom-Out / Zoom-In across Great Tree flight, Vision upgrades & Day/Night
+    const isFlyingNow = this.flightTimer > 0;
+    const rawNight = computeNightFactor(this.survivalTime + this.nightTimeOffset);
+    const dampedNight = smoothDamp(
+      this.displayNightFactor,
+      rawNight,
+      this.displayNightFactorVel,
+      0.45,
+      rawDt,
+    );
+    this.displayNightFactor = dampedNight.value;
+    this.displayNightFactorVel = dampedNight.velocity;
+
+    const dampedFlight = smoothDamp(
+      this.flightBlend,
+      isFlyingNow ? 1 : 0,
+      this.flightBlendVel,
+      isFlyingNow ? 0.3 : 0.36,
+      rawDt,
+    );
+    this.flightBlend = Math.max(0, Math.min(1, dampedFlight.value));
+    this.flightBlendVel = dampedFlight.velocity;
+
+    const targetZoom = computeTargetCameraZoom(
+      this.stats.vision,
+      isFlyingNow,
+      this.displayNightFactor,
+    );
+    const dampedZoom = smoothDamp(
+      this.cameraZoom,
+      targetZoom,
+      this.cameraZoomVel,
+      targetZoom < this.cameraZoom ? 0.44 : 0.5,
+      rawDt,
+    );
+    this.cameraZoom = dampedZoom.value;
+    this.cameraZoomVel = dampedZoom.velocity;
+
+    const targetClarity = computeVisionClarity(
+      this.stats.vision,
+      isFlyingNow,
+      this.displayNightFactor,
+    );
+    const dampedRadius = smoothDamp(
+      this.visionClearRadius,
+      targetClarity.clearRadius,
+      this.visionClearRadiusVel,
+      targetClarity.clearRadius > this.visionClearRadius ? 0.42 : 0.48,
+      rawDt,
+    );
+    this.visionClearRadius = dampedRadius.value;
+    this.visionClearRadiusVel = dampedRadius.velocity;
+
+    const dampedFog = smoothDamp(
+      this.visionFogAlpha,
+      targetClarity.fogAlpha,
+      this.visionFogAlphaVel,
+      0.42,
+      rawDt,
+    );
+    this.visionFogAlpha = dampedFog.value;
+    this.visionFogAlphaVel = dampedFog.velocity;
 
     // 30pt Move Speed Apex Wings: drop Wind Blades while flying!
     if (this.flightTimer > 0 && hasApexWings(this.stats)) {
@@ -4513,11 +4595,14 @@ export class CrabEvoGame {
       width: this.width,
       height: this.height,
       cameraZoom: this.cameraZoom,
+      visionClearRadius: this.visionClearRadius,
+      visionFogAlpha: this.visionFogAlpha,
+      flightBlend: this.flightBlend,
       shakeTimer: this.shakeTimer,
       phase: this.phase,
       survivalTime: this.survivalTime,
       weather: this.getEffectiveWeather(),
-      nightFactor: computeNightFactor(this.survivalTime + this.nightTimeOffset),
+      nightFactor: this.displayNightFactor,
       biome: this.currentBiome,
       heatStunTimer: this.heatStunTimer,
       chillSlowTimer: this.chillSlowTimer,

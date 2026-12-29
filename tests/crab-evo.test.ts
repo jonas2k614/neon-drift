@@ -909,4 +909,56 @@ describe('Forest King World & Game Guide', () => {
     expect(coneApex.radius).toBeGreaterThan(coneLv10.radius);
     expect(coneApex.halfAngle).toBeGreaterThan(coneLv10.halfAngle);
   });
+
+  it('computes progressive camera zoom-out for Vision & Flight and smoothly damps zoom-in/zoom-out without overshoot', async () => {
+    const { computeTargetCameraZoom, smoothDamp } = await import(
+      '../src/games/crab-evo/evolution'
+    );
+
+    const zBase = computeTargetCameraZoom(0, false, 0);
+    const zVis50 = computeTargetCameraZoom(50, false, 0);
+    const zVis100 = computeTargetCameraZoom(100, false, 0);
+    const zFly0 = computeTargetCameraZoom(0, true, 0);
+    const zFly100 = computeTargetCameraZoom(100, true, 0);
+    const zNight0 = computeTargetCameraZoom(0, false, 1);
+
+    expect(zBase).toBe(1);
+    expect(zVis50).toBeLessThan(zBase);
+    expect(zVis100).toBeLessThan(zVis50);
+    expect(zFly0).toBeLessThan(zBase - 0.15);
+    expect(zFly100).toBeGreaterThanOrEqual(0.68);
+    expect(zFly100).toBeLessThan(zVis100);
+    expect(zNight0).toBeGreaterThan(zBase);
+
+    // Simulate 60fps zoom-out (1.0 -> 0.78): gentle ease-in, monotonic decrease, zero overshoot
+    let val = 1.0;
+    let vel = 0;
+    const targetOut = zFly0;
+    let prev = val;
+    const firstStep = smoothDamp(val, targetOut, vel, 0.44, 1 / 60);
+    // Ease-in check: first frame moves gently (< 5% of total gap)
+    expect(Math.abs(firstStep.value - val)).toBeLessThan(Math.abs(targetOut - val) * 0.05);
+    for (let i = 0; i < 180; i++) {
+      const next = smoothDamp(val, targetOut, vel, 0.44, 1 / 60);
+      val = next.value;
+      vel = next.velocity;
+      expect(val).toBeLessThanOrEqual(prev + 1e-9);
+      expect(val).toBeGreaterThanOrEqual(targetOut - 1e-9);
+      prev = val;
+    }
+    expect(val).toBeCloseTo(targetOut, 3);
+
+    // Simulate 60fps zoom-in back (0.78 -> 1.0): monotonic increase, zero overshoot
+    vel = 0;
+    prev = val;
+    for (let i = 0; i < 200; i++) {
+      const next = smoothDamp(val, 1.0, vel, 0.5, 1 / 60);
+      val = next.value;
+      vel = next.velocity;
+      expect(val).toBeGreaterThanOrEqual(prev - 1e-9);
+      expect(val).toBeLessThanOrEqual(1.0 + 1e-9);
+      prev = val;
+    }
+    expect(val).toBeCloseTo(1.0, 3);
+  });
 });

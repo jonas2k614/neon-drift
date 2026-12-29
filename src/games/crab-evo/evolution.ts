@@ -670,6 +670,57 @@ export function computeVisionClarity(
 }
 
 /**
+ * Computes the target camera zoom level across Vision upgrades, Great Tree / Wing flight,
+ * and subtle night atmosphere so expanding sight genuinely zooms out smoothly.
+ * - Ground Vision 0 (day): 1.00
+ * - Ground Vision 100 (day): 0.84 (-0.16 smooth zoom-out as vision increases)
+ * - Airborne flight: additional -0.22 zoom-out (clamped at 0.68 for phone legibility)
+ * - Night darkness (low vision): subtle +0.04 zoom-in that eases out as Vision improves
+ */
+export function computeTargetCameraZoom(
+  vision: number,
+  isFlying: boolean,
+  nightFactor = 0,
+): number {
+  const clamped = Math.max(0, Math.min(100, vision));
+  const night = Math.max(0, Math.min(1, nightFactor));
+  const visionZoomOut = (clamped / 100) * 0.16;
+  const flightZoomOut = isFlying ? 0.22 : 0;
+  const nightZoomIn = night * 0.04 * (1 - clamped / 100);
+  return Number(
+    Math.max(0.68, Math.min(1.06, 1.0 - visionZoomOut - flightZoomOut + nightZoomIn)).toFixed(3),
+  );
+}
+
+/**
+ * Critically-damped spring interpolation (C1-smooth ease-in and ease-out with zero overshoot).
+ * Keeps camera zoom-in / zoom-out, sight-radius expansion, and flight elevation silky at any FPS.
+ */
+export function smoothDamp(
+  current: number,
+  target: number,
+  velocity: number,
+  smoothTime: number,
+  dt: number,
+): { value: number; velocity: number } {
+  if (dt <= 0) return { value: current, velocity };
+  const st = Math.max(0.0001, smoothTime);
+  const omega = 2 / st;
+  const x = omega * dt;
+  const exp = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+  const change = current - target;
+  const temp = (velocity + omega * change) * dt;
+  const nextVel = (velocity - omega * temp) * exp;
+  let nextVal = target + (change + temp) * exp;
+  // Prevent overshoot when snapping onto target
+  if ((target - current > 0) === (nextVal > target)) {
+    nextVal = target;
+    return { value: nextVal, velocity: 0 };
+  }
+  return { value: nextVal, velocity: nextVel };
+}
+
+/**
  * Computes fan-shaped Pincer Slam (巨鉗裂地) radius and half-angle (radians),
  * scaling visibly with player level and stat/apex tier.
  */

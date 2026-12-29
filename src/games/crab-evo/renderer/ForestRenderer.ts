@@ -1,6 +1,5 @@
 import {
   computePerceptionRange,
-  computeVisionClarity,
   getDominantBehaviorAffinity,
   getRequiredForestPointsForFood,
 } from '../evolution';
@@ -46,6 +45,7 @@ export class ForestRenderer {
     const camX = state.playerX - viewW * 0.5;
     const camY = state.playerY - viewH * 0.5;
     const isFlying = state.flightTimer > 0;
+    const isAirborneLayer = state.flightBlend > 0.25;
 
     // World space transform
     ctx.save();
@@ -139,7 +139,7 @@ export class ForestRenderer {
         draw: () => this.env.renderHunter(ctx, state.hunter, state.survivalTime),
       });
     }
-    if (!isFlying) {
+    if (!isAirborneLayer) {
       drawables.push({
         y: state.playerY,
         draw: () => this.crab.renderCrab(ctx, state),
@@ -156,7 +156,7 @@ export class ForestRenderer {
 
     // Layer 5: Airborne Layer & Combat VFX
     this.env.renderOwl(ctx, state.owl, isFlying, state.survivalTime, state.playerX, state.playerY);
-    if (isFlying) {
+    if (isAirborneLayer) {
       this.crab.renderAfterimages(ctx, state.afterimages, true);
       this.crab.renderCrab(ctx, state);
     }
@@ -174,7 +174,7 @@ export class ForestRenderer {
 
     // Layer 6: Vision Mist, Night Veil, Extreme Weather, Perception Edge Indicators, & Joystick
     if (state.phase === 'playing') {
-      this.renderVisionAndWeather(ctx, state, isFlying);
+      this.renderVisionAndWeather(ctx, state);
       this.renderEdgeIndicators(ctx, state, zoom);
       this.vfx.renderJoystick(ctx, state.joystickVisual);
     }
@@ -182,21 +182,14 @@ export class ForestRenderer {
     ctx.restore();
   }
 
-  private renderVisionAndWeather(
-    ctx: CanvasRenderingContext2D,
-    state: ForestRenderState,
-    isFlying: boolean,
-  ): void {
+  private renderVisionAndWeather(ctx: CanvasRenderingContext2D, state: ForestRenderState): void {
     const cx = state.width * 0.5;
     const cy = state.height * 0.5;
     const outerR = Math.max(state.width, state.height) * 0.78;
 
-    // 1. Vision Factor + Day/Night Darkness radial vignette
-    const { clearRadius, fogAlpha } = computeVisionClarity(
-      state.stats.vision,
-      isFlying,
-      state.nightFactor,
-    );
+    // 1. Smoothly interpolated Vision Factor + Day/Night Darkness radial vignette
+    const clearRadius = state.visionClearRadius;
+    const fogAlpha = state.visionFogAlpha;
     const innerR = Math.min(outerR * 0.85, clearRadius * 0.62);
     const rCol = Math.round(12 - 6 * state.nightFactor);
     const gCol = Math.round(24 - 14 * state.nightFactor);

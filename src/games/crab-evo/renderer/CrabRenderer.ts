@@ -40,20 +40,21 @@ export class CrabRenderer {
   }
 
   renderGroundShadow(ctx: CanvasRenderingContext2D, state: ForestRenderState): void {
-    const isFlying = state.flightTimer > 0;
+    const fly = Math.max(0, Math.min(1, state.flightBlend));
     const form = getCreatureForm(state.stats);
     const dominant = getDominantPath(state.stats);
     const pts = state.stats.pathPoints[dominant];
-    const stageScale = form === 'proto' ? 0.9 : pts >= 30 ? 1.24 : pts >= 15 ? 1.12 : 1.02;
+    const stageScale =
+      form === 'proto' ? 0.9 : state.stats.pureMasteryPath ? 1.3 : pts >= 30 ? 1.24 : pts >= 15 ? 1.12 : 1.02;
     ctx.save();
     ctx.translate(state.playerX, state.playerY + 13 * stageScale);
-    ctx.fillStyle = isFlying ? 'rgba(20, 38, 22, 0.2)' : SHADOW_COLOR;
+    ctx.fillStyle = fly > 0.01 ? `rgba(20, 38, 22, ${(0.28 - 0.1 * fly).toFixed(3)})` : SHADOW_COLOR;
     ctx.beginPath();
     ctx.ellipse(
       0,
       0,
-      (isFlying ? 15 : 22) * stageScale,
-      (isFlying ? 7.5 : 10.5) * stageScale,
+      (22 - 7 * fly) * stageScale,
+      (10.5 - 3 * fly) * stageScale,
       0,
       0,
       Math.PI * 2,
@@ -116,7 +117,7 @@ export class CrabRenderer {
 
   private drawCrabLocal(ctx: CanvasRenderingContext2D, state: ForestRenderState): void {
     const { stats, survivalTime } = state;
-    const isFlying = state.flightTimer > 0;
+    const fly = Math.max(0, Math.min(1, state.flightBlend));
     const form = getCreatureForm(stats);
     const dominant = getDominantPath(stats);
     const dominantPts = stats.pathPoints[dominant];
@@ -159,14 +160,18 @@ export class CrabRenderer {
     );
     const moodTier = stats.isApexSkill || stageTier >= 3 || maxTier >= 2 ? 2 : stageTier >= 2 || maxTier >= 1 ? 1 : 0;
 
-    const squash = Math.sin(state.walkCycle * 1.6 + survivalTime * 4) * 0.04;
-    if (isFlying) {
-      const hover = Math.sin(survivalTime * 9) * 3.5;
-      ctx.translate(0, -26 + hover);
-      ctx.scale(1.12 * stageScale, 1.12 * stageScale);
+    const squash = Math.sin(state.walkCycle * 1.6 + survivalTime * 4) * 0.04 * (1 - fly);
+    const hover = fly > 0.01 ? Math.sin(survivalTime * 9) * 3.5 * fly : 0;
+    const flyScale = 1 + 0.12 * fly;
+    if (fly > 0.01) {
+      ctx.translate(0, -26 * fly + hover);
+    }
+    ctx.scale((1 + squash) * flyScale * stageScale, (1 - squash) * flyScale * stageScale);
+    if (fly > 0.06) {
+      ctx.save();
+      ctx.globalAlpha *= fly;
       this.renderFlightBreeze(ctx, survivalTime);
-    } else {
-      ctx.scale((1 + squash) * stageScale, (1 - squash) * stageScale);
+      ctx.restore();
     }
 
     const lean = Math.cos(state.facingAngle) * 0.08;

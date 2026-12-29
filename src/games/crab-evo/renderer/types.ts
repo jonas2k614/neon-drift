@@ -32,6 +32,9 @@ export interface ForestRenderState {
   width: number;
   height: number;
   cameraZoom: number;
+  visionClearRadius: number;
+  visionFogAlpha: number;
+  flightBlend: number;
   shakeTimer: number;
   phase: CrabPhase;
   survivalTime: number;
