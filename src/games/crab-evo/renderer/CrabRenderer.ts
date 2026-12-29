@@ -9,6 +9,7 @@ import {
   hasSynergy,
 } from '../evolution';
 import type { Afterimage, CrabStats, EvoPath } from '../types';
+import { drawFittedSprite, getLoadedSprite, resolvePlayerSpriteKey } from './SpriteBank';
 import { CHIBI_INK, SHADOW_COLOR } from './types';
 import type { ForestRenderState } from './types';
 
@@ -267,7 +268,41 @@ export class CrabRenderer {
       );
     }
 
-    // === FORM 0: PROTO-SPROUT (translucent mint forest hatchling before 10pt evolution) ===
+    // === HD Q-STYLE 32-BIT PIXEL SPRITE PATH (with instant procedural vector fallback) ===
+    const hdSprite = getLoadedSprite(resolvePlayerSpriteKey(stats));
+    const extraWings =
+      hasInsectWings(stats) &&
+      form !== 'swift-mantis' &&
+      stats.fusionSkill !== 'mantis-raid' &&
+      stats.fusionSkill !== 'phantom-swarm';
+
+    if (hdSprite) {
+      const walkTilt = Math.sin(state.walkCycle * 0.95) * 0.052 * (1 - fly);
+      ctx.save();
+      ctx.rotate(walkTilt);
+
+      // Cross-path MoveSpeed 15+ gliding wings behind non-winged species
+      if (extraWings) {
+        ctx.save();
+        if (facingLeft) ctx.scale(-1, 1);
+        this.renderCrossPathWings(ctx, hasApexWings(stats), survivalTime);
+        ctx.restore();
+      }
+
+      drawFittedSprite(ctx, hdSprite, form === 'proto' ? 48 : 54, facingLeft);
+
+      // Subtle environmental adaptation accents (Frost shimmer / Cooling dewdrops / Perception arcs)
+      this.renderSpriteEnvAccents(ctx, stats, survivalTime, facingLeft);
+      ctx.restore();
+
+      // Glossy Barrier Bubble (world-aligned)
+      if (state.barrierShield > 0) {
+        this.renderShieldBubble(ctx, stats.statPoints.lifesteal >= 15 && defTier === 0);
+      }
+      return;
+    }
+
+    // === FALLBACK FORM 0: PROTO-SPROUT (translucent mint forest hatchling before 10pt evolution) ===
     if (form === 'proto') {
       this.renderProtoSprout(ctx, state, shellColor, dominantAffinity);
       this.renderEnvOrgans(ctx, stats, survivalTime, false);
@@ -277,16 +312,11 @@ export class CrabRenderer {
       return;
     }
 
-    // === EVOLVED FOREST BEASTS (Refined 3/4 Detailed Vector Anatomy) ===
+    // === FALLBACK EVOLVED FOREST BEASTS (Refined 3/4 Detailed Vector Anatomy) ===
     const evolvedStage: 1 | 2 | 3 = stageTier === 3 ? 3 : stageTier === 2 ? 2 : 1;
     const stride = Math.sin(state.walkCycle * 0.95);
     const strideOpp = Math.sin(state.walkCycle * 0.95 + Math.PI);
     const hasNightVision = stats.vision >= 25;
-    const extraWings =
-      hasInsectWings(stats) &&
-      form !== 'swift-mantis' &&
-      stats.fusionSkill !== 'mantis-raid' &&
-      stats.fusionSkill !== 'phantom-swarm';
 
     ctx.save();
     if (facingLeft) ctx.scale(-1, 1);
@@ -1563,6 +1593,93 @@ export class CrabRenderer {
       this.drawMiniBlossom(ctx, 0, -2.5, '#fbcfe8', 3.4);
     }
     ctx.restore();
+  }
+
+  /**
+   * Subtle environmental adaptation visual accents designed to complement HD Q-pixel sprites
+   * without obscuring the sprite's crisp pixel artwork.
+   */
+  private renderSpriteEnvAccents(
+    ctx: CanvasRenderingContext2D,
+    stats: CrabStats,
+    t: number,
+    facingLeft: boolean,
+  ): void {
+    // 1. Cold Adapt (Fur >= 25: delicate frosty insulation sparkles; >= 75: soft frost aura arc)
+    if (stats.coldAdapt >= 25) {
+      const isMax = stats.coldAdapt >= 75;
+      ctx.save();
+      if (isMax) {
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.42)';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 29, t * 1.1, t * 1.1 + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.fillStyle = isMax ? 'rgba(224, 242, 254, 0.72)' : 'rgba(248, 250, 252, 0.48)';
+      for (const side of [-1, 1]) {
+        const dy = Math.sin(t * 3.4 + side * 1.4) * 2.2;
+        ctx.beginPath();
+        ctx.arc(side * 22, 6 + dy, isMax ? 2.4 : 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 2. Heat Adapt (Sweat Glands >= 25: cooling cyan dewdrops; >= 75: mist ring)
+    if (stats.heatAdapt >= 25) {
+      const isMax = stats.heatAdapt >= 75;
+      ctx.save();
+      if (isMax) {
+        ctx.strokeStyle = 'rgba(103, 232, 249, 0.5)';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 28, -t * 1.5, -t * 1.5 + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      for (const side of [-1, 1]) {
+        const bob = Math.sin(t * 4.5 + side) * 1.6;
+        const dx = side * 23;
+        const dy = -5 + bob;
+        ctx.fillStyle = '#38bdf8';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(dx, dy - 3.2);
+        ctx.quadraticCurveTo(dx + 2.6, dy + 1, dx, dy + 2.6);
+        ctx.quadraticCurveTo(dx - 2.6, dy + 1, dx, dy - 3.2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 3. Perception (Smell/Sense >= 25: gentle golden sensory ripple arcs in facing direction)
+    if (stats.perception >= 25) {
+      const pulse = 0.45 + Math.sin(t * 5) * 0.3;
+      const dir = facingLeft ? -1 : 1;
+      ctx.save();
+      ctx.strokeStyle =
+        stats.perception >= 75
+          ? `rgba(253, 224, 71, ${pulse.toFixed(2)})`
+          : `rgba(254, 243, 199, ${(pulse * 0.8).toFixed(2)})`;
+      ctx.lineWidth = 1.5;
+      ctx.lineCap = 'round';
+      const baseAngle = dir > 0 ? 0 : Math.PI;
+      ctx.beginPath();
+      ctx.arc(dir * 12, -4, 15, baseAngle - 0.55, baseAngle + 0.55);
+      ctx.stroke();
+      if (stats.perception >= 75) {
+        ctx.beginPath();
+        ctx.arc(dir * 12, -4, 20, baseAngle - 0.42, baseAngle + 0.42);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
 
   private renderEnvOrgans(

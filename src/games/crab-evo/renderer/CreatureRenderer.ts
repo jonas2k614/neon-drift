@@ -1,20 +1,26 @@
 import { hasSynergy } from '../evolution';
 import type { CrabStats, Enemy, ForestAlly, MossDecoy } from '../types';
+import {
+  drawFittedSprite,
+  getLoadedSprite,
+  resolveEnemySpriteKey,
+  resolvePlayerSpriteKey,
+} from './SpriteBank';
 import { CHIBI_INK, SHADOW_COLOR } from './types';
 
 /**
- * Minimalist Q-style chibi renderer for all enemies, 3 bosses, forest allies, and moss decoys.
- * Uses clean bold outlines, 2-tone cel shading, squash-and-stretch, and distinct silhouettes.
+ * HD Q-style 32-bit pixel sprite renderer (with procedural chibi vector fallback)
+ * for all wild monsters, biome guardians, 3 bosses, forest allies, and moss decoys.
  */
 export class CreatureRenderer {
   renderEnemyShadow(ctx: CanvasRenderingContext2D, e: Enemy): void {
     const r = e.radius;
     const isAir = e.kind === 'hornet';
     ctx.save();
-    ctx.translate(e.x, e.y + (isAir ? r * 1.15 : r * 0.68));
+    ctx.translate(e.x, e.y + (isAir ? r * 1.15 : r * 0.72));
     ctx.fillStyle = isAir ? 'rgba(20, 38, 22, 0.22)' : SHADOW_COLOR;
     ctx.beginPath();
-    ctx.ellipse(0, 0, r * 0.95, r * 0.48, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, r * 0.98, r * 0.46, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -24,8 +30,8 @@ export class CreatureRenderer {
     ctx.translate(e.x, e.y);
 
     const bob = Math.sin(e.wobble) * 1.8;
-    const sx = 1 + Math.sin(e.wobble) * 0.055;
-    const sy = 1 - Math.sin(e.wobble) * 0.055;
+    const sx = 1 + Math.sin(e.wobble) * 0.05;
+    const sy = 1 - Math.sin(e.wobble) * 0.05;
     const facingLeft = e.vx < -5;
     const isHit = e.hitFlash > 0.22;
 
@@ -95,31 +101,63 @@ export class CreatureRenderer {
       ctx.stroke();
     }
 
-    ctx.save();
-    ctx.translate(0, bob);
-    ctx.scale(facingLeft ? -sx : sx, sy);
-
-    if (e.kind === 'mite') {
-      this.drawMite(ctx, e.radius, isHit);
-    } else if (e.kind === 'hornet') {
-      this.drawHornet(ctx, e.radius, isHit, survivalTime);
-    } else if (e.kind === 'beetle-brute') {
-      this.drawBeetleBrute(ctx, e.radius, isHit);
-    } else if (e.kind === 'elite-venom') {
-      this.drawEliteVenom(ctx, e.radius, isHit, survivalTime);
-    } else if (e.kind === 'ice-guardian') {
-      this.drawBiomeGuardian(ctx, e.radius, isHit, true);
-    } else if (e.kind === 'fire-guardian') {
-      this.drawBiomeGuardian(ctx, e.radius, isHit, false);
-    } else if (e.bossTier === 1) {
-      this.drawBossMireLeviathan(ctx, e.radius, isHit);
-    } else if (e.bossTier === 2) {
-      this.drawBossVenomMatriarch(ctx, e.radius, isHit, survivalTime);
+    const hdSprite = getLoadedSprite(resolveEnemySpriteKey(e.kind, e.bossTier));
+    if (hdSprite) {
+      ctx.save();
+      ctx.translate(0, bob);
+      if (e.kind === 'elite-venom') {
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.62)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius + 5, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (e.kind === 'ice-guardian' || e.kind === 'fire-guardian') {
+        ctx.strokeStyle =
+          e.kind === 'ice-guardian' ? 'rgba(56, 189, 248, 0.58)' : 'rgba(251, 146, 60, 0.58)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(0, 2, e.radius + 6, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.rotate(Math.sin(e.wobble) * (e.kind === 'hornet' ? 0.08 : 0.045));
+      ctx.scale(sx, sy);
+      const targetSize = e.radius * (e.kind === 'boss' ? 2.4 : 2.3);
+      drawFittedSprite(ctx, hdSprite, targetSize, facingLeft);
+      if (isHit) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.72;
+        drawFittedSprite(ctx, hdSprite, targetSize, facingLeft);
+        ctx.restore();
+      }
+      ctx.restore();
     } else {
-      this.drawBossCanopyTyrant(ctx, e.radius, isHit, survivalTime);
-    }
+      ctx.save();
+      ctx.translate(0, bob);
+      ctx.scale(facingLeft ? -sx : sx, sy);
 
-    ctx.restore();
+      if (e.kind === 'mite') {
+        this.drawMite(ctx, e.radius, isHit);
+      } else if (e.kind === 'hornet') {
+        this.drawHornet(ctx, e.radius, isHit, survivalTime);
+      } else if (e.kind === 'beetle-brute') {
+        this.drawBeetleBrute(ctx, e.radius, isHit);
+      } else if (e.kind === 'elite-venom') {
+        this.drawEliteVenom(ctx, e.radius, isHit, survivalTime);
+      } else if (e.kind === 'ice-guardian') {
+        this.drawBiomeGuardian(ctx, e.radius, isHit, true);
+      } else if (e.kind === 'fire-guardian') {
+        this.drawBiomeGuardian(ctx, e.radius, isHit, false);
+      } else if (e.bossTier === 1) {
+        this.drawBossMireLeviathan(ctx, e.radius, isHit);
+      } else if (e.bossTier === 2) {
+        this.drawBossVenomMatriarch(ctx, e.radius, isHit, survivalTime);
+      } else {
+        this.drawBossCanopyTyrant(ctx, e.radius, isHit, survivalTime);
+      }
+
+      ctx.restore();
+    }
 
     // Clean rounded HP bar for Brute / Elite / Biome Guardian / Boss
     if (
@@ -643,77 +681,120 @@ export class CreatureRenderer {
       ctx.stroke();
     }
 
-    // Mini flapping wings
-    ctx.fillStyle = 'rgba(236, 253, 245, 0.72)';
-    ctx.strokeStyle = CHIBI_INK;
-    ctx.lineWidth = 1.2;
-    for (const side of [-1, 1]) {
+    const hdAlly = getLoadedSprite('forest-ally');
+    if (hdAlly) {
+      if (ally.elite) {
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.8)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, ally.radius + 4, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      drawFittedSprite(ctx, hdAlly, Math.max(24, ally.radius * 2.55), Math.sin(survivalTime * 1.8 + ally.id) < 0);
+    } else {
+      // Mini flapping wings
+      ctx.fillStyle = 'rgba(236, 253, 245, 0.72)';
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 1.2;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(
+          side * (ally.radius * 0.72),
+          -ally.radius * 0.55,
+          5,
+          2.8,
+          side * 0.45,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Cute round chibi beetle buddy body
+      ctx.fillStyle = ally.tint;
+      ctx.strokeStyle = ally.elite ? '#fde047' : CHIBI_INK;
+      ctx.lineWidth = ally.elite ? 2.4 : 1.8;
       ctx.beginPath();
-      ctx.ellipse(side * (ally.radius * 0.72), -ally.radius * 0.55, 5, 2.8, side * 0.45, 0, Math.PI * 2);
+      ctx.arc(0, 0, ally.radius, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-    }
 
-    // Cute round chibi beetle buddy body
-    ctx.fillStyle = ally.tint;
-    ctx.strokeStyle = ally.elite ? '#fde047' : CHIBI_INK;
-    ctx.lineWidth = ally.elite ? 2.4 : 1.8;
-    ctx.beginPath();
-    ctx.arc(0, 0, ally.radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Cute dot eyes
-    ctx.fillStyle = CHIBI_INK;
-    for (const side of [-1, 1]) {
-      ctx.beginPath();
-      ctx.arc(side * 3, -1, 1.7, 0, Math.PI * 2);
-      ctx.fill();
+      // Cute dot eyes
+      ctx.fillStyle = CHIBI_INK;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(side * 3, -1, 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     ctx.restore();
   }
 
-  renderMossDecoy(ctx: CanvasRenderingContext2D, decoy: MossDecoy): void {
-    const ratio = Math.max(0.25, decoy.life / decoy.maxLife);
+  renderMossDecoy(ctx: CanvasRenderingContext2D, decoy: MossDecoy, stats?: CrabStats): void {
+    const ratio = Math.max(0.28, decoy.life / decoy.maxLife);
     ctx.save();
     ctx.translate(decoy.x, decoy.y);
-    ctx.globalAlpha = ratio;
+    ctx.globalAlpha = ratio * 0.85;
 
     // Shadow
     ctx.fillStyle = SHADOW_COLOR;
     ctx.beginPath();
-    ctx.ellipse(0, 10, 15, 7, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 12, 16, 7, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Cute leafy decoy substitute doll
-    ctx.fillStyle = '#4ade80';
-    ctx.strokeStyle = CHIBI_INK;
-    ctx.lineWidth = 2;
+    // Glowing emerald taunt-decoy ground ring
+    ctx.strokeStyle = 'rgba(74, 222, 128, 0.85)';
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([5, 4]);
     ctx.beginPath();
-    ctx.ellipse(0, 0, 15, 12, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.arc(0, 2, 20, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.setLineDash([]);
 
-    // Twin sprout ears
-    ctx.fillStyle = '#84cc16';
-    for (const side of [-1, 1]) {
+    const hdClone = getLoadedSprite(stats ? resolvePlayerSpriteKey(stats) : 'proto');
+    if (hdClone) {
+      drawFittedSprite(ctx, hdClone, 42, false);
+      // Translucent emerald leaf-mirage tint ring + friendly decoy icon
+      ctx.fillStyle = 'rgba(74, 222, 128, 0.22)';
       ctx.beginPath();
-      ctx.ellipse(side * 5, -12, 4.5, 2.5, side * 0.4, 0, Math.PI * 2);
+      ctx.arc(0, 0, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#bbf7d0';
+      ctx.fillText('🌿', 0, -23);
+    } else {
+      // Cute leafy decoy substitute doll
+      ctx.fillStyle = '#4ade80';
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 15, 12, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-    }
 
-    // Smiling ^_^ eyes so player immediately recognizes friendly taunt decoy
-    ctx.strokeStyle = CHIBI_INK;
-    ctx.lineWidth = 1.8;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(-5, -1, 2.5, Math.PI * 1.1, Math.PI * 1.9);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(5, -1, 2.5, Math.PI * 1.1, Math.PI * 1.9);
-    ctx.stroke();
+      // Twin sprout ears
+      ctx.fillStyle = '#84cc16';
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(side * 5, -12, 4.5, 2.5, side * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Smiling ^_^ eyes so player immediately recognizes friendly taunt decoy
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(-5, -1, 2.5, Math.PI * 1.1, Math.PI * 1.9);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(5, -1, 2.5, Math.PI * 1.1, Math.PI * 1.9);
+      ctx.stroke();
+    }
 
     ctx.restore();
   }

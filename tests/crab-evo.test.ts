@@ -1123,4 +1123,89 @@ describe('Forest King World & Game Guide', () => {
     expect(zh).toContain('野怪與角色同樣會受冷熱緩速、中暑與極端扣血影響');
     expect(zh).toContain('主動協助採集經驗值');
   });
+
+  it('maps every player evolution stage, hybrid subspecies, wild monster, guardian, and boss to its HD Q-pixel sprite', async () => {
+    const {
+      SPRITE_MANIFEST,
+      getLoadedSprite,
+      resolveEnemySpriteKey,
+      resolvePlayerSpriteKey,
+    } = await import('../src/games/crab-evo/renderer/SpriteBank');
+
+    // All 24 HD WebP sprites registered with explicit naturalFacing and non-empty URLs
+    const keys = Object.keys(SPRITE_MANIFEST) as Array<keyof typeof SPRITE_MANIFEST>;
+    expect(keys).toHaveLength(24);
+    for (const k of keys) {
+      expect(SPRITE_MANIFEST[k].url).toBeTruthy();
+      expect(['left', 'right']).toContain(SPRITE_MANIFEST[k].naturalFacing);
+    }
+
+    // Node/SSR environment returns null gracefully without throwing
+    expect(getLoadedSprite('proto')).toBeNull();
+
+    // Proto-Sprout (<10pt)
+    const proto = createBaseCrabStats();
+    expect(resolvePlayerSpriteKey(proto)).toBe('proto');
+
+    // 10-19pt Young juvenile forms
+    const youngLynx = createBaseCrabStats();
+    addStatPoints(youngLynx, 'attack', 10);
+    expect(resolvePlayerSpriteKey(youngLynx)).toBe('young_lynx');
+
+    const youngPangolin = createBaseCrabStats();
+    addStatPoints(youngPangolin, 'defense', 15);
+    expect(resolvePlayerSpriteKey(youngPangolin)).toBe('young_pangolin');
+
+    const youngGlider = createBaseCrabStats();
+    addStatPoints(youngGlider, 'moveSpeed', 10);
+    expect(resolvePlayerSpriteKey(youngGlider)).toBe('young_glider');
+
+    const youngStag = createBaseCrabStats();
+    addStatPoints(youngStag, 'friendship', 15);
+    expect(resolvePlayerSpriteKey(youngStag)).toBe('young_stag');
+
+    // 20pt+ Mature & 40pt Pure Mastery forms
+    addStatPoints(youngLynx, 'attack', 10);
+    expect(resolvePlayerSpriteKey(youngLynx)).toBe('pure_lynx');
+    addStatPoints(youngPangolin, 'defense', 15);
+    expect(resolvePlayerSpriteKey(youngPangolin)).toBe('pure_pangolin');
+    addStatPoints(youngGlider, 'moveSpeed', 20);
+    expect(resolvePlayerSpriteKey(youngGlider)).toBe('pure_glider');
+    addStatPoints(youngStag, 'friendship', 25);
+    expect(youngStag.pureMasteryPath).toBe('forest');
+    expect(resolvePlayerSpriteKey(youngStag)).toBe('pure_stag');
+
+    // 40pt Dual-Path Hybrid Subspecies
+    const scaleLynx = createBaseCrabStats();
+    addStatPoints(scaleLynx, 'attack', 25);
+    addStatPoints(scaleLynx, 'defense', 15);
+    expect(resolvePlayerSpriteKey(scaleLynx)).toBe('scale_lynx');
+
+    const wingLynx = createBaseCrabStats();
+    addStatPoints(wingLynx, 'attack', 25);
+    addStatPoints(wingLynx, 'moveSpeed', 15);
+    expect(resolvePlayerSpriteKey(wingLynx)).toBe('wing_lynx');
+
+    const mossPangolin = createBaseCrabStats();
+    addStatPoints(mossPangolin, 'defense', 25);
+    addStatPoints(mossPangolin, 'friendship', 15);
+    expect(resolvePlayerSpriteKey(mossPangolin)).toBe('moss_pangolin');
+
+    const leafStag = createBaseCrabStats();
+    addStatPoints(leafStag, 'moveSpeed', 25);
+    addStatPoints(leafStag, 'friendship', 15);
+    expect(resolvePlayerSpriteKey(leafStag)).toBe('leaf_stag');
+
+    // All wild monsters, biome guardians & 3 Bosses
+    expect(resolveEnemySpriteKey('mite')).toBe('mite');
+    expect(resolveEnemySpriteKey('hornet')).toBe('hornet');
+    expect(resolveEnemySpriteKey('beetle-brute')).toBe('beetle-brute');
+    expect(resolveEnemySpriteKey('elite-venom')).toBe('elite-venom');
+    expect(resolveEnemySpriteKey('ice-guardian')).toBe('ice-guardian');
+    expect(resolveEnemySpriteKey('fire-guardian')).toBe('fire-guardian');
+    expect(resolveEnemySpriteKey('boss', 1)).toBe('boss-1');
+    expect(resolveEnemySpriteKey('boss', 2)).toBe('boss-2');
+    expect(resolveEnemySpriteKey('boss', 3)).toBe('boss-3');
+  });
 });
+

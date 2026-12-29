@@ -16,15 +16,16 @@ import type {
   PathChest,
   XpGem,
 } from '../types';
+import { drawFittedSprite, getLoadedSprite } from './SpriteBank';
 import { CHIBI_INK, SHADOW_COLOR } from './types';
 import type { ForestRenderState } from './types';
 
 const TILE_SIZE = 256;
 
 /**
- * Renders the bright minimalist Q-style forest floor (offscreen tiled cache),
+ * Renders the cozy Q-style 32-bit forest floor (offscreen tiled cache),
  * extreme biome zones (Icefield / Volcano), thorn/rock hazards,
- * bushes, fruits, gems, chests, tree trunks, anti-occlusion canopies, and perched owl.
+ * bushes, fruits, gems, chests, tree trunks, anti-occlusion canopies, and HD perched owl.
  */
 export class EnvironmentRenderer {
   private groundTile: HTMLCanvasElement | null = null;
@@ -38,17 +39,17 @@ export class EnvironmentRenderer {
     const tctx = tile.getContext('2d');
     if (!tctx) return null;
 
-    // Clean, cheerful Q-style emerald meadow base
+    // Warm, cozy 32-bit RPG emerald meadow base
     tctx.fillStyle = '#4e8a4c';
     tctx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
 
     // Soft lighter sunlit grass patches (seamless-friendly interior placements)
-    tctx.fillStyle = '#5a9954';
+    tctx.fillStyle = '#5a9a54';
     const patches = [
-      { x: 64, y: 56, rx: 42, ry: 28 },
-      { x: 192, y: 176, rx: 46, ry: 30 },
-      { x: 184, y: 58, rx: 28, ry: 20 },
-      { x: 68, y: 196, rx: 32, ry: 22 },
+      { x: 64, y: 56, rx: 44, ry: 29 },
+      { x: 192, y: 176, rx: 48, ry: 31 },
+      { x: 184, y: 58, rx: 30, ry: 21 },
+      { x: 68, y: 196, rx: 34, ry: 23 },
     ];
     for (const p of patches) {
       tctx.beginPath();
@@ -56,13 +57,48 @@ export class EnvironmentRenderer {
       tctx.fill();
     }
 
-    // One subtle warm sunlit dirt patch per tile
-    tctx.fillStyle = 'rgba(162, 152, 92, 0.24)';
+    // Subtle shaded moss hollows for depth
+    tctx.fillStyle = 'rgba(42, 92, 46, 0.28)';
+    const hollows = [
+      { x: 24, y: 120, rx: 22, ry: 14 },
+      { x: 142, y: 228, rx: 26, ry: 15 },
+      { x: 226, y: 112, rx: 20, ry: 13 },
+    ];
+    for (const h of hollows) {
+      tctx.beginPath();
+      tctx.ellipse(h.x, h.y, h.rx, h.ry, -0.15, 0, Math.PI * 2);
+      tctx.fill();
+    }
+
+    // Warm sunlit woodland dirt clearing flecks
+    tctx.fillStyle = 'rgba(170, 154, 94, 0.24)';
     tctx.beginPath();
     tctx.ellipse(134, 122, 34, 21, -0.18, 0, Math.PI * 2);
     tctx.fill();
+    tctx.fillStyle = 'rgba(148, 130, 74, 0.18)';
+    tctx.beginPath();
+    tctx.ellipse(140, 126, 16, 10, 0.2, 0, Math.PI * 2);
+    tctx.fill();
 
-    // Minimalist rounded pebbles
+    // Crisp pixel-inspired moss & clover flecks
+    const clovers = [
+      [28, 86],
+      [96, 26],
+      [158, 72],
+      [234, 34],
+      [118, 182],
+      [212, 232],
+      [34, 182],
+    ];
+    for (const [cx, cy] of clovers) {
+      tctx.fillStyle = '#6db35b';
+      tctx.fillRect(cx - 2, cy - 2, 3, 3);
+      tctx.fillRect(cx + 2, cy - 1, 3, 3);
+      tctx.fillStyle = '#3c713c';
+      tctx.fillRect(cx, cy + 2, 3, 2);
+    }
+
+    // Rounded woodland pebbles with subtle top highlight
     const pebbles = [
       { x: 42, y: 132, r: 5 },
       { x: 152, y: 112, r: 4 },
@@ -70,17 +106,21 @@ export class EnvironmentRenderer {
     ];
     for (const peb of pebbles) {
       tctx.fillStyle = '#7b8c7c';
-      tctx.strokeStyle = 'rgba(30, 43, 31, 0.35)';
+      tctx.strokeStyle = 'rgba(30, 43, 31, 0.38)';
       tctx.lineWidth = 1.2;
       tctx.beginPath();
       tctx.ellipse(peb.x, peb.y, peb.r * 1.25, peb.r * 0.85, 0.2, 0, Math.PI * 2);
       tctx.fill();
       tctx.stroke();
+      tctx.fillStyle = 'rgba(218, 232, 218, 0.35)';
+      tctx.beginPath();
+      tctx.ellipse(peb.x - 1, peb.y - 1.2, peb.r * 0.5, peb.r * 0.3, 0, 0, Math.PI * 2);
+      tctx.fill();
     }
 
-    // Minimalist 2-stroke grass tufts
-    tctx.strokeStyle = '#3c713c';
-    tctx.lineWidth = 2;
+    // Cozy 3-blade grass tufts
+    tctx.strokeStyle = '#3b6f3b';
+    tctx.lineWidth = 1.9;
     tctx.lineCap = 'round';
     const tufts = [
       [34, 44],
@@ -94,28 +134,31 @@ export class EnvironmentRenderer {
     for (const [gx, gy] of tufts) {
       tctx.beginPath();
       tctx.moveTo(gx, gy);
-      tctx.lineTo(gx - 4, gy - 8);
+      tctx.lineTo(gx - 4.5, gy - 7.5);
       tctx.moveTo(gx, gy);
-      tctx.lineTo(gx + 4, gy - 7);
+      tctx.lineTo(gx + 0.5, gy - 8.5);
+      tctx.moveTo(gx, gy);
+      tctx.lineTo(gx + 4.5, gy - 6.5);
       tctx.stroke();
     }
 
-    // Tiny cute 4-petal wildflowers (sparse, subtle)
+    // Tiny cute 4-petal wildflowers (sparse, warm)
     const flowers = [
       { x: 76, y: 74, c: '#fef9c3' },
       { x: 202, y: 192, c: '#fff7ed' },
+      { x: 148, y: 162, c: '#fbcfe8' },
     ];
     for (const fl of flowers) {
       tctx.fillStyle = fl.c;
       for (let i = 0; i < 4; i++) {
         const a = (i * Math.PI) / 2;
         tctx.beginPath();
-        tctx.arc(fl.x + Math.cos(a) * 3, fl.y + Math.sin(a) * 3, 2.1, 0, Math.PI * 2);
+        tctx.arc(fl.x + Math.cos(a) * 2.8, fl.y + Math.sin(a) * 2.8, 2.0, 0, Math.PI * 2);
         tctx.fill();
       }
       tctx.fillStyle = '#facc15';
       tctx.beginPath();
-      tctx.arc(fl.x, fl.y, 1.8, 0, Math.PI * 2);
+      tctx.arc(fl.x, fl.y, 1.7, 0, Math.PI * 2);
       tctx.fill();
     }
 
@@ -766,7 +809,18 @@ export class EnvironmentRenderer {
       ctx.stroke();
     }
 
-    // Chubby Q-style owl body
+    const hdOwl = getLoadedSprite('owl');
+    if (hdOwl) {
+      const wingSquash = Math.sin(survivalTime * 7.5) * 0.045;
+      ctx.save();
+      ctx.scale(1 + wingSquash, 1 - wingSquash);
+      drawFittedSprite(ctx, hdOwl, 46, Math.sin(owl.bob * 0.4) < 0);
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
+
+    // Fallback Q-style vector owl body
     ctx.fillStyle = '#c27828';
     ctx.strokeStyle = CHIBI_INK;
     ctx.lineWidth = 2.2;

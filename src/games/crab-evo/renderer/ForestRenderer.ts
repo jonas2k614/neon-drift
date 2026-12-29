@@ -119,7 +119,7 @@ export class ForestRenderer {
     for (const decoy of state.mossDecoys) {
       drawables.push({
         y: decoy.y,
-        draw: () => this.creatures.renderMossDecoy(ctx, decoy),
+        draw: () => this.creatures.renderMossDecoy(ctx, decoy, state.stats),
       });
     }
     for (const ally of state.allies) {
