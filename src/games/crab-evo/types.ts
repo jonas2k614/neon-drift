@@ -139,6 +139,7 @@ export interface Enemy {
   bossTier?: BossTier;
   biomeId?: string;
   pacified?: boolean;
+  sleepTimer?: number;
 }
 
 export interface ForestAlly {
@@ -328,6 +329,17 @@ export interface BearTrap {
   armed: boolean;
 }
 
+export interface LightningStrike {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  timer: number; // warning countdown > 0 before strike impacts
+  duration: number;
+  struck: boolean;
+  flashLife: number; // post-impact sky-to-ground lightning bolt flash
+}
+
 export interface UpgradeEvolutionSnapshot {
   cardId: string;
   formChanged: boolean;
@@ -406,6 +418,8 @@ export interface CrabRunSummary {
   hunterState?: HunterState;
   trapSnareTimer?: number;
   bearTrapCount?: number;
+  lightningActiveCount?: number;
+  bloomRegenTimer?: number;
   crimsonMawTimer?: number;
   crimsonMawLifestealBonus?: number;
   lastUpgrade?: UpgradeEvolutionSnapshot | null;

@@ -299,20 +299,20 @@ const SKILL_LABEL: Record<
   stealth: {
     zh: '幽影幻分',
     en: 'Moss Decoy',
-    descZh: '進入潛行並留下誘餌分身吸引敵火',
-    descEn: 'Enters stealth & leaves decoy to distract foes',
+    descZh: '潛行脫戰並製造 2-3 個假分身吸引野獸，同時催眠近身敵人並小幅回血',
+    descEn: 'Enters stealth, spawns 2-3 taunting decoys, lulls close foes & heals slightly',
   },
   friendship: {
     zh: '森靈呼喚',
     en: 'Swarm Call',
-    descZh: '召喚森靈蜂群並招降或策反鄰近野生動物',
-    descEn: 'Summons spirit bees & recruits nearby wildlife',
+    descZh: '馴服鄰近野獸成為己方盟友，並將大範圍內其餘野獸催眠沉睡',
+    descEn: 'Tames nearby beasts into allies & hypnotizes remaining foes to sleep',
   },
   regen: {
     zh: '古木綻放',
     en: 'Elder Bloom',
-    descZh: '綻放治癒脈衝大量回血並擊退周遭敵人',
-    descEn: 'Healing nature bloom that restores HP & pushes foes',
+    descZh: '大幅恢復生命（溢流轉盾）並啟動持續回血光環，釋放花粉催眠安撫周圍野獸',
+    descEn: 'Major heal (overheal shield) + regen HoT & soothing pollen that puts foes to sleep',
   },
 };
 
@@ -461,6 +461,7 @@ export function renderPlaytestHudHtml(
         <button class="pt-btn" id="pt-wth">${isZh ? '🌤️氣候' : '🌤️Wth'}</button>
         <button class="pt-btn" id="pt-night">${isZh ? '🌙日夜' : '🌙Day'}</button>
         <button class="pt-btn" id="pt-hunter">${isZh ? '🎯獵人' : '🎯Hunt'}</button>
+        <button class="pt-btn" id="pt-lightning">${isZh ? '⚡雷擊' : '⚡Bolt'}</button>
         <button class="pt-btn ${godMode ? 'on' : ''}" id="pt-god">${isZh ? '🛡️無敵' : '🛡️God'}</button>
       </div>
     `
@@ -680,6 +681,7 @@ export function renderSkillLabHtml(
           <button class="lab-btn lab-btn-cast" id="lab-act-wave">${isZh ? '👾 召喚野怪波' : '👾 Spawn Wave'}</button>
           <button class="lab-btn lab-btn-apex" id="lab-act-cd">${isZh ? '⚡ 重置冷卻' : '⚡ Reset CD'}</button>
           <button class="lab-btn" id="lab-act-hunter">${isZh ? '🎯 召喚獵人' : '🎯 Hunter'}</button>
+          <button class="lab-btn" id="lab-act-lightning">${isZh ? '⚡ 觸發雷擊' : '⚡ Lightning'}</button>
           <button class="lab-btn" id="lab-act-boss">${isZh ? '👑 召喚首領' : '👑 Boss'}</button>
           <button class="lab-btn" id="lab-act-wth">${isZh ? '🌤️ 切換氣候' : '🌤️ Weather'}</button>
           <button class="lab-btn" id="lab-act-night">${isZh ? '🌙 切換日夜' : '🌙 Day/Night'}</button>
@@ -749,7 +751,7 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
       <div class="card card-nature guide-card">
         <div class="title-block">
           <h2 class="crab-title" style="font-size:22px;">📖 Forest King — Game Guide</h2>
-          <p class="game-subtitle">Behavior-Driven Evolution · 4 Forest Beast Lineages · 15/30/40+ Tiers</p>
+          <p class="game-subtitle">Wilderness Survival · 4 Forest Beast Lineages · 15/30/40+ Tiers</p>
         </div>
 
         <div class="guide-scroll">
@@ -760,7 +762,7 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
               <li><strong style="color:#e05a47;">Offense — Fight to Grow</strong>: Dealing damage &amp; kills generate Predator XP and stack <em>Predator Momentum</em> (+ATK/+ASPD).</li>
               <li><strong style="color:#d99b26;">Defense — Absorb to Temper</strong>: Raw incoming hits (even blocked by armor/shields), thorns &amp; thorn/rock terrain grant Temper XP and release <em>Tempered Shockwaves</em>.</li>
               <li><strong style="color:#2aa198;">Agility — Run, Dodge &amp; Graze</strong>: Effective travel distance (boosted while flying), full dodges &amp; near-miss grazes grant Kinetic XP and fire homing <em>Kinetic Wind-Blades</em>.</li>
-              <li><strong style="color:#5da649;">Forest — Forage &amp; Befriend</strong>: All 4 forage tiers (Berries 0+ → Mushrooms 10+ → Fruits 20+ → Nuts 30+) and peaceful wildlife taming grant Grove XP, buff allies &amp; summon Spirit Bees.</li>
+              <li><strong style="color:#5da649;">Forest — Forage, Bush-Evade, Sleep &amp; Tame</strong>: Foraging (Berries 0+ → Mushrooms 10+ → Fruits 20+ → Nuts 30+), <strong>hiding in bushes to evade nearby beasts</strong>, and peaceful taming all grant Forest XP! Forest actives specialize in <strong>multi-decoys + sleep</strong>, <strong>taming sleeping beasts first</strong>, and <strong>major healing + soothing hypnosis</strong>.</li>
             </ul>
           </section>
 
@@ -773,12 +775,12 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
           </section>
 
           <section class="guide-sec">
-            <h3>3. 40pt Pure Mastery vs Hybrid, Climate, Vision &amp; Perception</h3>
+            <h3>3. 40pt Pure Mastery, Harsh Wilderness &amp; Biome Breakthroughs</h3>
             <ul>
-              <li><strong>40pt Pure Mastery (≥70% Share) vs Dual Hybrid</strong>: Reaching 40 total pts with ≥70% in one path continues into <strong>Pure Mastery</strong> (boosted pure-lineage form &amp; signature skill bonus); below 70% on a compatible pair (Off✕For, Def✕Agi excluded) unlocks a <strong>Dual-Path Hybrid</strong>!</li>
-              <li><strong>Fur (Cold) &amp; Sweat Glands (Heat)</strong>: Cold risks chill slow; Heat risks 0.8s heatstroke stun (8s CD). Extreme Cold/Heat drains % Max HP per second until negated at 75 adapt.</li>
-              <li><strong>15s+ Climate Omen &amp; Smell Perception</strong>: Weather changes warn 15s ahead (+3s per 20 Perception) and reveal hidden Bush/Tree ambushes (Lv.1/2/3 at 25/50/75).</li>
-              <li><strong>Human Hunter &amp; Bear Traps (Pure Negative Hazard)</strong>: Periodically patrols the forest (never during Bosses). <strong>Untargetable &amp; awards ZERO XP</strong>! Entering bush stealth breaks sniper aim lock; flying glides over Bear Traps; Vision/Perception ≥ 25 reveals hidden traps and high Defense shortens snare duration.</li>
+              <li><strong>40pt Pure Mastery (≥70% Share) vs Dual-Path Hybrid</strong>: Reaching 40 total pts with ≥70% in one path evolves into <strong>Pure Mastery</strong>; below 70% on a compatible pair unlocks a <strong>Dual-Path Hybrid</strong>!</li>
+              <li><strong>Intense Climate &amp; Terrain Hazards</strong>: Frequent Cold/Heat &amp; Extreme storms (0.8s heat stun, strong cold slow, % MaxHP drain until 75 Fur/Sweat) plus dense <strong>Thorn &amp; Rock</strong> patches (negated at 20 Def).</li>
+              <li><strong>Sky Lightning Strikes</strong>: Thunderbolts periodically telegraph ground zones (longer warning with high Perception; faster during severe storms) and shock anything caught inside — players and wild beasts alike!</li>
+              <li><strong>Human Hunter &amp; Bear Traps (Pure Negative Hazard)</strong>: Patrols actively with faster aim and pre-seeded wilderness Bear Traps. <strong>Untargetable &amp; awards ZERO XP</strong>! Entering bush stealth breaks sniper aim lock; flying glides over Bear Traps; Vision/Perception ≥ 25 reveals traps.</li>
               <li><strong>Icefield (NW) &amp; Volcano (SE)</strong>: Defeat or peacefully recruit their Guardians (or 3:00/6:00 Bosses) for a <strong>Species Leap Gene</strong> (+6 Level Cap, repeatable every 85s)!</li>
             </ul>
           </section>
@@ -801,7 +803,7 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
     <div class="card card-nature guide-card">
       <div class="title-block">
         <h2 class="crab-title" style="font-size:22px;">📖 森林之王・遊戲說明書</h2>
-        <p class="game-subtitle">四大行為驅動演化・森林生態圖鑑・純血專精與物種融合</p>
+        <p class="game-subtitle">荒野環境生存・四大行為驅動演化・純血專精與物種融合</p>
       </div>
 
       <div class="guide-scroll">
@@ -812,7 +814,7 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
             <li><strong style="color:#e05a47;">攻・以戰養戰</strong>：對敵人造成傷害與擊殺即可直接轉化經驗，並疊加「狩獵亢奮」連擊（提升攻傷與攻速）。</li>
             <li><strong style="color:#d99b26;">防・以傷鍛甲</strong>：承受攻擊（以減傷／護盾前的原始傷害計算）、棘刺反傷與接觸<strong>荊棘／岩石</strong>地形皆獲鍛甲經驗；承傷蓄滿自動釋放「重甲反震波」，防達 20 完全免疫地形傷害。</li>
             <li><strong style="color:#2aa198;">敏・疾行與閃避擦彈</strong>：有效移動里程（飛空滑翔再加成）、閃避成功與高速擦過敵人／彈幕皆獲動能經驗；蓄滿自動發射追蹤「動能風刃」，高敏並大幅提升<strong>貓頭鷹捕獲率</strong>。</li>
-            <li><strong style="color:#5da649;">森・四階覓食與和平感化</strong>：開局採集<strong>野漿果</strong>（森 0+）即可穩定獲經驗，隨森值解鎖<strong>香菇（10+）→ 水果（20+）→ 堅果（30+）</strong>；覓食可同步強化所有森林友軍並召喚蜜蜂助戰首領，高友好值能讓野怪降低敵意並和平收編！</li>
+            <li><strong style="color:#5da649;">森・覓食、樹叢避敵、催眠與馴服</strong>：採集四階食物（<strong>漿果 0+ → 香菇 10+ → 水果 20+ → 堅果 30+</strong>）、<strong>躲在樹叢中避開附近敵人</strong>、以及和平收編皆可獲森經驗！森路線主動招專精於<strong>多假分身誘敵＋催眠</strong>、<strong>優先馴服催眠野獸並群體催眠</strong>、以及<strong>巨量回血＋持續再生＋安撫催眠波</strong>。</li>
           </ul>
         </section>
 
@@ -825,11 +827,11 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
         </section>
 
         <section class="guide-sec">
-          <h3>三、氣候因子、人類獵人與冰原／火山突破</h3>
+          <h3>三、高壓森林環境（氣候、地形、雷擊、獵人）與突破</h3>
           <ul>
-            <li><strong>毛皮（抗寒）＆ 汗腺（抗熱）</strong>：熱浪有機率中暑昏迷 0.8s（8s 冷卻），寒流有機率凍僵緩速；<strong>酷熱／極寒</strong>每秒依最大血量比例扣血（對應適應達 75 完全免疫）。</li>
-            <li><strong>氣溫預兆、嗅覺感知與日夜視野</strong>：氣溫變化前 15 秒發出預兆，感知愈高愈早得知，並可識破樹叢／大樹中 Lv.1/2/3 伏擊野怪；黑夜視野縮小，需適時投資視力。</li>
-            <li><strong>人類獵人與捕獸夾（純負面天敵）</strong>：獵人會定期巡邏森林並沿途放置<strong>捕獸夾</strong>（首領戰期間自動迴避）。<strong>動物完全無法攻擊獵人，且受擊／閃避皆無經驗值與行為傾向！</strong>進草叢隱身可立刻打斷狙擊鎖定、飛空可越過捕獸夾、視力／感知達 25 可看穿隱藏捕獸夾，高防禦可縮短定身時間；野生小怪誤踩也會觸發消耗陷阱。</li>
+            <li><strong>酷寒酷熱與荊棘碎石</strong>：氣溫變化更頻繁（15 秒前預兆，感知可再提前），熱浪中暑昏迷 0.8s、寒流大幅緩速，<strong>酷熱／極寒</strong>每秒依最大血量比例扣血（毛皮／汗腺達 75 完全免疫）；密布的<strong>荊棘與碎石</strong>會造成強緩速與流血（防達 20 免疫）。</li>
+            <li><strong>天降雷擊（無差別天災）</strong>：森林上空會不定期劈下雷電（極端氣候更密集），落地前於地面顯示靜電預警圈（感知力越高預警越早），擊中玩家會造成電擊傷害與短暫麻痺，野怪也會遭雷劈重創！</li>
+            <li><strong>人類獵人與捕獸夾（純負面天敵）</strong>：開局林間即散落荒野捕獸夾，獵人會頻繁巡邏狙擊並補設陷阱（首領戰迴避）。<strong>完全無法攻擊且零經驗！</strong>進草叢隱身可打斷狙擊鎖定、飛空可越過捕獸夾、視力／感知達 25 可看穿陷阱。</li>
             <li><strong>物種躍進基因（可重複突破上限）</strong>：初始上限為 <strong>Lv.12</strong>；擊敗／收編冰原（西北）與火山（東南）中心霸主（85 秒重生），或擊破 3:00／6:00 首領，每次上限 <strong>+6 級</strong>！</li>
           </ul>
         </section>

@@ -11,6 +11,7 @@ import type {
   FloatingNum,
   ForestAlly,
   ForestHunter,
+  LightningStrike,
   MapBiomeZone,
   MapBush,
   MapFruit,
@@ -64,6 +65,7 @@ export interface ForestRenderState {
   fruits: MapFruit[];
   hazards: MapHazard[];
   bearTraps: BearTrap[];
+  lightningStrikes: LightningStrike[];
   biomes: MapBiomeZone[];
   owl: MapOwl;
   hunter: ForestHunter;

@@ -889,8 +889,28 @@ export function computeHazardMitigation(defensePts: number): {
   return {
     immune: false,
     damageMult: Number((1 - ratio * 0.8).toFixed(2)),
-    slowFactor: Number((0.72 + ratio * 0.24).toFixed(2)),
+    slowFactor: Number((0.56 + ratio * 0.4).toFixed(2)),
   };
+}
+
+/**
+ * Computes warning lead time (seconds) before an environmental Lightning Strike lands.
+ * Higher Perception senses static buildup earlier (1.45s base -> 2.15s at 100 Perception).
+ */
+export function computeLightningWarningDuration(perception: number): number {
+  const clamped = Math.max(0, Math.min(100, perception));
+  return Number((1.45 + clamped * 0.007).toFixed(2));
+}
+
+/**
+ * Computes Forest behavior XP earned when hiding inside bushes to evade nearby hostile beasts.
+ * Scales smoothly with nearby threat count (capped at 4) and Forest path investment.
+ */
+export function computeForestBushEvadeXp(nearbyHostiles: number, forestPathPts = 0): number {
+  if (nearbyHostiles <= 0) return 0;
+  const threatFactor = Math.min(4, nearbyHostiles);
+  const scale = 1 + Math.min(0.9, Math.max(0, forestPathPts) * 0.02);
+  return Math.max(4, Math.round((5 + threatFactor * 2.5) * scale));
 }
 
 /**

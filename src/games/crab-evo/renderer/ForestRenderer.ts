@@ -57,9 +57,10 @@ export class ForestRenderer {
     this.env.renderGround(ctx, camX, camY, viewW, viewH, state.survivalTime);
     this.env.renderBiomes(ctx, state.biomes, state.survivalTime);
 
-    // Layer 2: Ground Decals — Telegraphs, Hazards, Bear Traps, Low Bushes, Gems, & Contact Shadows
+    // Layer 2: Ground Decals — Telegraphs, Lightning Warnings, Hazards, Bear Traps, Low Bushes, Gems, & Contact Shadows
     const perc = computePerceptionRange(state.stats.perception);
     this.vfx.renderBossTelegraphs(ctx, state.bossTelegraphs);
+    this.vfx.renderLightningWarnings(ctx, state.lightningStrikes, state.survivalTime);
     this.env.renderHunterAimTelegraph(ctx, state.hunter);
     this.env.renderHazards(ctx, state.hazards, state.stats.pathPoints.defense);
     this.env.renderBearTraps(
@@ -163,6 +164,7 @@ export class ForestRenderer {
 
     this.vfx.renderSlashes(ctx, state.slashes);
     this.vfx.renderProjectiles(ctx, state.projectiles);
+    this.vfx.renderLightningBolts(ctx, state.lightningStrikes);
     state.particles.renderParticles(ctx);
     this.vfx.renderFloatingNums(ctx, state.floatingNums);
 

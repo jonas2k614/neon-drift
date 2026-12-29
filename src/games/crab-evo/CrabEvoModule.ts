@@ -232,6 +232,12 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       (s.trapSnareTimer ?? 0) > 0
         ? `<span class="badge badge-nature" style="color:#fca5a5;border-color:#ef4444;">🪤 定身 ${(s.trapSnareTimer ?? 0).toFixed(1)}s</span>`
         : '',
+      (s.lightningActiveCount ?? 0) > 0
+        ? `<span class="badge badge-nature" style="color:#fef08a;border-color:#38bdf8;">⚡ 雷擊預警×${s.lightningActiveCount}</span>`
+        : '',
+      (s.bloomRegenTimer ?? 0) > 0
+        ? `<span class="badge badge-nature" style="color:#86efac;border-color:#4ade80;">🌿 綻放回血 ${(s.bloomRegenTimer ?? 0).toFixed(1)}s</span>`
+        : '',
       s.heatStunTimer > 0 ? `<span class="badge badge-nature" style="color:#fb923c;border-color:#f97316;">💫 昏迷</span>` : '',
       s.chillSlowTimer > 0 ? `<span class="badge badge-nature" style="color:#7dd3fc;border-color:#38bdf8;">🥶 緩速</span>` : '',
       s.overdriveStacks > 0 ? `<span class="badge badge-nature" style="color:#fda4af;border-color:#f43f5e;">超限 x${s.overdriveStacks}</span>` : '',
@@ -353,6 +359,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     bindPt('pt-wth', () => game.debugCycleWeather());
     bindPt('pt-night', () => game.debugToggleDayNight());
     bindPt('pt-hunter', () => game.debugSpawnHunterNow());
+    bindPt('pt-lightning', () => game.debugSpawnLightningStorm());
     bindPt('pt-god', () => {
       const cur = game.getDebugOptions();
       game.setDebugOptions({ godMode: !cur.godMode });
@@ -563,6 +570,11 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
         showSkillLab = false;
         game.resume();
         game.debugSpawnHunterNow();
+      });
+      document.getElementById('lab-act-lightning')?.addEventListener('click', () => {
+        showSkillLab = false;
+        game.resume();
+        game.debugSpawnLightningStorm();
       });
       document.getElementById('lab-act-boss')?.addEventListener('click', () => {
         showSkillLab = false;

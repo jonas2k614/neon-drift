@@ -109,20 +109,21 @@ export function generateForestWorld(): ForestWorldObjects {
 
   // Thorn & Rock terrain hazards (mitigated / negated by Defense composite pathPoints)
   const hazardRings = [
-    { count: 6, radius: 390 },
-    { count: 10, radius: 760 },
-    { count: 12, radius: 1120 },
+    { count: 6, radius: 175 },
+    { count: 10, radius: 365 },
+    { count: 14, radius: 700 },
+    { count: 16, radius: 1060 },
   ];
   let hazardIdx = 0;
   for (const ring of hazardRings) {
     for (let i = 0; i < ring.count; i++) {
-      const a = (i * Math.PI * 2) / ring.count + 0.65;
+      const a = (i * Math.PI * 2) / ring.count + (ring.radius % 9) * 0.14 + 0.45;
       hazards.push({
         id: id++,
         kind: hazardIdx % 2 === 0 ? 'thorn' : 'rock',
         x: Math.cos(a) * ring.radius,
         y: Math.sin(a) * ring.radius,
-        radius: hazardIdx % 2 === 0 ? 34 : 30,
+        radius: hazardIdx % 2 === 0 ? 39 : 35,
       });
       hazardIdx += 1;
     }

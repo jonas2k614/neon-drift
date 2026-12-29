@@ -961,4 +961,116 @@ describe('Forest King World & Game Guide', () => {
     }
     expect(val).toBeCloseTo(1.0, 3);
   });
+
+  it('scales lightning warning lead with Perception, strengthens terrain hazards, and awards Forest XP for bush evasion', async () => {
+    const {
+      computeForestBushEvadeXp,
+      computeHazardMitigation,
+      computeLightningWarningDuration,
+    } = await import('../src/games/crab-evo/evolution');
+    const { generateForestWorld } = await import('../src/games/crab-evo/world');
+    const { renderForestKingGuideHtml, renderPlaytestHudHtml, renderSkillLabHtml } = await import(
+      '../src/games/crab-evo/guide'
+    );
+
+    // 1. Lightning warning duration scales smoothly from 1.45s (0 Perception) to 2.15s (100 Perception)
+    expect(computeLightningWarningDuration(0)).toBeCloseTo(1.45, 2);
+    expect(computeLightningWarningDuration(50)).toBeGreaterThan(computeLightningWarningDuration(0));
+    expect(computeLightningWarningDuration(100)).toBeCloseTo(2.15, 2);
+
+    // 2. Bush-evade Forest XP requires nearby hostile beasts and scales with threat count + Forest investment
+    expect(computeForestBushEvadeXp(0, 0)).toBe(0);
+    expect(computeForestBushEvadeXp(0, 30)).toBe(0);
+    const xp1 = computeForestBushEvadeXp(1, 0);
+    const xp3 = computeForestBushEvadeXp(3, 0);
+    const xp3HighForest = computeForestBushEvadeXp(3, 30);
+    expect(xp1).toBeGreaterThanOrEqual(7);
+    expect(xp3).toBeGreaterThan(xp1);
+    expect(xp3HighForest).toBeGreaterThan(xp3);
+
+    // 3. Heightened thorn/rock terrain hazard density & stronger low-defense slow
+    const world = generateForestWorld();
+    expect(world.hazards.length).toBeGreaterThanOrEqual(40);
+    const lowDefHaz = computeHazardMitigation(0);
+    expect(lowDefHaz.immune).toBe(false);
+    expect(lowDefHaz.slowFactor).toBeLessThanOrEqual(0.6);
+    expect(computeHazardMitigation(20).immune).toBe(true);
+
+    // 4. Playtest, Skill Lab & Guide expose lightning trigger and Forest decoy/hypnosis/tame/bush-evade mechanics
+    const guideZh = renderForestKingGuideHtml('zh-TW');
+    expect(guideZh).toContain('天降雷擊');
+    expect(guideZh).toContain('躲在樹叢中避開附近敵人');
+    expect(guideZh).toContain('催眠');
+
+    const mockSummary = {
+      difficulty: 'normal' as const,
+      survivalTime: 45,
+      kills: 10,
+      level: 5,
+      levelCap: 12,
+      speciesLeapGenes: 0,
+      dominantPath: 'forest' as const,
+      secondaryPath: null,
+      activeSynergy: null,
+      pureMasteryPath: null,
+      primaryPathShare: 1,
+      fusionSkill: null,
+      creatureForm: 'forest-spirit' as const,
+      isApexSkill: false,
+      overdriveStacks: 0,
+      bossDefeated: false,
+      endlessMode: false,
+      hp: 100,
+      maxHp: 100,
+      barrierShield: 0,
+      xp: 0,
+      xpNeeded: 50,
+      skillCooldown: 0,
+      skillMaxCooldown: 6.5,
+      primarySkillStat: 'stealth' as const,
+      secondarySkillStat: null,
+      secondarySkillCooldown: 0,
+      secondarySkillMaxCooldown: 8,
+      stealthTimer: 0,
+      fortressTimer: 0,
+      frenzyTimer: 0,
+      flightTimer: 0,
+      ambushStacks: 0,
+      hasWings: false,
+      bossHpRatio: null,
+      activeBossTier: null,
+      weather: 'normal' as const,
+      weatherTimer: 0,
+      forecastWeather: null,
+      forecastCountdown: 0,
+      biome: 'forest' as const,
+      nightFactor: 0,
+      heatStunTimer: 0,
+      chillSlowTimer: 0,
+      coldAdapt: 0,
+      heatAdapt: 0,
+      vision: 0,
+      perception: 25,
+      lightningActiveCount: 2,
+      bloomRegenTimer: 4.5,
+      pathPoints: { offense: 0, defense: 0, agility: 0, forest: 15 },
+      statPoints: {
+        attack: 0,
+        lifesteal: 0,
+        crit: 0,
+        hp: 0,
+        defense: 0,
+        shieldRate: 0,
+        attackSpeed: 0,
+        moveSpeed: 0,
+        attackRange: 0,
+        stealth: 10,
+        friendship: 5,
+        regen: 0,
+      },
+      lastUpgrade: null,
+    };
+    expect(renderPlaytestHudHtml(mockSummary, 'zh-TW', true, false)).toContain('id="pt-lightning"');
+    expect(renderSkillLabHtml(mockSummary, 'zh-TW', 'env', false)).toContain('id="lab-act-lightning"');
+  });
 });

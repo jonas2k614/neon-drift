@@ -1,12 +1,121 @@
 import type { JoystickVisualState } from '../../../engine';
-import type { BossTelegraph, FloatingNum, Projectile, SlashEffect } from '../types';
+import type {
+  BossTelegraph,
+  FloatingNum,
+  LightningStrike,
+  Projectile,
+  SlashEffect,
+} from '../types';
 import { CHIBI_INK } from './types';
 
 /**
- * Renders Q-style combat VFX: telegraphs, tapered crescent slashes,
+ * Renders Q-style combat VFX: telegraphs, lightning strikes, tapered crescent slashes,
  * distinct projectiles, crisp outlined damage numbers, edge arrows, and joystick.
  */
 export class VfxRenderer {
+  renderLightningWarnings(
+    ctx: CanvasRenderingContext2D,
+    strikes: LightningStrike[],
+    t: number,
+  ): void {
+    for (const st of strikes) {
+      if (st.struck) {
+        // Brief charred scorch mark after impact
+        const fade = Math.max(0, st.flashLife / 0.45);
+        ctx.save();
+        ctx.translate(st.x, st.y);
+        ctx.fillStyle = `rgba(15, 23, 42, ${(0.38 * fade).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, st.radius * 0.68, st.radius * 0.46, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
+      const progress = Math.max(0, Math.min(1, 1 - st.timer / Math.max(0.1, st.duration)));
+      const almost = st.timer <= 0.25;
+      ctx.save();
+      ctx.translate(st.x, st.y);
+
+      // Outer crackling thunder circle
+      ctx.fillStyle = almost ? 'rgba(250, 204, 21, 0.26)' : 'rgba(56, 189, 248, 0.16)';
+      ctx.beginPath();
+      ctx.arc(0, 0, st.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Expanding inner charge circle filling up to strike moment
+      ctx.fillStyle = almost ? 'rgba(254, 240, 138, 0.46)' : 'rgba(125, 211, 252, 0.34)';
+      ctx.beginPath();
+      ctx.arc(0, 0, st.radius * progress, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = almost ? '#fef08a' : '#38bdf8';
+      ctx.lineWidth = almost ? 3.4 : 2.3;
+      ctx.setLineDash([8, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, st.radius, t * 2.4, t * 2.4 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Static spark icon in center
+      ctx.fillStyle = almost ? '#fef08a' : '#e0f2fe';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('⚡', 0, Math.sin(t * 14 + st.id) * 2);
+      ctx.restore();
+    }
+  }
+
+  renderLightningBolts(ctx: CanvasRenderingContext2D, strikes: LightningStrike[]): void {
+    for (const st of strikes) {
+      if (!st.struck || st.flashLife <= 0) continue;
+      const alpha = Math.max(0, Math.min(1, st.flashLife / 0.45));
+      ctx.save();
+      ctx.translate(st.x, st.y);
+      ctx.globalAlpha = alpha;
+
+      // Ground electric burst ring
+      const ringR = st.radius * (1.12 - alpha * 0.2);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 7 * alpha + 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(254, 249, 195, 0.52)';
+      ctx.beginPath();
+      ctx.arc(0, 0, st.radius * 0.55 * alpha, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Dramatic jagged sky-to-ground lightning bolt
+      const seed = st.id * 17;
+      const pts: Array<[number, number]> = [
+        [((seed % 11) - 5) * 4, -360],
+        [(((seed + 3) % 9) - 4) * 7, -270],
+        [(((seed + 7) % 11) - 5) * 8, -190],
+        [(((seed + 2) % 9) - 4) * 7, -110],
+        [(((seed + 5) % 7) - 3) * 5, -45],
+        [0, 0],
+      ];
+      // Outer cyan-blue electric glow
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 10 * alpha + 2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+      ctx.stroke();
+
+      // Bright white-gold core bolt
+      ctx.strokeStyle = '#fefce8';
+      ctx.lineWidth = 3.8 * alpha + 1;
+      ctx.beginPath();
+      pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   renderBossTelegraphs(ctx: CanvasRenderingContext2D, telegraphs: BossTelegraph[]): void {
     for (const tg of telegraphs) {
       const progress = Math.max(0, Math.min(1, 1 - tg.timer / tg.duration));

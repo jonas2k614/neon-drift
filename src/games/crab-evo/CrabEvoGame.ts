@@ -13,10 +13,12 @@ import {
   computeDefenseTakenXp,
   computeEnemyDetectRadius,
   computeEnemyTrackingSpeedFactor,
+  computeForestBushEvadeXp,
   computeForestFruitBonus,
   computeHazardMitigation,
   computeHunterOmenLead,
   computeLevelCap,
+  computeLightningWarningDuration,
   computeMantisMeleeBonus,
   computeNightFactor,
   computeOffenseDamageXp,
@@ -71,6 +73,7 @@ import type {
   FloatingNum,
   ForestAlly,
   ForestHunter,
+  LightningStrike,
   MapBiomeZone,
   MapBush,
   MapFruit,
@@ -244,23 +247,27 @@ export class CrabEvoGame {
     trapCooldown: 4.5,
     walkCycle: 0,
   };
-  private hunterNextTimer = 60;
+  private hunterNextTimer = 34;
   private hunterOmenAnnounced = false;
   private trapSnareTimer = 0;
+  private wildTrapRespawnTimer = 20;
   private weather: WeatherKind = 'normal';
   private upcomingWeather: WeatherKind = 'cold';
   private weatherTimer = 0;
-  private nextWeatherTimer = 45;
+  private nextWeatherTimer = 28;
   private weatherForecastAnnounced = false;
-  private climateCheckTimer = 1.6;
+  private climateCheckTimer = 1.4;
   private heatStunTimer = 0;
   private heatStunCooldown = 0;
   private chillSlowTimer = 0;
   private hazardDamageCooldown = 0;
   private hazardSlowFactor = 1;
   private bushDwellTimer = 0;
+  private bushHideXpTimer = 0;
   private bushAmbushGranted = false;
   private inBush = false;
+  private bloomRegenTimer = 0;
+  private nextLightningTimer = 16;
   private flightCooldown = 0;
   private cameraZoom = 1;
   private cameraZoomVel = 0;
@@ -276,6 +283,7 @@ export class CrabEvoGame {
   private enemies: Enemy[] = [];
   private allies: ForestAlly[] = [];
   private mossDecoys: MossDecoy[] = [];
+  private lightningStrikes: LightningStrike[] = [];
   private projectiles: Projectile[] = [];
   private gems: XpGem[] = [];
   private pathChests: PathChest[] = [];
@@ -408,6 +416,23 @@ export class CrabEvoGame {
     this.fruits = world.fruits;
     this.hazards = world.hazards;
     this.bearTraps = [];
+    // Seed 4 wilderness bear traps in mid-forest rings so traps are an immediate survival hazard
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 + 0.45 + (Math.random() - 0.5) * 0.35;
+      const r = 290 + Math.random() * 230;
+      const tx = Math.cos(a) * r;
+      const ty = Math.sin(a) * r;
+      if (getBiomeAt(tx, ty, world.biomes) === 'forest') {
+        this.bearTraps.push({
+          id: this.nextId++,
+          x: tx,
+          y: ty,
+          radius: 17,
+          life: 75,
+          armed: true,
+        });
+      }
+    }
     this.biomes = world.biomes;
     this.currentBiome = 'forest';
     this.owl = { active: false, x: 0, y: 0, life: 0, bob: 0, fleeCooldown: 0 };
@@ -422,28 +447,32 @@ export class CrabEvoGame {
       life: 0,
       stateTimer: 0,
       aimAngle: 0,
-      aimDuration: 1.6,
+      aimDuration: 1.35,
       aimLocked: false,
-      trapCooldown: 4.5,
+      trapCooldown: 3.5,
       walkCycle: 0,
     };
-    this.hunterNextTimer = 60;
+    this.hunterNextTimer = 34;
     this.hunterOmenAnnounced = false;
     this.trapSnareTimer = 0;
+    this.wildTrapRespawnTimer = 20;
     this.weather = 'normal';
     this.upcomingWeather = Math.random() < 0.5 ? 'cold' : 'heat';
     this.weatherTimer = 0;
-    this.nextWeatherTimer = 45;
+    this.nextWeatherTimer = 28;
     this.weatherForecastAnnounced = false;
-    this.climateCheckTimer = 1.6;
+    this.climateCheckTimer = 1.4;
     this.heatStunTimer = 0;
     this.heatStunCooldown = 0;
     this.chillSlowTimer = 0;
     this.hazardDamageCooldown = 0;
     this.hazardSlowFactor = 1;
     this.bushDwellTimer = 0;
+    this.bushHideXpTimer = 0;
     this.bushAmbushGranted = false;
     this.inBush = false;
+    this.bloomRegenTimer = 0;
+    this.nextLightningTimer = 16;
     this.flightCooldown = 0;
     const initNight = computeNightFactor(0);
     const initClarity = computeVisionClarity(this.stats.vision, false, initNight);
@@ -461,6 +490,7 @@ export class CrabEvoGame {
     this.enemies = [];
     this.allies = [];
     this.mossDecoys = [];
+    this.lightningStrikes = [];
     this.projectiles = [];
     this.gems = [];
     this.pathChests = [];
@@ -718,9 +748,20 @@ export class CrabEvoGame {
       }
       this.spawnFloat(this.playerX, this.playerY - 52, '✨ 四翼升空・追蹤風刃！', '#99f6e4');
     } else {
-      const heal = Math.round(this.stats.maxHp * 0.14);
+      const heal = Math.round(this.stats.maxHp * 0.16);
       this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
-      this.particles.emitRing(this.playerX, this.playerY, '#86efac', 175, 0.45);
+      this.particles.emitRing(this.playerX, this.playerY, '#86efac', 190, 0.45);
+      let slept = 0;
+      for (const e of this.enemies) {
+        if (
+          e.kind !== 'boss' &&
+          Math.hypot(e.x - this.playerX, e.y - this.playerY) <= 190 + e.radius
+        ) {
+          e.sleepTimer = Math.max(e.sleepTimer ?? 0, 3.5);
+          e.aggroLostTimer = Math.max(e.aggroLostTimer, 4.0);
+          slept += 1;
+        }
+      }
       for (let i = 0; i < 2; i++) {
         const a = i * Math.PI + this.survivalTime;
         this.allies.push({
@@ -736,7 +777,12 @@ export class CrabEvoGame {
           elite: true,
         });
       }
-      this.spawnFloat(this.playerX, this.playerY - 52, `✨ 古樹共生 +${heal} & 盟友×2`, '#bbf7d0');
+      this.spawnFloat(
+        this.playerX,
+        this.playerY - 52,
+        slept > 0 ? `✨ 古樹共生 +${heal}・催眠×${slept}` : `✨ 古樹共生 +${heal} & 盟友×2`,
+        '#bbf7d0',
+      );
     }
   }
 
@@ -1297,18 +1343,56 @@ export class CrabEvoGame {
 
       // === 森線 (Forest) ===
       case 'stealth': {
-        // 幽影幻分 (Phantom Decoy)
-        const dur = Math.min(6.5, (isApex ? 4.5 : 3.5) + statPts * 0.04);
+        // 幽影幻分 (Phantom Decoys): stealth + 2~3 decoys + self-heal + close-range sleep hypnosis
+        const dur = Math.min(7.0, (isApex ? 5.2 : 4.0) + statPts * 0.045);
+        const decoyCount = isApex ? 3 : 2;
         this.stealthTimer = Math.max(this.stealthTimer, dur);
-        this.mossDecoys.push({ x: this.playerX, y: this.playerY, life: dur, maxLife: dur });
-        this.particles.emitBurst(this.playerX, this.playerY, '#5da649', 22, 50, 180, 3, 5.5, 0.5);
-        this.spawnFloat(this.playerX, this.playerY - 28, '幽影幻分！', '#86efac');
+        for (let i = 0; i < decoyCount; i++) {
+          const ang = this.facingAngle + (i * Math.PI * 2) / decoyCount + Math.PI * 0.5;
+          const offset = decoyCount === 2 ? 36 : 42;
+          this.mossDecoys.push({
+            x: this.playerX + Math.cos(ang) * offset,
+            y: this.playerY + Math.sin(ang) * offset,
+            life: dur,
+            maxLife: dur,
+          });
+        }
+        const heal = Math.round(this.stats.maxHp * (isApex ? 0.12 : 0.08));
+        this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
+        const lullRadius = isApex ? 165 : 140;
+        const sleepDur = isApex ? 3.2 : 2.5;
+        let sleptCount = 0;
+        for (const e of this.enemies) {
+          if (
+            e.kind !== 'boss' &&
+            Math.hypot(e.x - this.playerX, e.y - this.playerY) <= lullRadius + e.radius
+          ) {
+            e.sleepTimer = Math.max(e.sleepTimer ?? 0, sleepDur);
+            e.aggroLostTimer = Math.max(e.aggroLostTimer, sleepDur + 1.5);
+            sleptCount += 1;
+            if (sleptCount <= 4) {
+              this.spawnFloat(e.x, e.y - 16, '💤 催眠！', '#c4b5fd');
+            }
+          }
+        }
+        this.particles.emitRing(this.playerX, this.playerY, '#c4b5fd', lullRadius, 0.35);
+        this.particles.emitBurst(this.playerX, this.playerY, '#5da649', 22, 50, 180, 3, 5.5, 0.5, 'leaf');
+        this.spawnFloat(
+          this.playerX,
+          this.playerY - 28,
+          sleptCount > 0
+            ? `🌿 幽影幻分×${decoyCount}・催眠×${sleptCount} (+${heal})`
+            : `🌿 幽影幻分×${decoyCount} (+${heal})`,
+          '#86efac',
+        );
         break;
       }
       case 'friendship': {
-        // 森靈呼喚 (Swarm Call): forest spirit casts a charm spell converting nearby enemies into loyal soldiers
+        // 森靈呼喚 (Tame & Hypnotize): prioritize taming sleeping beasts into allies, and lull remaining foes to sleep
         const maxConvert = Math.min(6, 3 + Math.floor(statPts / 10) + (isApex ? 2 : 0));
-        const castRadius = (isApex ? 270 : 210) + Math.min(80, statPts * 2);
+        const castRadius = (isApex ? 280 : 225) + Math.min(85, statPts * 2);
+        const sleepRadius = Math.round(castRadius * 1.25);
+        const sleepDur = isApex ? 6.5 : 4.5;
         this.slashes.push({
           x: this.playerX,
           y: this.playerY,
@@ -1319,20 +1403,27 @@ export class CrabEvoGame {
           color: '#a3e635',
           fullCircle: true,
         });
-        this.particles.emitBurst(this.playerX, this.playerY, '#a3e635', 26, 70, 210, 3, 5.5, 0.5);
+        this.particles.emitRing(this.playerX, this.playerY, '#c4b5fd', sleepRadius, 0.45);
+        this.particles.emitBurst(this.playerX, this.playerY, '#a3e635', 26, 70, 210, 3, 5.5, 0.5, 'leaf');
 
         const candidates = this.enemies
           .filter(
             (e) =>
               e.kind !== 'boss' &&
               e.kind !== 'elite-venom' &&
+              e.kind !== 'ice-guardian' &&
+              e.kind !== 'fire-guardian' &&
               Math.hypot(e.x - this.playerX, e.y - this.playerY) <= castRadius + e.radius,
           )
-          .sort(
-            (a, b) =>
+          .sort((a, b) => {
+            const aSleep = (a.sleepTimer ?? 0) > 0 ? 0 : 1;
+            const bSleep = (b.sleepTimer ?? 0) > 0 ? 0 : 1;
+            if (aSleep !== bSleep) return aSleep - bSleep;
+            return (
               Math.hypot(a.x - this.playerX, a.y - this.playerY) -
-              Math.hypot(b.x - this.playerX, b.y - this.playerY),
-          )
+              Math.hypot(b.x - this.playerX, b.y - this.playerY)
+            );
+          })
           .slice(0, maxConvert);
 
         const convertedIds = new Set<number>();
@@ -1346,8 +1437,9 @@ export class CrabEvoGame {
             value: e.xpValue,
             magnetized: false,
           });
-          this.particles.emitBurst(e.x, e.y, '#84cc16', 14, 40, 140, 2.5, 4.5, 0.4);
-          this.spawnFloat(e.x, e.y - 14, '歸順！', '#bef264');
+          recordBehaviorAffinity(this.stats, 'forest', 8);
+          this.particles.emitBurst(e.x, e.y, '#84cc16', 14, 40, 140, 2.5, 4.5, 0.4, 'leaf');
+          this.spawnFloat(e.x, e.y - 14, '💚 馴服！', '#bef264');
           this.allies.push({
             id: this.nextId++,
             x: e.x,
@@ -1356,13 +1448,29 @@ export class CrabEvoGame {
             damage: Math.round(this.stats.attack * 0.85 * power),
             orbitAngle: Math.atan2(e.y - this.playerY, e.x - this.playerX),
             attackCooldown: 0,
-            life: 14,
+            life: 16,
             tint: '#84cc16',
             elite: isApex || e.radius >= 15,
           });
         }
         if (convertedIds.size > 0) {
           this.enemies = this.enemies.filter((e) => !convertedIds.has(e.id));
+        }
+
+        // Hypnotize all remaining nearby non-boss beasts into peaceful sleep
+        let sleptCount = 0;
+        for (const e of this.enemies) {
+          if (
+            e.kind !== 'boss' &&
+            Math.hypot(e.x - this.playerX, e.y - this.playerY) <= sleepRadius + e.radius
+          ) {
+            e.sleepTimer = Math.max(e.sleepTimer ?? 0, sleepDur);
+            e.aggroLostTimer = Math.max(e.aggroLostTimer, sleepDur + 1.5);
+            sleptCount += 1;
+            if (sleptCount <= 4) {
+              this.spawnFloat(e.x, e.y - 16, '💤 催眠！', '#c4b5fd');
+            }
+          }
         }
 
         // Fallback: ensure at least 2 spirit soldiers join even during a solo Boss fight
@@ -1374,10 +1482,10 @@ export class CrabEvoGame {
             x: this.playerX + Math.cos(ang) * 38,
             y: this.playerY + Math.sin(ang) * 38,
             radius: isApex ? 11 : 9,
-            damage: Math.round(this.stats.attack * 0.7 * power),
+            damage: Math.round(this.stats.attack * 0.72 * power),
             orbitAngle: ang,
             attackCooldown: 0,
-            life: 11,
+            life: 12,
             tint: '#a3e635',
             elite: isApex,
           });
@@ -1387,36 +1495,79 @@ export class CrabEvoGame {
           this.playerX,
           this.playerY - 28,
           convertedIds.size > 0
-            ? `森靈施法・收編 x${convertedIds.size}！`
-            : `森靈呼喚 x${fallbackCount}！`,
+            ? sleptCount > 0
+              ? `💚 馴服×${convertedIds.size}・催眠×${sleptCount}！`
+              : `💚 森靈馴服×${convertedIds.size}！`
+            : sleptCount > 0
+              ? `💤 森靈催眠×${sleptCount}＋護衛×${fallbackCount}！`
+              : `🌿 森靈呼喚×${fallbackCount}！`,
           '#a3e635',
         );
         break;
       }
       case 'regen': {
-        // 古樹綻放 (Elder Bloom)
-        const heal = Math.round(
-          this.stats.maxHp * Math.min(0.55, 0.26 + statPts * 0.005 + (isApex ? 0.08 : 0)),
+        // 古木綻放 (Elder Bloom): pure life recovery (overheal -> shield) + HoT + ally sustain + soothing sleep pulse
+        const healAmt = Math.round(
+          this.stats.maxHp * Math.min(0.6, 0.35 + statPts * 0.005 + (isApex ? 0.1 : 0)),
         );
-        this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
-        const radius = (isApex ? 190 : 155) + Math.min(40, statPts);
+        const missing = Math.max(0, this.stats.maxHp - this.stats.hp);
+        const directHeal = Math.min(missing, healAmt);
+        const overheal = Math.max(0, healAmt - directHeal);
+        this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + directHeal);
+        let shieldGain = 0;
+        if (overheal > 0) {
+          const shieldCap = Math.round(this.stats.maxHp * 0.3);
+          const before = this.barrierShield;
+          this.barrierShield = Math.min(shieldCap, this.barrierShield + overheal);
+          shieldGain = Math.round(this.barrierShield - before);
+        }
+        const hotDur = isApex ? 7.0 : 5.0;
+        this.bloomRegenTimer = Math.max(this.bloomRegenTimer, hotDur);
+        // Extend temporary forest allies' remaining lifespan
+        for (const a of this.allies) {
+          if (a.life > 0) a.life += 4.0;
+        }
+        const radius = (isApex ? 235 : 185) + Math.min(40, statPts);
+        const sleepDur = isApex ? 5.5 : 4.0;
         this.slashes.push({
           x: this.playerX,
           y: this.playerY,
           angle: 0,
           radius,
-          life: 0.36,
-          maxLife: 0.36,
+          life: 0.42,
+          maxLife: 0.42,
           color: '#4ade80',
           fullCircle: true,
         });
-        this.particles.emitBurst(this.playerX, this.playerY, '#4ade80', 26, 70, 220, 3, 5.5, 0.5);
-        this.spawnFloat(this.playerX, this.playerY - 28, `古樹綻放 +${heal}`, '#4ade80');
+        this.particles.emitRing(this.playerX, this.playerY, '#c4b5fd', radius, 0.46);
+        this.particles.emitBurst(this.playerX, this.playerY, '#4ade80', 28, 70, 220, 3, 5.5, 0.5, 'leaf');
+        let sleptCount = 0;
         for (const e of this.enemies) {
-          if (Math.hypot(e.x - this.playerX, e.y - this.playerY) <= radius + e.radius) {
-            this.damageEnemy(e, Math.round(this.stats.attack * 1.45 * power), false);
+          const dx = e.x - this.playerX;
+          const dy = e.y - this.playerY;
+          const dist = Math.hypot(dx, dy);
+          if (dist <= radius + e.radius && e.kind !== 'boss') {
+            const ang = Math.atan2(dy, dx);
+            e.x += Math.cos(ang) * 42;
+            e.y += Math.sin(ang) * 42;
+            e.sleepTimer = Math.max(e.sleepTimer ?? 0, sleepDur);
+            e.aggroLostTimer = Math.max(e.aggroLostTimer, sleepDur + 1.5);
+            sleptCount += 1;
+            if (sleptCount <= 4) {
+              this.spawnFloat(e.x, e.y - 16, '💤 催眠安撫！', '#c4b5fd');
+            }
           }
         }
+        this.spawnFloat(
+          this.playerX,
+          this.playerY - 28,
+          shieldGain > 0
+            ? `🌿 古木綻放 +${Math.round(directHeal)} 護盾+${shieldGain}`
+            : sleptCount > 0
+              ? `🌿 古木綻放 +${Math.round(directHeal)}・催眠×${sleptCount}`
+              : `🌿 古木綻放 +${Math.round(directHeal)}（持續回血 ${hotDur}s）`,
+          '#4ade80',
+        );
         break;
       }
     }
@@ -1557,6 +1708,27 @@ export class CrabEvoGame {
       '🧪 實測召喚：獵人巡邏＋捕獸夾（無法攻擊・零經驗）',
       '#fca5a5',
     );
+    this.render();
+  }
+
+  debugSpawnLightningStorm(): void {
+    if (this.phase !== 'playing') return;
+    const dur = computeLightningWarningDuration(this.stats.perception);
+    for (let i = 0; i < 3; i++) {
+      const ang = this.facingAngle + (i * Math.PI * 2) / 3 + 0.35;
+      const dist = i === 0 ? 75 : 115 + Math.random() * 55;
+      this.lightningStrikes.push({
+        id: this.nextId++,
+        x: this.playerX + Math.cos(ang) * dist,
+        y: this.playerY + Math.sin(ang) * dist,
+        radius: 58,
+        timer: dur + i * 0.2,
+        duration: dur + i * 0.2,
+        struck: false,
+        flashLife: 0,
+      });
+    }
+    this.spawnFloat(this.playerX, this.playerY - 42, '⚡ 實測觸發：天降雷暴預警！', '#7dd3fc');
     this.render();
   }
 
@@ -1851,7 +2023,7 @@ export class CrabEvoGame {
       !this.hunter.active &&
       !boss &&
       this.currentBiome === 'forest' &&
-      this.survivalTime >= 25 &&
+      this.survivalTime >= 15 &&
       this.hunterNextTimer > 0 &&
       this.hunterNextTimer <= hunterLead
         ? this.hunterNextTimer
@@ -1921,6 +2093,8 @@ export class CrabEvoGame {
       hunterState: this.hunter.state,
       trapSnareTimer: this.trapSnareTimer,
       bearTrapCount: this.bearTraps.filter((t) => t.armed).length,
+      lightningActiveCount: this.lightningStrikes.filter((s) => !s.struck).length,
+      bloomRegenTimer: this.bloomRegenTimer,
       crimsonMawTimer: this.crimsonMawTimer,
       crimsonMawLifestealBonus: this.crimsonMawLifestealBonus,
       lastUpgrade: this.lastUpgrade,
@@ -2134,6 +2308,16 @@ export class CrabEvoGame {
         this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + this.temperRegenRate * step);
       }
     }
+    if (this.bloomRegenTimer > 0) {
+      const step = Math.min(dt, this.bloomRegenTimer);
+      this.bloomRegenTimer = Math.max(0, this.bloomRegenTimer - step);
+      if (this.stats.hp > 0 && this.stats.hp < this.stats.maxHp) {
+        this.stats.hp = Math.min(
+          this.stats.maxHp,
+          this.stats.hp + this.stats.maxHp * 0.06 * step,
+        );
+      }
+    }
     if (this.kineticSurgeTimer > 0) {
       this.kineticSurgeTimer = Math.max(0, this.kineticSurgeTimer - dt);
     }
@@ -2217,12 +2401,12 @@ export class CrabEvoGame {
       }
       if (this.nextWeatherTimer <= 0) {
         this.weather = this.upcomingWeather;
-        this.weatherTimer = 18;
-        this.nextWeatherTimer = 36 + Math.random() * 12;
+        this.weatherTimer = 22;
+        this.nextWeatherTimer = 24 + Math.random() * 10;
         this.weatherForecastAnnounced = false;
-        const canExtreme = this.survivalTime >= 90;
+        const canExtreme = this.survivalTime >= 60;
         const coldNext = Math.random() < 0.5;
-        const extremeNext = canExtreme && Math.random() < 0.45;
+        const extremeNext = canExtreme && Math.random() < 0.55;
         this.upcomingWeather = coldNext
           ? extremeNext
             ? 'extreme-cold'
@@ -2267,9 +2451,9 @@ export class CrabEvoGame {
     if ((isHeat && heatPenalty > 0) || (isCold && coldPenalty > 0)) {
       this.climateCheckTimer -= dt;
       if (this.climateCheckTimer <= 0) {
-        this.climateCheckTimer = 1.8;
+        this.climateCheckTimer = 1.5;
         if (isHeat && heatPenalty > 0 && this.heatStunCooldown <= 0 && !this.debug.godMode) {
-          const stunChance = (isExtremeHeat ? 0.42 : 0.22) * heatPenalty;
+          const stunChance = (isExtremeHeat ? 0.54 : 0.3) * heatPenalty;
           if (Math.random() < stunChance) {
             this.heatStunTimer = 0.8;
             this.heatStunCooldown = 8.0;
@@ -2277,29 +2461,29 @@ export class CrabEvoGame {
           }
         }
         if (isCold && coldPenalty > 0 && !this.debug.godMode) {
-          const chillChance = (isExtremeCold ? 0.58 : 0.35) * coldPenalty;
+          const chillChance = (isExtremeCold ? 0.72 : 0.46) * coldPenalty;
           if (Math.random() < chillChance) {
-            this.chillSlowTimer = 2.6;
+            this.chillSlowTimer = 3.2;
             this.spawnFloat(this.playerX, this.playerY - 32, '🥶 凍僵緩速!', '#7dd3fc');
           }
         }
       }
     } else {
-      this.climateCheckTimer = 1.4;
+      this.climateCheckTimer = 1.2;
     }
 
     // HP Regen & Extreme Climate % MaxHP Drain
-    const heatRegenMult = isHeat ? 1 - 0.5 * heatPenalty : 1;
+    const heatRegenMult = isHeat ? 1 - 0.55 * heatPenalty : 1;
     const totalRegen = (this.stats.hpRegen + (this.stealthTimer > 0 ? 2.5 : 0)) * heatRegenMult;
     if (totalRegen > 0 && this.stats.hp < this.stats.maxHp) {
       this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + totalRegen * dt);
     }
     if (!this.debug.godMode) {
       if (isExtremeHeat && heatPenalty > 0) {
-        const drain = this.stats.maxHp * 0.03 * heatPenalty * dt;
+        const drain = this.stats.maxHp * 0.045 * heatPenalty * dt;
         this.stats.hp = Math.max(0, this.stats.hp - drain);
       } else if (isExtremeCold && coldPenalty > 0) {
-        const drain = this.stats.maxHp * 0.028 * coldPenalty * dt;
+        const drain = this.stats.maxHp * 0.042 * coldPenalty * dt;
         this.stats.hp = Math.max(0, this.stats.hp - drain);
       }
       if (this.stats.hp <= 0) {
@@ -2429,8 +2613,8 @@ export class CrabEvoGame {
       const stealthBoost = this.stealthTimer > 0 ? 1.2 : 1;
       const huntSpeedBoost = this.huntBuffTimer > 0 ? 1.1 : 1;
       const kineticSpeedBoost = this.kineticSurgeTimer > 0 ? 1.22 : 1;
-      const baseColdSlow = isCold ? 1 - (isExtremeCold ? 0.24 : 0.14) * coldPenalty : 1;
-      const chillMult = this.chillSlowTimer > 0 ? 0.68 : 1;
+      const baseColdSlow = isCold ? 1 - (isExtremeCold ? 0.3 : 0.18) * coldPenalty : 1;
+      const chillMult = this.chillSlowTimer > 0 ? 0.58 : 1;
       const hazardMult = this.flightTimer > 0 ? 1 : this.hazardSlowFactor;
       if (vec.magnitude > 0.01) {
         const effSpd =
@@ -2532,11 +2716,11 @@ export class CrabEvoGame {
     }
 
     this.spawnTimer -= dt;
-    if (this.spawnTimer <= 0 && this.enemies.length < 84) {
+    if (this.spawnTimer <= 0 && this.enemies.length < 44) {
       this.spawnEnemyWave();
       const diff = getDifficultyConfig(this.difficulty);
       const baseInterval =
-        this.survivalTime < 60 ? 1.25 : this.survivalTime < 120 ? 0.85 : 0.42;
+        this.survivalTime < 60 ? 1.95 : this.survivalTime < 120 ? 1.4 : 0.95;
       this.spawnTimer = baseInterval / diff.spawnRateMult;
     }
 
@@ -2900,7 +3084,6 @@ export class CrabEvoGame {
     const detectRadius = computeEnemyDetectRadius(this.stats.stealth);
     const trackingSpeedFactor = computeEnemyTrackingSpeedFactor(this.stats.stealth);
     const hostility = computeWildlifeHostility(this.stats.friendship);
-    const decoy = this.mossDecoys[0] ?? null;
 
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
@@ -2914,9 +3097,27 @@ export class CrabEvoGame {
       if (e.markedTimer > 0) e.markedTimer = Math.max(0, e.markedTimer - dt);
       if (e.vulnerableTimer > 0) e.vulnerableTimer = Math.max(0, e.vulnerableTimer - dt);
       if (e.aggroLostTimer > 0) e.aggroLostTimer = Math.max(0, e.aggroLostTimer - dt);
+      if (e.sleepTimer && e.sleepTimer > 0) {
+        e.sleepTimer = Math.max(0, e.sleepTimer - dt);
+      }
 
-      const targetX = decoy && e.kind !== 'boss' ? decoy.x : this.playerX;
-      const targetY = decoy && e.kind !== 'boss' ? decoy.y : this.playerY;
+      const isSleeping = (e.sleepTimer ?? 0) > 0;
+
+      // Choose nearest Moss Decoy if any exist (multi-decoy splits & lures enemy packs!)
+      let decoy: MossDecoy | null = null;
+      if (this.mossDecoys.length > 0 && e.kind !== 'boss') {
+        let bestDecoyDist = Infinity;
+        for (const d of this.mossDecoys) {
+          const dd = Math.hypot(d.x - e.x, d.y - e.y);
+          if (dd < bestDecoyDist) {
+            bestDecoyDist = dd;
+            decoy = d;
+          }
+        }
+      }
+
+      const targetX = decoy ? decoy.x : this.playerX;
+      const targetY = decoy ? decoy.y : this.playerY;
       const dx = targetX - e.x;
       const dy = targetY - e.y;
       const dist = Math.hypot(dx, dy) || 1;
@@ -2929,12 +3130,17 @@ export class CrabEvoGame {
         e.kind !== 'elite-venom';
 
       // High Friendship can peacefully recruit nearby wildlife into allies without combat
+      // Sleeping/hypnotized beasts are 2.5x easier to peacefully tame (even from slightly farther)
+      const recruitRadius = isSleeping ? 128 : 115;
+      const recruitChance = isSleeping
+        ? Math.max(0.22, hostility.peacefulRecruitChance * 2.5)
+        : hostility.peacefulRecruitChance;
       if (
         isRegularWildlife &&
-        hostility.peacefulRecruitChance > 0 &&
-        playerDist <= 115 &&
+        (hostility.peacefulRecruitChance > 0 || (isSleeping && this.stats.pathPoints.forest >= 10)) &&
+        playerDist <= recruitRadius &&
         this.allies.length < 9 &&
-        Math.random() < hostility.peacefulRecruitChance * dt
+        Math.random() < recruitChance * dt
       ) {
         this.enemies.splice(i, 1);
         this.allies.push({
@@ -2951,7 +3157,12 @@ export class CrabEvoGame {
         });
         this.particles.emitBurst(e.x, e.y, '#86efac', 10, 40, 130, 2, 4, 0.35, 'leaf');
         const gained = this.awardBehaviorXp('forest', 15, 1.2);
-        this.spawnFloat(e.x, e.y - 18, `💚 和平感化 +${gained} XP!`, '#86efac');
+        this.spawnFloat(
+          e.x,
+          e.y - 18,
+          isSleeping ? `💚 催眠馴服 +${gained} XP!` : `💚 和平感化 +${gained} XP!`,
+          '#86efac',
+        );
         continue;
       }
 
@@ -2964,7 +3175,11 @@ export class CrabEvoGame {
           playerDist > detectRadius + 160);
       const diff = getDifficultyConfig(this.difficulty);
 
-      if (lostAggro) {
+      if (isSleeping) {
+        // Hypnotized/sleeping beasts stay completely motionless and harmless
+        e.vx = 0;
+        e.vy = 0;
+      } else if (lostAggro) {
         const wander = Math.sin(e.wobble * 0.4 + e.id) * 1.4;
         e.vx = Math.cos(wander) * e.speed * 0.42;
         e.vy = Math.sin(wander) * e.speed * 0.42;
@@ -3066,7 +3281,7 @@ export class CrabEvoGame {
                     fromEnemy: true,
                   });
                 }
-                if (this.enemies.length < 78) {
+                if (this.enemies.length < 40) {
                   for (let h = 0; h < 2; h++) {
                     const ha = ang + (h === 0 ? -1.1 : 1.1);
                     const sumHp = Math.round(65 * diff.enemyHpMult);
@@ -3152,9 +3367,10 @@ export class CrabEvoGame {
         }
       }
 
-      if (playerDist <= e.radius + 17) {
+      if (!isSleeping && playerDist <= e.radius + 17) {
         this.handlePlayerHit(e);
       } else if (
+        !isSleeping &&
         !e.pacified &&
         this.grazeCooldown <= 0 &&
         this.flightTimer <= 0 &&
@@ -3208,6 +3424,9 @@ export class CrabEvoGame {
     const finalAmt = Math.round(amount * vulnMult);
     enemy.hp -= finalAmt;
     enemy.hitFlash = 1;
+    if (enemy.sleepTimer && enemy.sleepTimer > 0) {
+      enemy.sleepTimer = 0;
+    }
 
     // Offense behavior progression: dealing damage directly accumulates Predator XP & Hunt Combo
     if (finalAmt > 0) {
@@ -3705,6 +3924,14 @@ export class CrabEvoGame {
     this.inBush = inAnyBush && this.flightTimer <= 0;
     if (this.inBush) {
       this.bushDwellTimer += dt;
+      // Count nearby hostile wild beasts (never counts the unattackable human hunter)
+      let nearbyHostiles = 0;
+      for (const e of this.enemies) {
+        if (!e.pacified && Math.hypot(e.x - this.playerX, e.y - this.playerY) <= 340) {
+          nearbyHostiles += 1;
+        }
+      }
+
       if (this.bushDwellTimer >= bushThreshold && !this.bushAmbushGranted) {
         this.bushAmbushGranted = true;
         this.ambushStacks = 1;
@@ -3714,10 +3941,32 @@ export class CrabEvoGame {
             e.aggroLostTimer = Math.max(e.aggroLostTimer, deaggro);
           }
         }
-        this.spawnFloat(this.playerX, this.playerY - 26, '伏擊就緒!', '#84cc16');
+        if (nearbyHostiles > 0) {
+          const evadeBase = computeForestBushEvadeXp(nearbyHostiles, this.stats.pathPoints.forest);
+          const gained = this.awardBehaviorXp('forest', evadeBase, 1.25);
+          this.particles.emitBurst(this.playerX, this.playerY, '#86efac', 8, 30, 100, 2, 4, 0.35, 'leaf');
+          this.spawnFloat(this.playerX, this.playerY - 26, `🌿 樹叢躲避 +${gained}XP`, '#86efac');
+        } else {
+          this.spawnFloat(this.playerX, this.playerY - 26, '伏擊就緒!', '#84cc16');
+        }
+      }
+
+      // Sustained hiding in bushes while nearby enemies prowl grants periodic Forest XP
+      if (nearbyHostiles > 0) {
+        this.bushHideXpTimer += dt;
+        if (this.bushHideXpTimer >= 1.5) {
+          this.bushHideXpTimer -= 1.5;
+          const evadeBase = computeForestBushEvadeXp(nearbyHostiles, this.stats.pathPoints.forest);
+          const gained = this.awardBehaviorXp('forest', evadeBase, 1.25);
+          this.particles.emitBurst(this.playerX, this.playerY, '#86efac', 6, 25, 85, 2, 3.8, 0.32, 'leaf');
+          this.spawnFloat(this.playerX, this.playerY - 34, `🌿 隱蔽避敵 +${gained}XP`, '#86efac');
+        }
+      } else {
+        this.bushHideXpTimer = 0;
       }
     } else {
       this.bushDwellTimer = 0;
+      this.bushHideXpTimer = 0;
       this.bushAmbushGranted = false;
     }
 
@@ -3766,8 +4015,8 @@ export class CrabEvoGame {
           if (!hazardMit.immune) {
             this.hazardSlowFactor = Math.min(this.hazardSlowFactor, hazardMit.slowFactor);
             if (this.hazardDamageCooldown <= 0 && !this.debug.godMode) {
-              this.hazardDamageCooldown = 0.85;
-              const baseDmg = h.kind === 'thorn' ? 9 : 7;
+              this.hazardDamageCooldown = 0.65;
+              const baseDmg = h.kind === 'thorn' ? 15 : 12;
               const dmg = Math.max(1, Math.round(baseDmg * hazardMit.damageMult));
               this.applyDirectPlayerDamage(dmg);
               this.spawnFloat(
@@ -3850,6 +4099,9 @@ export class CrabEvoGame {
 
     // 7. Pure-Negative Human Hunter Patrol & Bear Trap Hazards (Untargetable, Zero XP / Zero Affinity)
     this.updateHunterAndTraps(dt);
+
+    // 8. Environmental Sky Lightning Strikes (Impartial wilderness hazard, Perception extends warning!)
+    this.updateLightningStrikes(dt);
   }
 
   /**
@@ -3931,7 +4183,7 @@ export class CrabEvoGame {
     if (this.hunter.active) {
       if (hasBoss || this.currentBiome !== 'forest') {
         this.hunter.active = false;
-        this.hunterNextTimer = 45;
+        this.hunterNextTimer = 32;
         this.hunterOmenAnnounced = false;
         this.spawnFloat(
           this.playerX,
@@ -3943,7 +4195,7 @@ export class CrabEvoGame {
         this.hunter.life -= dt;
         if (this.hunter.life <= 0) {
           this.hunter.active = false;
-          this.hunterNextTimer = 65 + Math.random() * 20;
+          this.hunterNextTimer = 38 + Math.random() * 14;
           this.hunterOmenAnnounced = false;
           this.spawnFloat(this.playerX, this.playerY - 38, '🎯 獵人結束巡邏離開森林', '#cbd5e1');
         } else {
@@ -3954,13 +4206,13 @@ export class CrabEvoGame {
 
           if (this.hunter.state === 'patrol') {
             // Stalk & strafe at medium-far range (235-295px)
-            const targetDist = 255;
+            const targetDist = 250;
             const radialPush = dist > targetDist + 35 ? 1 : dist < targetDist - 35 ? -0.75 : 0;
             const strafeAngle = angleToPlayer + Math.PI * 0.5;
             const moveX = (dx / dist) * radialPush + Math.cos(strafeAngle) * 0.65;
             const moveY = (dy / dist) * radialPush + Math.sin(strafeAngle) * 0.65;
             const norm = Math.hypot(moveX, moveY) || 1;
-            const spd = 96;
+            const spd = 112;
             const nextX = this.hunter.x + (moveX / norm) * spd * dt;
             const nextY = this.hunter.y + (moveY / norm) * spd * dt;
             if (getBiomeAt(nextX, nextY, this.biomes) === 'forest') {
@@ -3968,20 +4220,20 @@ export class CrabEvoGame {
               this.hunter.vy = (moveY / norm) * spd;
               this.hunter.x = nextX;
               this.hunter.y = nextY;
-              this.hunter.walkCycle += dt * 7;
+              this.hunter.walkCycle += dt * 7.5;
             }
             this.hunter.aimAngle = angleToPlayer;
 
-            // Periodically place a Bear Trap along the patrol trail (max 5 active)
+            // Periodically place a Bear Trap along the patrol trail (max 9 active)
             this.hunter.trapCooldown -= dt;
-            if (this.hunter.trapCooldown <= 0 && this.bearTraps.length < 5) {
-              this.hunter.trapCooldown = 6.8;
+            if (this.hunter.trapCooldown <= 0 && this.bearTraps.length < 9) {
+              this.hunter.trapCooldown = 4.6;
               this.bearTraps.push({
                 id: this.nextId++,
                 x: this.hunter.x,
                 y: this.hunter.y + 8,
                 radius: 17,
-                life: 45,
+                life: 65,
                 armed: true,
               });
               this.particles.emitBurst(this.hunter.x, this.hunter.y + 8, '#94a3b8', 8, 25, 80, 1.8, 3.5, 0.25);
@@ -3990,10 +4242,10 @@ export class CrabEvoGame {
 
             // Transition to Sniper Aim when in range and player is NOT stealthed
             this.hunter.stateTimer -= dt;
-            if (this.hunter.stateTimer <= 0 && dist <= 375 && this.stealthTimer <= 0) {
+            if (this.hunter.stateTimer <= 0 && dist <= 390 && this.stealthTimer <= 0) {
               this.hunter.state = 'aim';
-              this.hunter.aimDuration = 1.6;
-              this.hunter.stateTimer = 1.6;
+              this.hunter.aimDuration = 1.35;
+              this.hunter.stateTimer = 1.35;
               this.hunter.aimLocked = false;
               this.hunter.aimAngle = angleToPlayer;
               this.hunter.vx = 0;
@@ -4009,7 +4261,7 @@ export class CrabEvoGame {
             // Entering stealth immediately breaks Hunter's aim lock!
             if (this.stealthTimer > 0) {
               this.hunter.state = 'patrol';
-              this.hunter.stateTimer = 3.2;
+              this.hunter.stateTimer = 2.6;
               this.hunter.aimLocked = false;
               this.spawnFloat(this.playerX, this.playerY - 36, '🌿 隱匿脫離獵人鎖定！', '#86efac');
             } else {
@@ -4019,7 +4271,7 @@ export class CrabEvoGame {
                 let diffAng = angleToPlayer - this.hunter.aimAngle;
                 while (diffAng > Math.PI) diffAng -= Math.PI * 2;
                 while (diffAng < -Math.PI) diffAng += Math.PI * 2;
-                this.hunter.aimAngle += Math.max(-3.2 * dt, Math.min(3.2 * dt, diffAng));
+                this.hunter.aimAngle += Math.max(-3.4 * dt, Math.min(3.4 * dt, diffAng));
               } else {
                 this.hunter.aimLocked = true;
               }
@@ -4028,15 +4280,15 @@ export class CrabEvoGame {
                 // Fire high-velocity pure-negative rifle slug
                 const shotAng = this.hunter.aimAngle;
                 const shotDmg = Math.max(
-                  18,
-                  Math.round(this.stats.maxHp * 0.18 * diff.enemyDamageMult),
+                  22,
+                  Math.round(this.stats.maxHp * 0.24 * diff.enemyDamageMult),
                 );
                 this.projectiles.push({
                   id: this.nextId++,
                   x: this.hunter.x + Math.cos(shotAng) * 20,
                   y: this.hunter.y + Math.sin(shotAng) * 20,
-                  vx: Math.cos(shotAng) * 640,
-                  vy: Math.sin(shotAng) * 640,
+                  vx: Math.cos(shotAng) * 660,
+                  vy: Math.sin(shotAng) * 660,
                   radius: 5.5,
                   damage: shotDmg,
                   life: 1.35,
@@ -4058,7 +4310,7 @@ export class CrabEvoGame {
                   0.25,
                 );
                 this.hunter.state = 'reload';
-                this.hunter.stateTimer = 2.2;
+                this.hunter.stateTimer = 1.75;
                 this.hunter.aimLocked = false;
               }
             }
@@ -4067,12 +4319,12 @@ export class CrabEvoGame {
             this.hunter.stateTimer -= dt;
             if (this.hunter.stateTimer <= 0) {
               this.hunter.state = 'patrol';
-              this.hunter.stateTimer = 2.8;
+              this.hunter.stateTimer = 2.2;
             }
           }
         }
       }
-    } else if (!hasBoss && this.currentBiome === 'forest' && this.survivalTime >= 25) {
+    } else if (!hasBoss && this.currentBiome === 'forest' && this.survivalTime >= 15) {
       this.hunterNextTimer -= dt;
       const omenLead = computeHunterOmenLead(this.stats.perception);
       if (!this.hunterOmenAnnounced && this.hunterNextTimer <= omenLead && this.hunterNextTimer > 0) {
@@ -4088,17 +4340,17 @@ export class CrabEvoGame {
         const spawnAng = Math.random() * Math.PI * 2;
         this.hunter = {
           active: true,
-          x: this.playerX + Math.cos(spawnAng) * 340,
-          y: this.playerY + Math.sin(spawnAng) * 340,
+          x: this.playerX + Math.cos(spawnAng) * 330,
+          y: this.playerY + Math.sin(spawnAng) * 330,
           vx: 0,
           vy: 0,
           state: 'patrol',
-          life: 23,
-          stateTimer: 2.4,
+          life: 28,
+          stateTimer: 1.9,
           aimAngle: spawnAng + Math.PI,
-          aimDuration: 1.6,
+          aimDuration: 1.35,
           aimLocked: false,
-          trapCooldown: 3.4,
+          trapCooldown: 2.0,
           walkCycle: 0,
         };
         this.hunterOmenAnnounced = false;
@@ -4108,6 +4360,30 @@ export class CrabEvoGame {
           '🎯 人類獵人出沒！（無法攻擊・零經驗・請閃避）',
           '#ef4444',
         );
+      }
+    }
+
+    // Periodically replenish wilderness bear traps in the forest so traps remain an ongoing threat
+    if (!hasBoss && this.currentBiome === 'forest') {
+      this.wildTrapRespawnTimer -= dt;
+      if (this.wildTrapRespawnTimer <= 0) {
+        this.wildTrapRespawnTimer = 18 + Math.random() * 6;
+        if (this.bearTraps.length < 5) {
+          const ang = Math.random() * Math.PI * 2;
+          const dist = 215 + Math.random() * 175;
+          const tx = this.playerX + Math.cos(ang) * dist;
+          const ty = this.playerY + Math.sin(ang) * dist;
+          if (getBiomeAt(tx, ty, this.biomes) === 'forest') {
+            this.bearTraps.push({
+              id: this.nextId++,
+              x: tx,
+              y: ty,
+              radius: 17,
+              life: 70,
+              armed: true,
+            });
+          }
+        }
       }
     }
 
@@ -4126,7 +4402,7 @@ export class CrabEvoGame {
         if (pDist <= trap.radius + 11) {
           trap.armed = false;
           this.bearTraps.splice(i, 1);
-          const trapDmg = Math.max(12, Math.round(this.stats.maxHp * 0.12));
+          const trapDmg = Math.max(15, Math.round(this.stats.maxHp * 0.16));
           const snareDur = computeBearTrapSnareDuration(this.stats.pathPoints.defense);
           if (!this.debug.godMode) {
             this.trapSnareTimer = Math.max(this.trapSnareTimer, snareDur);
@@ -4154,6 +4430,7 @@ export class CrabEvoGame {
           e.hp -= eDmg;
           e.hitFlash = 0.25;
           e.aggroLostTimer = Math.max(e.aggroLostTimer, 2.0);
+          if (e.sleepTimer) e.sleepTimer = 0;
           this.particles.emitBurst(trap.x, trap.y, '#cbd5e1', 12, 40, 140, 2, 4, 0.3);
           this.spawnFloat(e.x, e.y - 18, '🪤 野怪誤踩捕獸夾！', '#cbd5e1');
           if (e.hp <= 0) {
@@ -4161,6 +4438,113 @@ export class CrabEvoGame {
             this.enemies.splice(j, 1);
           }
           break;
+        }
+      }
+    }
+  }
+
+  private updateLightningStrikes(dt: number): void {
+    const effWeather = this.getEffectiveWeather();
+    const isHarsh =
+      effWeather === 'extreme-cold' ||
+      effWeather === 'extreme-heat' ||
+      effWeather === 'cold' ||
+      effWeather === 'heat';
+
+    this.nextLightningTimer -= dt;
+    if (this.nextLightningTimer <= 0) {
+      this.nextLightningTimer = isHarsh ? 6.5 + Math.random() * 3.0 : 12 + Math.random() * 5.0;
+      const boltCount = isHarsh
+        ? Math.random() < 0.55
+          ? 3
+          : 2
+        : Math.random() < 0.45
+          ? 2
+          : 1;
+      const warnDur = computeLightningWarningDuration(this.stats.perception);
+
+      for (let k = 0; k < boltCount; k++) {
+        let lx: number;
+        let ly: number;
+        if (k === 0) {
+          // Primary bolt targets near the player's vicinity (45-165px) so it demands active dodging
+          const ang = this.facingAngle + (Math.random() - 0.5) * 1.9;
+          const dist = 45 + Math.random() * 120;
+          lx = this.playerX + Math.cos(ang) * dist;
+          ly = this.playerY + Math.sin(ang) * dist;
+        } else {
+          const ang = Math.random() * Math.PI * 2;
+          const dist = 95 + Math.random() * 135;
+          lx = this.playerX + Math.cos(ang) * dist;
+          ly = this.playerY + Math.sin(ang) * dist;
+        }
+        const strikeDur = warnDur + k * 0.22;
+        this.lightningStrikes.push({
+          id: this.nextId++,
+          x: lx,
+          y: ly,
+          radius: 54 + Math.round(Math.random() * 10),
+          timer: strikeDur,
+          duration: strikeDur,
+          struck: false,
+          flashLife: 0,
+        });
+      }
+      this.spawnFloat(
+        this.playerX,
+        this.playerY - 46,
+        isHarsh ? '⚡ 暴風落雷逼近！快離開電圈' : '⚡ 高空落雷預警！',
+        '#7dd3fc',
+      );
+    }
+
+    for (let i = this.lightningStrikes.length - 1; i >= 0; i--) {
+      const s = this.lightningStrikes[i];
+      if (!s.struck) {
+        s.timer -= dt;
+        if (s.timer <= 0) {
+          s.struck = true;
+          s.flashLife = 0.45;
+          this.shakeTimer = Math.max(this.shakeTimer, 0.26);
+          this.audio.playHit();
+          this.particles.emitRing(s.x, s.y, '#7dd3fc', s.radius, 0.36);
+          this.particles.emitBurst(s.x, s.y, '#fef08a', 20, 70, 240, 2.5, 5.5, 0.42, 'spark');
+
+          // Player shock check (airborne can still be zapped if directly inside the vertical bolt!)
+          const pDist = Math.hypot(this.playerX - s.x, this.playerY - s.y);
+          if (pDist <= s.radius + 10) {
+            const shockDmg = Math.max(18, Math.round(this.stats.maxHp * 0.18));
+            if (!this.debug.godMode) {
+              this.heatStunTimer = Math.max(this.heatStunTimer, 0.45);
+            }
+            this.applyPureNegativeHazardDamage(shockDmg, '⚡ 遭到雷擊（麻痺0.45s）');
+          }
+
+          // Impartial wilderness hazard: wild monsters inside the lightning blast are scorched too
+          for (let j = this.enemies.length - 1; j >= 0; j--) {
+            const e = this.enemies[j];
+            if (Math.hypot(e.x - s.x, e.y - s.y) <= s.radius + e.radius) {
+              const eDmg =
+                e.kind === 'boss' ? 180 : Math.max(28, Math.round(e.maxHp * 0.48));
+              e.hp -= eDmg;
+              e.hitFlash = 1;
+              if (e.sleepTimer) e.sleepTimer = 0;
+              this.spawnFloat(e.x, e.y - 18, `⚡ 雷擊 -${eDmg}`, '#7dd3fc');
+              const isSpecial =
+                e.kind === 'boss' ||
+                e.kind === 'ice-guardian' ||
+                e.kind === 'fire-guardian' ||
+                e.kind === 'elite-venom';
+              if (e.hp <= 0 && !isSpecial) {
+                this.enemies.splice(j, 1);
+              }
+            }
+          }
+        }
+      } else {
+        s.flashLife -= dt;
+        if (s.flashLife <= 0) {
+          this.lightningStrikes.splice(i, 1);
         }
       }
     }
@@ -4332,11 +4716,15 @@ export class CrabEvoGame {
     const spawnDist = Math.max(this.width, this.height) * 0.62;
 
     const count =
-      this.survivalTime < 60
-        ? 2
-        : this.survivalTime < 120
-          ? 3 + Math.floor(Math.random() * 2)
-          : 5 + Math.floor(Math.random() * 3);
+      this.survivalTime < 35
+        ? 1
+        : this.survivalTime < 60
+          ? Math.random() < 0.55
+            ? 1
+            : 2
+          : this.survivalTime < 120
+            ? 2 + (Math.random() < 0.4 ? 1 : 0)
+            : 2 + Math.floor(Math.random() * 3);
 
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
@@ -4369,7 +4757,7 @@ export class CrabEvoGame {
           4,
           Math.round(damage * (1 + progress * 0.35) * endlessScale * diff.enemyDamageMult),
         ),
-        xpValue: kind === 'beetle-brute' ? 9 : 4,
+        xpValue: kind === 'beetle-brute' ? 13 : 6,
         hitFlash: 0,
         wobble: Math.random() * Math.PI * 2,
         markedTimer: 0,
@@ -4633,6 +5021,7 @@ export class CrabEvoGame {
       enemies: this.enemies,
       allies: this.allies,
       mossDecoys: this.mossDecoys,
+      lightningStrikes: this.lightningStrikes,
       projectiles: this.projectiles,
       gems: this.gems,
       pathChests: this.pathChests,
