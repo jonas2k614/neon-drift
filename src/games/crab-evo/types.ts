@@ -140,6 +140,11 @@ export interface Enemy {
   biomeId?: string;
   pacified?: boolean;
   sleepTimer?: number;
+  stunTimer?: number;
+  heatStunCooldown?: number;
+  chillTimer?: number;
+  snareTimer?: number;
+  climateCheckTimer?: number;
 }
 
 export interface ForestAlly {

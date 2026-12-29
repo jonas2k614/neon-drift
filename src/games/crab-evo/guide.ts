@@ -299,20 +299,20 @@ const SKILL_LABEL: Record<
   stealth: {
     zh: '幽影幻分',
     en: 'Moss Decoy',
-    descZh: '潛行脫戰並製造 2-3 個假分身吸引野獸，同時催眠近身敵人並小幅回血',
-    descEn: 'Enters stealth, spawns 2-3 taunting decoys, lulls close foes & heals slightly',
+    descZh: '潛行脫戰並製造 2-3 個假分身吸引野獸＋吸取周圍經驗，同時催眠近身敵人並小幅回血',
+    descEn: 'Enters stealth, spawns 2-3 XP-pulling decoys, lulls close foes, sweeps XP & heals slightly',
   },
   friendship: {
     zh: '森靈呼喚',
     en: 'Swarm Call',
-    descZh: '馴服鄰近野獸成為己方盟友，並將大範圍內其餘野獸催眠沉睡',
-    descEn: 'Tames nearby beasts into allies & hypnotizes remaining foes to sleep',
+    descZh: '優先馴服催眠野獸並大範圍催眠其餘敵人，同時席捲周圍經驗；召喚精靈與馴服野獸皆會自動採集經驗',
+    descEn: 'Tames sleeping beasts first, lulls foes & sweeps XP; spirits & tamed beasts auto-gather XP',
   },
   regen: {
     zh: '古木綻放',
     en: 'Elder Bloom',
-    descZh: '大幅恢復生命（溢流轉盾）並啟動持續回血光環，釋放花粉催眠安撫周圍野獸',
-    descEn: 'Major heal (overheal shield) + regen HoT & soothing pollen that puts foes to sleep',
+    descZh: '大幅恢復生命（溢流轉盾）＋持續回血光環，釋放花粉催眠安撫野獸並席捲周圍經驗',
+    descEn: 'Major heal (overheal shield) + regen HoT, soothing sleep pollen & sweeps nearby XP gems',
   },
 };
 
@@ -762,7 +762,7 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
               <li><strong style="color:#e05a47;">Offense — Fight to Grow</strong>: Dealing damage &amp; kills generate Predator XP and stack <em>Predator Momentum</em> (+ATK/+ASPD).</li>
               <li><strong style="color:#d99b26;">Defense — Absorb to Temper</strong>: Raw incoming hits (even blocked by armor/shields), thorns &amp; thorn/rock terrain grant Temper XP and release <em>Tempered Shockwaves</em>.</li>
               <li><strong style="color:#2aa198;">Agility — Run, Dodge &amp; Graze</strong>: Effective travel distance (boosted while flying), full dodges &amp; near-miss grazes grant Kinetic XP and fire homing <em>Kinetic Wind-Blades</em>.</li>
-              <li><strong style="color:#5da649;">Forest — Forage, Bush-Evade, Sleep &amp; Tame</strong>: Foraging (Berries 0+ → Mushrooms 10+ → Fruits 20+ → Nuts 30+), <strong>hiding in bushes to evade nearby beasts</strong>, and peaceful taming all grant Forest XP! Forest actives specialize in <strong>multi-decoys + sleep</strong>, <strong>taming sleeping beasts first</strong>, and <strong>major healing + soothing hypnosis</strong>.</li>
+              <li><strong style="color:#5da649;">Forest — Forage, Bush-Evade, Sleep, Tame &amp; Gather</strong>: Foraging (Berries 0+ → Mushrooms 10+ → Fruits 20+ → Nuts 30+), <strong>hiding in bushes to evade nearby beasts</strong>, and peaceful taming all grant Forest XP! Forest actives sweep nearby XP gems, and <strong>summoned spirits, decoys &amp; tamed beasts automatically collect XP gems</strong> for you.</li>
             </ul>
           </section>
 
@@ -778,9 +778,9 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
             <h3>3. 40pt Pure Mastery, Harsh Wilderness &amp; Biome Breakthroughs</h3>
             <ul>
               <li><strong>40pt Pure Mastery (≥70% Share) vs Dual-Path Hybrid</strong>: Reaching 40 total pts with ≥70% in one path evolves into <strong>Pure Mastery</strong>; below 70% on a compatible pair unlocks a <strong>Dual-Path Hybrid</strong>!</li>
-              <li><strong>Intense Climate &amp; Terrain Hazards</strong>: Frequent Cold/Heat &amp; Extreme storms (0.8s heat stun, strong cold slow, % MaxHP drain until 75 Fur/Sweat) plus dense <strong>Thorn &amp; Rock</strong> patches (negated at 20 Def).</li>
+              <li><strong>Intense Climate &amp; Terrain Hazards</strong>: Frequent Cold/Heat &amp; Extreme storms (0.8s heat stun, strong cold slow, % MaxHP drain until 75 Fur/Sweat) plus dense <strong>Thorn &amp; Rock</strong> patches (negated at 20 Def). <strong>Wild beasts also suffer Cold slow, Heat stun, Extreme drain, Hunter shots, Bear Traps &amp; Lightning — and drop XP gems when slain by nature!</strong></li>
               <li><strong>Sky Lightning Strikes</strong>: Thunderbolts periodically telegraph ground zones (longer warning with high Perception; faster during severe storms) and shock anything caught inside — players and wild beasts alike!</li>
-              <li><strong>Human Hunter &amp; Bear Traps (Pure Negative Hazard)</strong>: Patrols actively with faster aim and pre-seeded wilderness Bear Traps. <strong>Untargetable &amp; awards ZERO XP</strong>! Entering bush stealth breaks sniper aim lock; flying glides over Bear Traps; Vision/Perception ≥ 25 reveals traps.</li>
+              <li><strong>Human Hunter &amp; Bear Traps (Pure Negative Hazard)</strong>: Patrols actively with faster aim, pre-seeded wilderness Bear Traps, and will even shoot wild beasts if you stay stealthed or lure them in front! <strong>Untargetable &amp; awards ZERO XP directly</strong> (wild beasts killed by Hunter/Traps still drop XP gems).</li>
               <li><strong>Icefield (NW) &amp; Volcano (SE)</strong>: Defeat or peacefully recruit their Guardians (or 3:00/6:00 Bosses) for a <strong>Species Leap Gene</strong> (+6 Level Cap, repeatable every 85s)!</li>
             </ul>
           </section>
@@ -814,7 +814,7 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
             <li><strong style="color:#e05a47;">攻・以戰養戰</strong>：對敵人造成傷害與擊殺即可直接轉化經驗，並疊加「狩獵亢奮」連擊（提升攻傷與攻速）。</li>
             <li><strong style="color:#d99b26;">防・以傷鍛甲</strong>：承受攻擊（以減傷／護盾前的原始傷害計算）、棘刺反傷與接觸<strong>荊棘／岩石</strong>地形皆獲鍛甲經驗；承傷蓄滿自動釋放「重甲反震波」，防達 20 完全免疫地形傷害。</li>
             <li><strong style="color:#2aa198;">敏・疾行與閃避擦彈</strong>：有效移動里程（飛空滑翔再加成）、閃避成功與高速擦過敵人／彈幕皆獲動能經驗；蓄滿自動發射追蹤「動能風刃」，高敏並大幅提升<strong>貓頭鷹捕獲率</strong>。</li>
-            <li><strong style="color:#5da649;">森・覓食、樹叢避敵、催眠與馴服</strong>：採集四階食物（<strong>漿果 0+ → 香菇 10+ → 水果 20+ → 堅果 30+</strong>）、<strong>躲在樹叢中避開附近敵人</strong>、以及和平收編皆可獲森經驗！森路線主動招專精於<strong>多假分身誘敵＋催眠</strong>、<strong>優先馴服催眠野獸並群體催眠</strong>、以及<strong>巨量回血＋持續再生＋安撫催眠波</strong>。</li>
+            <li><strong style="color:#5da649;">森・覓食、樹叢避敵、催眠馴服與協助採集</strong>：採集四階食物（<strong>漿果 0+ → 香菇 10+ → 水果 20+ → 堅果 30+</strong>）、<strong>躲在樹叢中避開附近敵人</strong>、以及和平收編皆可獲森經驗！森路線主動招會席捲周圍經驗球，且<strong>假分身、召喚精靈與降伏的野獸都會主動協助採集經驗值</strong>。</li>
           </ul>
         </section>
 
@@ -829,9 +829,9 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
         <section class="guide-sec">
           <h3>三、高壓森林環境（氣候、地形、雷擊、獵人）與突破</h3>
           <ul>
-            <li><strong>酷寒酷熱與荊棘碎石</strong>：氣溫變化更頻繁（15 秒前預兆，感知可再提前），熱浪中暑昏迷 0.8s、寒流大幅緩速，<strong>酷熱／極寒</strong>每秒依最大血量比例扣血（毛皮／汗腺達 75 完全免疫）；密布的<strong>荊棘與碎石</strong>會造成強緩速與流血（防達 20 免疫）。</li>
-            <li><strong>天降雷擊（無差別天災）</strong>：森林上空會不定期劈下雷電（極端氣候更密集），落地前於地面顯示靜電預警圈（感知力越高預警越早），擊中玩家會造成電擊傷害與短暫麻痺，野怪也會遭雷劈重創！</li>
-            <li><strong>人類獵人與捕獸夾（純負面天敵）</strong>：開局林間即散落荒野捕獸夾，獵人會頻繁巡邏狙擊並補設陷阱（首領戰迴避）。<strong>完全無法攻擊且零經驗！</strong>進草叢隱身可打斷狙擊鎖定、飛空可越過捕獸夾、視力／感知達 25 可看穿陷阱。</li>
+            <li><strong>酷寒酷熱與荊棘碎石（敵我同受影響）</strong>：氣溫變化更頻繁（15 秒前預兆，感知可再提前），熱浪中暑昏迷 0.8s、寒流大幅緩速，<strong>酷熱／極寒</strong>每秒依最大血量比例扣血（毛皮／汗腺達 75 免疫）。<strong>野怪與角色同樣會受冷熱緩速、中暑與極端扣血影響，死亡後同樣掉落經驗值！</strong></li>
+            <li><strong>天降雷擊（無差別天災）</strong>：森林上空會不定期劈下雷電（極端氣候更密集），落地前於地面顯示靜電預警圈（感知力越高預警越早），擊中玩家與野怪都會造成電擊傷害與麻痺，被雷劈死的野怪同樣掉落經驗值！</li>
+            <li><strong>人類獵人與捕獸夾（純負面天敵）</strong>：開局林間即散落荒野捕獸夾，獵人會頻繁巡邏狙擊並補設陷阱（首領戰迴避）。<strong>玩家無法攻擊獵人且受擊零經驗</strong>，但你可隱身或誘導野怪讓<strong>獵槍射擊野怪、或使野怪誤踩捕獸夾定身致死並掉落經驗值</strong>！</li>
             <li><strong>物種躍進基因（可重複突破上限）</strong>：初始上限為 <strong>Lv.12</strong>；擊敗／收編冰原（西北）與火山（東南）中心霸主（85 秒重生），或擊破 3:00／6:00 首領，每次上限 <strong>+6 級</strong>！</li>
           </ul>
         </section>

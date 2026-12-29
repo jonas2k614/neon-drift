@@ -29,9 +29,35 @@ export class CreatureRenderer {
     const facingLeft = e.vx < -5;
     const isHit = e.hitFlash > 0.22;
 
-    // Status aura ring beneath/around sleeping, marked, vulnerable, or pacified foes
+    // Status aura ring beneath/around snared, stunned, sleeping, chilled, marked, vulnerable, or pacified foes
+    const isSnared = (e.snareTimer ?? 0) > 0;
+    const isStunned = (e.stunTimer ?? 0) > 0;
     const isAsleep = (e.sleepTimer ?? 0) > 0;
-    if (isAsleep) {
+    const isChilled = (e.chillTimer ?? 0) > 0;
+    if (isSnared) {
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, bob + 3, e.radius + 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#fca5a5';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🪤', 0, -e.radius - 7);
+    } else if (isStunned) {
+      const spin = survivalTime * 7 + e.id;
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.9)';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(0, bob, e.radius + 5, spin, spin + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#fde047';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('💫', 0, -e.radius - 7);
+    } else if (isAsleep) {
       const zFloat = Math.sin(survivalTime * 4.5 + e.id) * 3.5;
       ctx.strokeStyle = 'rgba(196, 181, 253, 0.85)';
       ctx.lineWidth = 2.4;
@@ -44,6 +70,18 @@ export class CreatureRenderer {
       ctx.font = 'bold 12px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('💤', 0, -e.radius - 7 + zFloat);
+    } else if (isChilled) {
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.9)';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([5, 3]);
+      ctx.beginPath();
+      ctx.arc(0, bob, e.radius + 4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('❄️', 0, -e.radius - 7);
     } else if (e.pacified) {
       ctx.fillStyle = '#86efac';
       ctx.font = 'bold 11px sans-serif';

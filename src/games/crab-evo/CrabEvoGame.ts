@@ -11,8 +11,10 @@ import {
   computeBearTrapSnareDuration,
   computeDeaggroDuration,
   computeDefenseTakenXp,
+  computeEnemyClimateEffects,
   computeEnemyDetectRadius,
   computeEnemyTrackingSpeedFactor,
+  computeForestAllyGatherRadius,
   computeForestBushEvadeXp,
   computeForestFruitBonus,
   computeHazardMitigation,
@@ -249,6 +251,7 @@ export class CrabEvoGame {
   };
   private hunterNextTimer = 34;
   private hunterOmenAnnounced = false;
+  private hunterTargetEnemyId: number | null = null;
   private trapSnareTimer = 0;
   private wildTrapRespawnTimer = 20;
   private weather: WeatherKind = 'normal';
@@ -454,6 +457,7 @@ export class CrabEvoGame {
     };
     this.hunterNextTimer = 34;
     this.hunterOmenAnnounced = false;
+    this.hunterTargetEnemyId = null;
     this.trapSnareTimer = 0;
     this.wildTrapRespawnTimer = 20;
     this.weather = 'normal';
@@ -777,6 +781,7 @@ export class CrabEvoGame {
           elite: true,
         });
       }
+      this.sweepForestXpGems(240, 380);
       this.spawnFloat(
         this.playerX,
         this.playerY - 52,
@@ -936,6 +941,7 @@ export class CrabEvoGame {
             elite: true,
           });
         }
+        this.sweepForestXpGems(260, 400);
         this.spawnFloat(this.playerX, this.playerY - 34, `✦ 荊花苔甲陣 +${heal}`, '#a3e635');
         break;
       }
@@ -1009,6 +1015,7 @@ export class CrabEvoGame {
             elite: true,
           });
         }
+        this.sweepForestXpGems(270, 420);
         this.spawnFloat(this.playerX, this.playerY - 34, '✦ 葉翼花粉潮！', '#2dd4bf');
         break;
       }
@@ -1377,6 +1384,7 @@ export class CrabEvoGame {
         }
         this.particles.emitRing(this.playerX, this.playerY, '#c4b5fd', lullRadius, 0.35);
         this.particles.emitBurst(this.playerX, this.playerY, '#5da649', 22, 50, 180, 3, 5.5, 0.5, 'leaf');
+        this.sweepForestXpGems(Math.round(lullRadius * 1.5), 340);
         this.spawnFloat(
           this.playerX,
           this.playerY - 28,
@@ -1491,6 +1499,7 @@ export class CrabEvoGame {
           });
         }
 
+        this.sweepForestXpGems(sleepRadius, 460);
         this.spawnFloat(
           this.playerX,
           this.playerY - 28,
@@ -1558,6 +1567,7 @@ export class CrabEvoGame {
             }
           }
         }
+        this.sweepForestXpGems(Math.round(radius * 1.35), 440);
         this.spawnFloat(
           this.playerX,
           this.playerY - 28,
@@ -2750,10 +2760,26 @@ export class CrabEvoGame {
       }
     }
 
-    // Update Moss Decoys
+    // Update Moss Decoys (also attract & gather nearby XP gems for the player!)
     for (let i = this.mossDecoys.length - 1; i >= 0; i--) {
-      this.mossDecoys[i].life -= dt;
-      if (this.mossDecoys[i].life <= 0) this.mossDecoys.splice(i, 1);
+      const decoy = this.mossDecoys[i];
+      decoy.life -= dt;
+      if (decoy.life <= 0) {
+        this.mossDecoys.splice(i, 1);
+        continue;
+      }
+      for (let gIdx = this.gems.length - 1; gIdx >= 0; gIdx--) {
+        const g = this.gems[gIdx];
+        const gd = Math.hypot(g.x - decoy.x, g.y - decoy.y);
+        if (gd <= 28) {
+          const gained = this.collectXpGem(gIdx, 'skill');
+          if (gained > 0) {
+            this.particles.emitBurst(decoy.x, decoy.y, '#86efac', 4, 25, 80, 1.8, 3.2, 0.25, 'leaf');
+          }
+        } else if (gd <= 155) {
+          g.magnetized = true;
+        }
+      }
     }
 
     this.updateAllies(dt);
@@ -2936,6 +2962,8 @@ export class CrabEvoGame {
     const frenzyActive = this.allyFrenzyTimer > 0;
     const frenzyDmgMult = frenzyActive ? 1.38 : 1;
     const frenzyCdMult = frenzyActive ? 0.72 : 1;
+    const gatherRadius = computeForestAllyGatherRadius(this.stats.pathPoints.forest, frenzyActive);
+    const claimedGemIds = new Set<number>();
 
     for (let i = this.allies.length - 1; i >= 0; i--) {
       const ally = this.allies[i];
@@ -2949,6 +2977,20 @@ export class CrabEvoGame {
       ally.orbitAngle += dt * (frenzyActive ? 3.4 : 2.6);
       if (ally.attackCooldown > 0) ally.attackCooldown -= dt;
 
+      // Passive pickup: collect any XP gem the forest spirit / tamed beast touches
+      for (let gIdx = this.gems.length - 1; gIdx >= 0; gIdx--) {
+        const g = this.gems[gIdx];
+        if (Math.hypot(g.x - ally.x, g.y - ally.y) <= ally.radius + 18) {
+          const gx = g.x;
+          const gy = g.y;
+          const gained = this.collectXpGem(gIdx, 'ally');
+          if (gained > 0) {
+            this.particles.emitBurst(gx, gy, '#86efac', 4, 25, 85, 1.8, 3.2, 0.24, 'leaf');
+            this.spawnFloat(gx, gy - 12, `🌿 +${gained}`, '#86efac');
+          }
+        }
+      }
+
       let target: Enemy | null = null;
       if (frenzyActive) {
         target =
@@ -2960,22 +3002,77 @@ export class CrabEvoGame {
               e.kind === 'fire-guardian',
           ) ?? null;
       }
+
+      // Forest spirits & tamed beasts actively seek out nearby uncollected XP gems
+      let targetGem: XpGem | null = null;
+      if (!target && this.gems.length > 0) {
+        let bestGemDist = Infinity;
+        for (const g of this.gems) {
+          if (claimedGemIds.has(g.id)) continue;
+          const dPlayer = Math.hypot(g.x - this.playerX, g.y - this.playerY);
+          const dAlly = Math.hypot(g.x - ally.x, g.y - ally.y);
+          if ((dPlayer <= gatherRadius || dAlly <= gatherRadius * 0.85) && dAlly < bestGemDist) {
+            bestGemDist = dAlly;
+            targetGem = g;
+          }
+        }
+      }
+
+      // Only override gem gathering if an enemy is right next to the ally or marked during frenzy
       if (!target && hasPhantomSwarm) {
         target = this.enemies.find((e) => e.markedTimer > 0) ?? null;
       }
-      if (!target) {
+      if (!target && !targetGem) {
         target = this.findNearestEnemy(frenzyActive ? 320 : 210, ally.x, ally.y);
+      } else if (!target && targetGem) {
+        const closeThreat = this.findNearestEnemy(68, ally.x, ally.y);
+        if (closeThreat && !(closeThreat.sleepTimer && closeThreat.sleepTimer > 0)) {
+          target = closeThreat;
+          targetGem = null;
+        } else {
+          claimedGemIds.add(targetGem.id);
+        }
       }
 
-      const goalX = target ? target.x : this.playerX + Math.cos(ally.orbitAngle) * 52;
-      const goalY = target ? target.y : this.playerY + Math.sin(ally.orbitAngle) * 52;
+      const goalX = target
+        ? target.x
+        : targetGem
+          ? targetGem.x
+          : this.playerX + Math.cos(ally.orbitAngle) * 52;
+      const goalY = target
+        ? target.y
+        : targetGem
+          ? targetGem.y
+          : this.playerY + Math.sin(ally.orbitAngle) * 52;
 
       const dx = goalX - ally.x;
       const dy = goalY - ally.y;
       const dist = Math.hypot(dx, dy) || 1;
-      const speed = target ? (frenzyActive ? 320 : 260) : 210;
+      const speed = targetGem
+        ? frenzyActive
+          ? 340
+          : 295
+        : target
+          ? frenzyActive
+            ? 320
+            : 260
+          : 210;
       ally.x += (dx / dist) * Math.min(dist, speed * dt);
       ally.y += (dy / dist) * Math.min(dist, speed * dt);
+
+      // Harvest target XP gem on arrival
+      if (targetGem && Math.hypot(targetGem.x - ally.x, targetGem.y - ally.y) <= ally.radius + 18) {
+        const gIdx = this.gems.findIndex((g) => g.id === targetGem!.id);
+        if (gIdx !== -1) {
+          const gx = targetGem.x;
+          const gy = targetGem.y;
+          const gained = this.collectXpGem(gIdx, 'ally');
+          if (gained > 0) {
+            this.particles.emitBurst(gx, gy, '#86efac', 4, 25, 85, 1.8, 3.2, 0.24, 'leaf');
+            this.spawnFloat(gx, gy - 12, `🌿 +${gained}`, '#86efac');
+          }
+        }
+      }
 
       if (target && dist <= target.radius + ally.radius + 5 && ally.attackCooldown <= 0) {
         const thornBonus = hasThornSymbiosis ? Math.round(this.stats.defense * 0.9) : 0;
@@ -3033,7 +3130,35 @@ export class CrabEvoGame {
             this.applyDirectPlayerDamage(p.damage);
           }
           this.projectiles.splice(i, 1);
-        } else if (
+          continue;
+        }
+        // Hunter rifle rounds also hit wild monsters in their path & drop XP if fatal!
+        if (p.isHunterHazard) {
+          let hitWild = false;
+          for (let eIdx = this.enemies.length - 1; eIdx >= 0; eIdx--) {
+            const e = this.enemies[eIdx];
+            if (Math.hypot(e.x - p.x, e.y - p.y) <= e.radius + p.radius) {
+              const eDmg =
+                e.kind === 'boss'
+                  ? Math.round(p.damage * 2.2)
+                  : Math.max(36, Math.round(e.maxHp * 0.68));
+              e.hp -= eDmg;
+              e.hitFlash = 1;
+              if (e.sleepTimer) e.sleepTimer = 0;
+              this.particles.emitBurst(e.x, e.y, '#fca5a5', 10, 45, 150, 2, 4, 0.28, 'spark');
+              this.spawnFloat(e.x, e.y - 18, `🔫 獵槍擊中 -${eDmg}`, '#fca5a5');
+              if (e.hp <= 0) {
+                this.handleEnemyKilled(e, true);
+                this.enemies.splice(eIdx, 1);
+              }
+              this.projectiles.splice(i, 1);
+              hitWild = true;
+              break;
+            }
+          }
+          if (hitWild) continue;
+        }
+        if (
           !p.isHunterHazard &&
           this.grazeCooldown <= 0 &&
           this.flightTimer <= 0 &&
@@ -3100,8 +3225,63 @@ export class CrabEvoGame {
       if (e.sleepTimer && e.sleepTimer > 0) {
         e.sleepTimer = Math.max(0, e.sleepTimer - dt);
       }
+      if (e.stunTimer && e.stunTimer > 0) {
+        e.stunTimer = Math.max(0, e.stunTimer - dt);
+      }
+      if (e.heatStunCooldown && e.heatStunCooldown > 0) {
+        e.heatStunCooldown = Math.max(0, e.heatStunCooldown - dt);
+      }
+      if (e.chillTimer && e.chillTimer > 0) {
+        e.chillTimer = Math.max(0, e.chillTimer - dt);
+      }
+      if (e.snareTimer && e.snareTimer > 0) {
+        e.snareTimer = Math.max(0, e.snareTimer - dt);
+      }
+
+      // Environmental Cold / Heat / Extreme Climate affects wild monsters just like the player!
+      const enemyBiome = getBiomeAt(e.x, e.y, this.biomes);
+      const enemyWeather: WeatherKind =
+        enemyBiome === 'icefield'
+          ? 'extreme-cold'
+          : enemyBiome === 'volcano'
+            ? 'extreme-heat'
+            : this.weather;
+      const climateFx = computeEnemyClimateEffects(e.kind, enemyWeather);
+      if (climateFx.drainRatioPerSec > 0) {
+        e.hp -= e.maxHp * climateFx.drainRatioPerSec * dt;
+        if (e.hp <= 0) {
+          this.handleEnemyKilled(e, true);
+          this.enemies.splice(i, 1);
+          continue;
+        }
+      }
+      if (climateFx.chillChance > 0 || climateFx.stunChance > 0) {
+        if (e.climateCheckTimer === undefined) {
+          e.climateCheckTimer = 0.6 + Math.random() * 1.4;
+        }
+        e.climateCheckTimer -= dt;
+        if (e.climateCheckTimer <= 0) {
+          e.climateCheckTimer = 1.8;
+          if (climateFx.stunChance > 0 && (e.heatStunCooldown ?? 0) <= 0) {
+            if (Math.random() < climateFx.stunChance) {
+              e.stunTimer = Math.max(e.stunTimer ?? 0, 0.8);
+              e.heatStunCooldown = 8.0;
+              if (Math.hypot(e.x - this.playerX, e.y - this.playerY) <= 360) {
+                this.spawnFloat(e.x, e.y - 18, '💫 中暑昏迷!', '#fb923c');
+              }
+            }
+          }
+          if (climateFx.chillChance > 0 && Math.random() < climateFx.chillChance) {
+            e.chillTimer = Math.max(e.chillTimer ?? 0, 3.0);
+          }
+        }
+      }
 
       const isSleeping = (e.sleepTimer ?? 0) > 0;
+      const isStunned = (e.stunTimer ?? 0) > 0;
+      const isSnared = (e.snareTimer ?? 0) > 0;
+      const isImmobilized = isSleeping || isStunned || isSnared;
+      const climateMoveMult = climateFx.speedMult * ((e.chillTimer ?? 0) > 0 ? 0.58 : 1);
 
       // Choose nearest Moss Decoy if any exist (multi-decoy splits & lures enemy packs!)
       let decoy: MossDecoy | null = null;
@@ -3175,18 +3355,18 @@ export class CrabEvoGame {
           playerDist > detectRadius + 160);
       const diff = getDifficultyConfig(this.difficulty);
 
-      if (isSleeping) {
-        // Hypnotized/sleeping beasts stay completely motionless and harmless
+      if (isImmobilized) {
+        // Hypnotized, stunned (heatstroke/lightning), or snared (bear trap) beasts cannot move or shoot
         e.vx = 0;
         e.vy = 0;
       } else if (lostAggro) {
         const wander = Math.sin(e.wobble * 0.4 + e.id) * 1.4;
-        e.vx = Math.cos(wander) * e.speed * 0.42;
-        e.vy = Math.sin(wander) * e.speed * 0.42;
+        e.vx = Math.cos(wander) * e.speed * 0.42 * climateMoveMult;
+        e.vy = Math.sin(wander) * e.speed * 0.42 * climateMoveMult;
         e.x += e.vx * dt;
         e.y += e.vy * dt;
       } else {
-        const chaseFactor = e.kind === 'boss' ? 1 : trackingSpeedFactor;
+        const chaseFactor = (e.kind === 'boss' ? 1 : trackingSpeedFactor) * climateMoveMult;
         e.vx = (dx / dist) * e.speed * chaseFactor;
         e.vy = (dy / dist) * e.speed * chaseFactor;
         e.x += e.vx * dt;
@@ -3367,10 +3547,11 @@ export class CrabEvoGame {
         }
       }
 
-      if (!isSleeping && playerDist <= e.radius + 17) {
+      if (!isSleeping && !isStunned && playerDist <= e.radius + 17) {
         this.handlePlayerHit(e);
       } else if (
         !isSleeping &&
+        !isStunned &&
         !e.pacified &&
         this.grazeCooldown <= 0 &&
         this.flightTimer <= 0 &&
@@ -3395,8 +3576,61 @@ export class CrabEvoGame {
     }
   }
 
-  private updateGems(dt: number): void {
+  /**
+   * Collects an XP gem at `gemIndex` for the player.
+   * When harvested by Forest allies/tamed beasts or Forest active skills, credits Forest behavior affinity too.
+   */
+  private collectXpGem(gemIndex: number, source: 'player' | 'ally' | 'skill'): number {
+    const g = this.gems[gemIndex];
+    if (!g) return 0;
     const diff = getDifficultyConfig(this.difficulty);
+    const gained = Math.max(1, Math.round(g.value * this.stats.xpBonus * diff.xpGainMult));
+    this.xp += gained;
+    if (source === 'player') {
+      this.behaviorXpBreakdown.offense += gained;
+      recordBehaviorAffinity(this.stats, 'offense', gained * 0.45);
+    } else {
+      this.behaviorXpBreakdown.forest += gained;
+      recordBehaviorAffinity(this.stats, 'forest', gained * 0.65);
+    }
+    this.gems.splice(gemIndex, 1);
+    this.audio.playPickup('orb');
+    this.checkLevelUp();
+    return gained;
+  }
+
+  /**
+   * Forest active skills immediately gather all XP gems within `collectRadius`
+   * and pull outer XP gems within `magnetRadius` toward the player.
+   */
+  private sweepForestXpGems(collectRadius: number, magnetRadius: number): number {
+    let totalCollected = 0;
+    let gemCount = 0;
+    for (let i = this.gems.length - 1; i >= 0; i--) {
+      const g = this.gems[i];
+      const dist = Math.hypot(g.x - this.playerX, g.y - this.playerY);
+      if (dist <= collectRadius) {
+        const gx = g.x;
+        const gy = g.y;
+        const gained = this.collectXpGem(i, 'skill');
+        if (gained > 0) {
+          totalCollected += gained;
+          gemCount += 1;
+          if (gemCount <= 8) {
+            this.particles.emitBurst(gx, gy, '#a3e635', 4, 25, 90, 1.8, 3.2, 0.28, 'leaf');
+          }
+        }
+      } else if (dist <= magnetRadius) {
+        g.magnetized = true;
+      }
+    }
+    if (totalCollected > 0) {
+      this.spawnFloat(this.playerX, this.playerY - 46, `🌿 靈風採集 +${totalCollected}XP`, '#bef264');
+    }
+    return totalCollected;
+  }
+
+  private updateGems(dt: number): void {
     for (let i = this.gems.length - 1; i >= 0; i--) {
       const g = this.gems[i];
       const dx = this.playerX - g.x;
@@ -3408,13 +3642,7 @@ export class CrabEvoGame {
         g.y += (dy / dist) * 370 * dt;
       }
       if (dist <= 22) {
-        const gained = Math.max(1, Math.round(g.value * this.stats.xpBonus * diff.xpGainMult));
-        this.xp += gained;
-        this.behaviorXpBreakdown.offense += gained;
-        recordBehaviorAffinity(this.stats, 'offense', gained * 0.45);
-        this.gems.splice(i, 1);
-        this.audio.playPickup('orb');
-        this.checkLevelUp();
+        this.collectXpGem(i, 'player');
       }
     }
   }
@@ -3469,24 +3697,28 @@ export class CrabEvoGame {
     );
   }
 
-  private handleEnemyKilled(enemy: Enemy): void {
-    this.kills += 1;
+  private handleEnemyKilled(enemy: Enemy, byEnvironment = false): void {
+    if (!byEnvironment) {
+      this.kills += 1;
+    }
 
     // Offense composite stat bonus on defeating regular/ambush mobs
     const isSpecial =
       enemy.kind === 'boss' ||
       enemy.kind === 'ice-guardian' ||
       enemy.kind === 'fire-guardian';
-    const offBonus = !isSpecial
-      ? computeOffenseKillBonus(this.stats.pathPoints.offense)
-      : { xpMult: 1, huntBuffDuration: 0 };
-    if (offBonus.huntBuffDuration > 0) {
+    const offBonus =
+      !byEnvironment && !isSpecial
+        ? computeOffenseKillBonus(this.stats.pathPoints.offense)
+        : { xpMult: 1, huntBuffDuration: 0 };
+    if (!byEnvironment && offBonus.huntBuffDuration > 0) {
       this.huntBuffTimer = Math.max(this.huntBuffTimer, offBonus.huntBuffDuration);
     }
 
-    // Friendship charm chance: convert defeated small foes into temporary forest allies!
+    // Friendship charm chance: convert player-defeated small foes into temporary forest allies!
     const charmChance = Math.min(0.42, this.stats.friendship * 0.004);
     if (
+      !byEnvironment &&
       !isSpecial &&
       charmChance > 0 &&
       this.allies.length < 9 &&
@@ -4183,6 +4415,7 @@ export class CrabEvoGame {
     if (this.hunter.active) {
       if (hasBoss || this.currentBiome !== 'forest') {
         this.hunter.active = false;
+        this.hunterTargetEnemyId = null;
         this.hunterNextTimer = 32;
         this.hunterOmenAnnounced = false;
         this.spawnFloat(
@@ -4195,6 +4428,7 @@ export class CrabEvoGame {
         this.hunter.life -= dt;
         if (this.hunter.life <= 0) {
           this.hunter.active = false;
+          this.hunterTargetEnemyId = null;
           this.hunterNextTimer = 38 + Math.random() * 14;
           this.hunterOmenAnnounced = false;
           this.spawnFloat(this.playerX, this.playerY - 38, '🎯 獵人結束巡邏離開森林', '#cbd5e1');
@@ -4240,35 +4474,71 @@ export class CrabEvoGame {
               this.spawnFloat(this.hunter.x, this.hunter.y - 24, '🪤 設下捕獸夾', '#f87171');
             }
 
-            // Transition to Sniper Aim when in range and player is NOT stealthed
+            // Transition to Sniper Aim: targets player if visible, or shoots wild monsters if player hides or beast approaches
             this.hunter.stateTimer -= dt;
-            if (this.hunter.stateTimer <= 0 && dist <= 390 && this.stealthTimer <= 0) {
-              this.hunter.state = 'aim';
-              this.hunter.aimDuration = 1.35;
-              this.hunter.stateTimer = 1.35;
-              this.hunter.aimLocked = false;
-              this.hunter.aimAngle = angleToPlayer;
-              this.hunter.vx = 0;
-              this.hunter.vy = 0;
-              this.spawnFloat(
-                this.playerX,
-                this.playerY - 40,
-                '🎯 獵人架槍鎖定！快閃避或進草叢',
-                '#ef4444',
-              );
+            if (this.hunter.stateTimer <= 0) {
+              const nearestBeast = this.findNearestEnemy(350, this.hunter.x, this.hunter.y);
+              const beastDist = nearestBeast
+                ? Math.hypot(nearestBeast.x - this.hunter.x, nearestBeast.y - this.hunter.y)
+                : Infinity;
+              const playerVisible = this.stealthTimer <= 0 && !this.inBush && dist <= 390;
+
+              if (playerVisible && beastDist > 135) {
+                this.hunterTargetEnemyId = null;
+                this.hunter.state = 'aim';
+                this.hunter.aimDuration = 1.35;
+                this.hunter.stateTimer = 1.35;
+                this.hunter.aimLocked = false;
+                this.hunter.aimAngle = angleToPlayer;
+                this.hunter.vx = 0;
+                this.hunter.vy = 0;
+                this.spawnFloat(
+                  this.playerX,
+                  this.playerY - 40,
+                  '🎯 獵人架槍鎖定！快閃避或進草叢',
+                  '#ef4444',
+                );
+              } else if (nearestBeast) {
+                this.hunterTargetEnemyId = nearestBeast.id;
+                this.hunter.state = 'aim';
+                this.hunter.aimDuration = 1.15;
+                this.hunter.stateTimer = 1.15;
+                this.hunter.aimLocked = false;
+                this.hunter.aimAngle = Math.atan2(
+                  nearestBeast.y - this.hunter.y,
+                  nearestBeast.x - this.hunter.x,
+                );
+                this.hunter.vx = 0;
+                this.hunter.vy = 0;
+                this.spawnFloat(this.hunter.x, this.hunter.y - 26, '🎯 獵人瞄準野怪！', '#fca5a5');
+              }
             }
           } else if (this.hunter.state === 'aim') {
-            // Entering stealth immediately breaks Hunter's aim lock!
-            if (this.stealthTimer > 0) {
+            const targetEnemy =
+              this.hunterTargetEnemyId !== null
+                ? this.enemies.find((e) => e.id === this.hunterTargetEnemyId) ?? null
+                : null;
+
+            if (this.hunterTargetEnemyId !== null && !targetEnemy) {
+              // Targeted wild beast died before shot fired -> quickly resume patrol
+              this.hunterTargetEnemyId = null;
               this.hunter.state = 'patrol';
-              this.hunter.stateTimer = 2.6;
+              this.hunter.stateTimer = 0.8;
+              this.hunter.aimLocked = false;
+            } else if (this.hunterTargetEnemyId === null && (this.stealthTimer > 0 || this.inBush)) {
+              // Entering stealth / hiding in bush immediately breaks Hunter's aim lock on player!
+              this.hunter.state = 'patrol';
+              this.hunter.stateTimer = 2.2;
               this.hunter.aimLocked = false;
               this.spawnFloat(this.playerX, this.playerY - 36, '🌿 隱匿脫離獵人鎖定！', '#86efac');
             } else {
+              const desiredAngle = targetEnemy
+                ? Math.atan2(targetEnemy.y - this.hunter.y, targetEnemy.x - this.hunter.x)
+                : angleToPlayer;
               this.hunter.stateTimer -= dt;
               if (this.hunter.stateTimer > 0.35) {
-                // Track player smoothly until final 0.35s sidestep window
-                let diffAng = angleToPlayer - this.hunter.aimAngle;
+                // Track target smoothly until final 0.35s sidestep window
+                let diffAng = desiredAngle - this.hunter.aimAngle;
                 while (diffAng > Math.PI) diffAng -= Math.PI * 2;
                 while (diffAng < -Math.PI) diffAng += Math.PI * 2;
                 this.hunter.aimAngle += Math.max(-3.4 * dt, Math.min(3.4 * dt, diffAng));
@@ -4277,7 +4547,7 @@ export class CrabEvoGame {
               }
 
               if (this.hunter.stateTimer <= 0) {
-                // Fire high-velocity pure-negative rifle slug
+                // Fire high-velocity rifle slug (hits both player & wild monsters!)
                 const shotAng = this.hunter.aimAngle;
                 const shotDmg = Math.max(
                   22,
@@ -4309,6 +4579,7 @@ export class CrabEvoGame {
                   4.5,
                   0.25,
                 );
+                this.hunterTargetEnemyId = null;
                 this.hunter.state = 'reload';
                 this.hunter.stateTimer = 1.75;
                 this.hunter.aimLocked = false;
@@ -4353,6 +4624,7 @@ export class CrabEvoGame {
           trapCooldown: 2.0,
           walkCycle: 0,
         };
+        this.hunterTargetEnemyId = null;
         this.hunterOmenAnnounced = false;
         this.spawnFloat(
           this.playerX,
@@ -4387,7 +4659,7 @@ export class CrabEvoGame {
       }
     }
 
-    // 2. Bear Traps: Player ground trigger & Wild Animal ecological trigger (Zero XP!)
+    // 2. Bear Traps: Player ground trigger & Wild Animal trigger (wild mob deaths drop XP!)
     for (let i = this.bearTraps.length - 1; i >= 0; i--) {
       const trap = this.bearTraps[i];
       trap.life -= dt;
@@ -4416,7 +4688,7 @@ export class CrabEvoGame {
         }
       }
 
-      // Ecological detail: wild non-boss animals can also step on bear traps (consumes trap, zero player XP!)
+      // Wild animals suffer snare + heavy damage from bear traps and drop XP if killed!
       for (let j = this.enemies.length - 1; j >= 0; j--) {
         const e = this.enemies[j];
         if (e.kind === 'boss' || e.kind === 'ice-guardian' || e.kind === 'fire-guardian') {
@@ -4426,15 +4698,16 @@ export class CrabEvoGame {
         if (eDist <= trap.radius + e.radius * 0.7) {
           trap.armed = false;
           this.bearTraps.splice(i, 1);
-          const eDmg = Math.max(24, Math.round(e.maxHp * 0.48));
+          const eDmg = Math.max(24, Math.round(e.maxHp * 0.52));
           e.hp -= eDmg;
           e.hitFlash = 0.25;
+          e.snareTimer = Math.max(e.snareTimer ?? 0, 1.6);
           e.aggroLostTimer = Math.max(e.aggroLostTimer, 2.0);
           if (e.sleepTimer) e.sleepTimer = 0;
           this.particles.emitBurst(trap.x, trap.y, '#cbd5e1', 12, 40, 140, 2, 4, 0.3);
-          this.spawnFloat(e.x, e.y - 18, '🪤 野怪誤踩捕獸夾！', '#cbd5e1');
+          this.spawnFloat(e.x, e.y - 18, `🪤 野怪中夾定身 -${eDmg}`, '#cbd5e1');
           if (e.hp <= 0) {
-            // Direct removal with zero XP gems and zero kill credit (pure ecological hazard)
+            this.handleEnemyKilled(e, true);
             this.enemies.splice(j, 1);
           }
           break;
@@ -4520,22 +4793,21 @@ export class CrabEvoGame {
             this.applyPureNegativeHazardDamage(shockDmg, '⚡ 遭到雷擊（麻痺0.45s）');
           }
 
-          // Impartial wilderness hazard: wild monsters inside the lightning blast are scorched too
+          // Impartial wilderness hazard: wild monsters are shocked, briefly paralyzed & drop XP if slain!
           for (let j = this.enemies.length - 1; j >= 0; j--) {
             const e = this.enemies[j];
             if (Math.hypot(e.x - s.x, e.y - s.y) <= s.radius + e.radius) {
               const eDmg =
-                e.kind === 'boss' ? 180 : Math.max(28, Math.round(e.maxHp * 0.48));
+                e.kind === 'boss' ? 180 : Math.max(28, Math.round(e.maxHp * 0.52));
               e.hp -= eDmg;
               e.hitFlash = 1;
+              if (e.kind !== 'boss') {
+                e.stunTimer = Math.max(e.stunTimer ?? 0, 0.6);
+              }
               if (e.sleepTimer) e.sleepTimer = 0;
               this.spawnFloat(e.x, e.y - 18, `⚡ 雷擊 -${eDmg}`, '#7dd3fc');
-              const isSpecial =
-                e.kind === 'boss' ||
-                e.kind === 'ice-guardian' ||
-                e.kind === 'fire-guardian' ||
-                e.kind === 'elite-venom';
-              if (e.hp <= 0 && !isSpecial) {
+              if (e.hp <= 0) {
+                this.handleEnemyKilled(e, true);
                 this.enemies.splice(j, 1);
               }
             }

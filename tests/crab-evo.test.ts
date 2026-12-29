@@ -1073,4 +1073,54 @@ describe('Forest King World & Game Guide', () => {
     expect(renderPlaytestHudHtml(mockSummary, 'zh-TW', true, false)).toContain('id="pt-lightning"');
     expect(renderSkillLabHtml(mockSummary, 'zh-TW', 'env', false)).toContain('id="lab-act-lightning"');
   });
+
+  it('applies cold/heat climate effects to wild enemies with guardian immunities and scales Forest ally XP gather radius', async () => {
+    const { computeEnemyClimateEffects, computeForestAllyGatherRadius } = await import(
+      '../src/games/crab-evo/evolution'
+    );
+    const { renderForestKingGuideHtml } = await import('../src/games/crab-evo/guide');
+
+    // 1. Wild monsters suffer cold slow/chill, heat stun, and extreme HP drain
+    const normalFx = computeEnemyClimateEffects('mite', 'normal');
+    expect(normalFx).toEqual({ speedMult: 1, chillChance: 0, stunChance: 0, drainRatioPerSec: 0 });
+
+    const coldFx = computeEnemyClimateEffects('mite', 'cold');
+    expect(coldFx.speedMult).toBeLessThan(1);
+    expect(coldFx.chillChance).toBeGreaterThan(0);
+
+    const extColdFx = computeEnemyClimateEffects('mite', 'extreme-cold');
+    expect(extColdFx.speedMult).toBeLessThan(coldFx.speedMult);
+    expect(extColdFx.drainRatioPerSec).toBeGreaterThan(0);
+
+    const heatFx = computeEnemyClimateEffects('hornet', 'heat');
+    expect(heatFx.stunChance).toBeGreaterThan(0);
+
+    const extHeatFx = computeEnemyClimateEffects('hornet', 'extreme-heat');
+    expect(extHeatFx.stunChance).toBeGreaterThan(heatFx.stunChance);
+    expect(extHeatFx.drainRatioPerSec).toBeGreaterThan(0);
+
+    // 2. Elemental guardians are immune to their native climate, and Bosses resist heatstroke stun
+    expect(computeEnemyClimateEffects('ice-guardian', 'extreme-cold').drainRatioPerSec).toBe(0);
+    expect(computeEnemyClimateEffects('ice-guardian', 'extreme-heat').drainRatioPerSec).toBeGreaterThan(0);
+    expect(computeEnemyClimateEffects('fire-guardian', 'extreme-heat').drainRatioPerSec).toBe(0);
+    expect(computeEnemyClimateEffects('fire-guardian', 'extreme-cold').drainRatioPerSec).toBeGreaterThan(0);
+
+    const bossHeatFx = computeEnemyClimateEffects('boss', 'extreme-heat');
+    expect(bossHeatFx.stunChance).toBe(0);
+    expect(bossHeatFx.drainRatioPerSec).toBeGreaterThan(0);
+    expect(bossHeatFx.drainRatioPerSec).toBeLessThan(extHeatFx.drainRatioPerSec);
+
+    // 3. Forest ally/tamed-beast XP gather radius scales with Forest investment & frenzy
+    const r0 = computeForestAllyGatherRadius(0, false);
+    const r20 = computeForestAllyGatherRadius(20, false);
+    const r20Frenzy = computeForestAllyGatherRadius(20, true);
+    expect(r0).toBeGreaterThanOrEqual(200);
+    expect(r20).toBeGreaterThan(r0);
+    expect(r20Frenzy).toBeGreaterThan(r20);
+
+    // 4. Guide documents universal mob hazards + XP drops and Forest ally/skill XP gathering
+    const zh = renderForestKingGuideHtml('zh-TW');
+    expect(zh).toContain('野怪與角色同樣會受冷熱緩速、中暑與極端扣血影響');
+    expect(zh).toContain('主動協助採集經驗值');
+  });
 });

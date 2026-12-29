@@ -2,6 +2,7 @@ import type {
   CoreStatId,
   CrabStats,
   CreatureForm,
+  EnemyKind,
   EvoCard,
   EvoPath,
   SynergyId,
@@ -911,6 +912,64 @@ export function computeForestBushEvadeXp(nearbyHostiles: number, forestPathPts =
   const threatFactor = Math.min(4, nearbyHostiles);
   const scale = 1 + Math.min(0.9, Math.max(0, forestPathPts) * 0.02);
   return Math.max(4, Math.round((5 + threatFactor * 2.5) * scale));
+}
+
+/**
+ * Computes climate impact on wild enemies mirroring player cold/heat rules:
+ * - Ice Guardian is naturally immune to Cold/Extreme Cold; Fire Guardian is immune to Heat/Extreme Heat.
+ * - Bosses resist heatstroke stun and suffer milder extreme HP drain so storms aid but don't cheese bosses.
+ */
+export function computeEnemyClimateEffects(
+  kind: EnemyKind,
+  weather: WeatherKind,
+): {
+  speedMult: number;
+  chillChance: number;
+  stunChance: number;
+  drainRatioPerSec: number;
+} {
+  if (weather === 'normal') {
+    return { speedMult: 1, chillChance: 0, stunChance: 0, drainRatioPerSec: 0 };
+  }
+  const isCold = weather === 'cold' || weather === 'extreme-cold';
+  const isHeat = weather === 'heat' || weather === 'extreme-heat';
+  if (isCold && kind === 'ice-guardian') {
+    return { speedMult: 1, chillChance: 0, stunChance: 0, drainRatioPerSec: 0 };
+  }
+  if (isHeat && kind === 'fire-guardian') {
+    return { speedMult: 1, chillChance: 0, stunChance: 0, drainRatioPerSec: 0 };
+  }
+  const isBoss = kind === 'boss';
+  if (weather === 'cold') {
+    return { speedMult: isBoss ? 0.9 : 0.82, chillChance: isBoss ? 0.14 : 0.36, stunChance: 0, drainRatioPerSec: 0 };
+  }
+  if (weather === 'extreme-cold') {
+    return {
+      speedMult: isBoss ? 0.82 : 0.7,
+      chillChance: isBoss ? 0.24 : 0.6,
+      stunChance: 0,
+      drainRatioPerSec: isBoss ? 0.008 : 0.036,
+    };
+  }
+  if (weather === 'heat') {
+    return { speedMult: 1, chillChance: 0, stunChance: isBoss ? 0 : 0.24, drainRatioPerSec: 0 };
+  }
+  // extreme-heat
+  return {
+    speedMult: 1,
+    chillChance: 0,
+    stunChance: isBoss ? 0 : 0.45,
+    drainRatioPerSec: isBoss ? 0.008 : 0.038,
+  };
+}
+
+/**
+ * Computes XP gem gather scan radius for summoned forest spirits & tamed beasts.
+ * Scales with Forest path investment and expands further during Ally Frenzy.
+ */
+export function computeForestAllyGatherRadius(forestPathPts: number, isFrenzy = false): number {
+  const base = 210 + Math.min(130, Math.max(0, forestPathPts) * 3.5);
+  return Math.round(isFrenzy ? base + 70 : base);
 }
 
 /**
