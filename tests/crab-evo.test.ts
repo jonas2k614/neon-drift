@@ -804,4 +804,25 @@ describe('Forest King World & Game Guide', () => {
     expect(envHtml).toContain('id="lab-act-wave"');
     expect(envHtml).toContain('無敵：開');
   });
+
+  it('widens base daytime vision clarity and expands Pincer Slam fan cone with player level', async () => {
+    const { computePincerSlamCone, computeVisionClarity } = await import(
+      '../src/games/crab-evo/evolution'
+    );
+
+    const baseDay = computeVisionClarity(0, false, 0);
+    const baseNight = computeVisionClarity(0, false, 1);
+    expect(baseDay.clearRadius).toBeGreaterThanOrEqual(170);
+    expect(baseDay.fogAlpha).toBeLessThanOrEqual(0.6);
+    expect(baseNight.clearRadius).toBeLessThan(baseDay.clearRadius * 0.7);
+    expect(baseNight.fogAlpha).toBeGreaterThan(baseDay.fogAlpha + 0.2);
+
+    const coneLv1 = computePincerSlamCone(1, 56, 10, false);
+    const coneLv10 = computePincerSlamCone(10, 56, 10, false);
+    const coneApex = computePincerSlamCone(10, 56, 30, true);
+    expect(coneLv10.radius).toBeGreaterThan(coneLv1.radius);
+    expect(coneLv10.halfAngle).toBeGreaterThan(coneLv1.halfAngle);
+    expect(coneApex.radius).toBeGreaterThan(coneLv10.radius);
+    expect(coneApex.halfAngle).toBeGreaterThan(coneLv10.halfAngle);
+  });
 });

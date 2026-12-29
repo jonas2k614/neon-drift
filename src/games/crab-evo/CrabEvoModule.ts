@@ -232,6 +232,9 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       s.chillSlowTimer > 0 ? `<span class="badge badge-nature" style="color:#7dd3fc;border-color:#38bdf8;">🥶 緩速</span>` : '',
       s.overdriveStacks > 0 ? `<span class="badge badge-nature" style="color:#fda4af;border-color:#f43f5e;">超限 x${s.overdriveStacks}</span>` : '',
       s.barrierShield > 0 ? `<span class="badge badge-nature" style="color:#fde68a;border-color:#fbbf24;">🛡️ ${s.barrierShield}</span>` : '',
+      (s.crimsonMawTimer ?? 0) > 0
+        ? `<span class="badge badge-nature" style="color:#fda4af;border-color:#e11d48;">🩸 吸血+${Math.round((s.crimsonMawLifestealBonus ?? 0) * 100)}% ${(s.crimsonMawTimer ?? 0).toFixed(1)}s</span>`
+        : '',
       s.frenzyTimer > 0 ? `<span class="badge badge-nature" style="color:#fed7aa;border-color:#fb923c;">飽食+30%</span>` : '',
       s.flightTimer > 0 ? `<span class="badge badge-nature" style="color:#bae6fd;border-color:#38bdf8;">飛空 ${s.flightTimer.toFixed(1)}s</span>` : '',
       s.ambushStacks > 0 ? `<span class="badge badge-nature" style="color:#d9f99d;border-color:#84cc16;">伏擊</span>` : '',

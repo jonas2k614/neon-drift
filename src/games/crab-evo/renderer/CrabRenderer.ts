@@ -1015,20 +1015,24 @@ export class CrabRenderer {
   }
 
   private renderEnvOrgans(ctx: CanvasRenderingContext2D, stats: CrabStats, t: number): void {
-    // 1. Thick Fur (Cold Adapt >= 25: fluffy snow-white winter ruff; >= 75: frost-crystal blue trim)
+    // 1. Thick Fur (Cold Adapt >= 25: soft translucent downy fur collar; >= 75: subtle frost-tinted sheen)
     if (stats.coldAdapt >= 25) {
       const isMax = stats.coldAdapt >= 75;
       ctx.save();
-      ctx.fillStyle = isMax ? '#e0f2fe' : '#f8fafc';
-      ctx.strokeStyle = isMax ? '#38bdf8' : CHIBI_INK;
-      ctx.lineWidth = 1.7;
-      for (const px of [-12, -6, 0, 6, 12]) {
-        const py = 10.5 + Math.abs(px) * 0.1;
-        ctx.beginPath();
-        ctx.arc(px, py, isMax ? 4.8 : 4.1, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
+      ctx.fillStyle = isMax ? 'rgba(224, 242, 254, 0.42)' : 'rgba(248, 250, 252, 0.3)';
+      ctx.strokeStyle = isMax ? 'rgba(125, 211, 252, 0.45)' : 'rgba(226, 232, 240, 0.36)';
+      ctx.lineWidth = 1.05;
+      ctx.lineJoin = 'round';
+      // Smooth continuous wispy fur collar hugging lower neck (no bold pearl-like circles)
+      ctx.beginPath();
+      ctx.moveTo(-13.5, 8.2);
+      ctx.quadraticCurveTo(-9, 13.8, -4.5, 11.2);
+      ctx.quadraticCurveTo(0, 15.2, 4.5, 11.2);
+      ctx.quadraticCurveTo(9, 13.8, 13.5, 8.2);
+      ctx.quadraticCurveTo(0, 10.6, -13.5, 8.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
       ctx.restore();
     }
 

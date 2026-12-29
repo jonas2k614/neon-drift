@@ -177,6 +177,9 @@ export interface Projectile {
   canSplit?: boolean; // 30pt Attack Range Apex split spines
   homing?: boolean; // Long-range auto-tracking needles
   isHunterHazard?: boolean; // Pure-negative Hunter rifle round (no dodge/graze/temper XP)
+  isSlashWave?: boolean; // Linear crescent slash wave (狂爪連斬)
+  critHit?: boolean; // Forces crit styling & bonus hit feel
+  hitEnemyIds?: number[]; // Prevents a single piercing slash wave from multi-hitting the same target every frame
 }
 
 export interface XpGem {
@@ -203,6 +206,7 @@ export interface SlashEffect {
   maxLife: number;
   color: string;
   fullCircle?: boolean;
+  coneHalfAngle?: number;
 }
 
 export interface Afterimage {
@@ -398,6 +402,8 @@ export interface CrabRunSummary {
   hunterState?: HunterState;
   trapSnareTimer?: number;
   bearTrapCount?: number;
+  crimsonMawTimer?: number;
+  crimsonMawLifestealBonus?: number;
   lastUpgrade?: UpgradeEvolutionSnapshot | null;
 }
 

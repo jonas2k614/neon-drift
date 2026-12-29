@@ -275,8 +275,8 @@ export const ENV_ORGAN_VISUALS: EnvOrganVisualSpec[] = [
     id: 'fur',
     nameZh: '厚實毛皮',
     nameEn: 'Thick Fur',
-    visualCueZh: '頸肩白色雪絨圍領（達 75 升級為冰晶絨毛披肩）',
-    visualCueEn: 'White winter fur ruff around shoulders (frost-crystal trim at 75)',
+    visualCueZh: '頸間柔和半透明雪絨毛領（達 75 透出淡冰晶光澤）',
+    visualCueEn: 'Soft translucent winter fur collar (subtle frost sheen at 75)',
   },
   {
     id: 'sweat',

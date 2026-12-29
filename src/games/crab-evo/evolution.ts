@@ -597,7 +597,7 @@ export function computeNightFactor(survivalTime: number): number {
 
 /**
  * Returns visual clarity parameters (clear sight radius in px and edge mist opacity).
- * Initial vision (0) starts narrow & misty; nightFactor further shrinks clear sight.
+ * Daytime starts comfortably wide while nightFactor shrinks clear sight & darkens fog.
  */
 export function computeVisionClarity(
   vision: number,
@@ -606,12 +606,32 @@ export function computeVisionClarity(
 ): { clearRadius: number; fogAlpha: number } {
   const clamped = Math.max(0, Math.min(100, vision));
   const night = Math.max(0, Math.min(1, nightFactor));
-  const dayRadius = 104 + clamped * 3.8 + (isFlying ? 130 : 0);
-  const clearRadius = Math.max(74, Math.round(dayRadius * (1 - 0.34 * night)));
-  const fogAlpha = Number(
-    Math.min(0.92, Math.max(0.08, 0.84 - clamped * 0.0072 + 0.1 * night)).toFixed(3),
-  );
+  const dayRadius = 178 + clamped * 3.4 + (isFlying ? 130 : 0);
+  const clearRadius = Math.max(92, Math.round(dayRadius * (1 - 0.44 * night)));
+  const dayFog = Math.max(0.06, 0.56 - clamped * 0.0048);
+  const fogAlpha = Number(Math.min(0.92, dayFog + 0.32 * night).toFixed(3));
   return { clearRadius, fogAlpha };
+}
+
+/**
+ * Computes fan-shaped Pincer Slam (巨鉗裂地) radius and half-angle (radians),
+ * scaling visibly with player level and stat/apex tier.
+ */
+export function computePincerSlamCone(
+  level: number,
+  attackRange: number,
+  statPts: number,
+  isApex: boolean,
+): { radius: number; halfAngle: number } {
+  const lvlSteps = Math.max(0, level - 1);
+  const radius = Math.min(
+    360,
+    Math.round(attackRange * (isApex ? 2.15 : 1.75) + lvlSteps * 11 + Math.min(35, statPts * 0.7)),
+  );
+  const halfAngle = Number(
+    Math.min(Math.PI * 0.68, 0.62 + lvlSteps * 0.032 + (isApex ? 0.14 : 0)).toFixed(3),
+  );
+  return { radius, halfAngle };
 }
 
 /**

@@ -25,6 +25,7 @@ import {
   computeOverdriveDamageMult,
   computeOwlCaptureChance,
   computePermanentAllyCap,
+  computePincerSlamCone,
   computeThornsDamage,
   computeWeatherForecastLead,
   computeWeatherPenaltyFactor,
@@ -192,6 +193,13 @@ export class CrabEvoGame {
   private skillCooldown = 0;
   private secondarySkillCooldown = 0;
   private mirageFrenzyTimer = 0;
+  private crimsonMawTimer = 0;
+  private crimsonMawLifestealBonus = 0;
+  private clawWaveRemaining = 0;
+  private clawWaveTimer = 0;
+  private clawWaveAngle = 0;
+  private clawWaveDamage = 0;
+  private clawWaveApex = false;
 
   // Organ / Synergy trackers
   private venomStormDist = 0;
@@ -359,6 +367,13 @@ export class CrabEvoGame {
     this.skillCooldown = 0;
     this.secondarySkillCooldown = 0;
     this.mirageFrenzyTimer = 0;
+    this.crimsonMawTimer = 0;
+    this.crimsonMawLifestealBonus = 0;
+    this.clawWaveRemaining = 0;
+    this.clawWaveTimer = 0;
+    this.clawWaveAngle = 0;
+    this.clawWaveDamage = 0;
+    this.clawWaveApex = false;
     this.hitInvuln = 0;
     this.dashTimer = 0;
     this.venomStormDist = 0;
@@ -845,7 +860,7 @@ export class CrabEvoGame {
     const statPts = this.stats.statPoints[statId];
     this.audio.playSkill();
 
-    if (hasSynergy(this.stats, 'mantis-raid')) {
+    if (hasSynergy(this.stats, 'mantis-raid') && statId !== 'crit' && statId !== 'lifesteal') {
       this.dashTimer = Math.max(this.dashTimer, 0.22);
       this.dashVx = Math.cos(this.facingAngle) * 520;
       this.dashVy = Math.sin(this.facingAngle) * 520;
@@ -854,124 +869,156 @@ export class CrabEvoGame {
     switch (statId) {
       // === 攻線 (Offense) ===
       case 'attack': {
-        // 巨鉗裂地 (Titan Pincer Slam)
-        const radius = this.stats.attackRange * (isApex ? 2.35 : 1.95) + Math.min(45, statPts);
+        // 巨鉗裂地 (Titan Pincer Slam): Fan/cone cleave that expands with player level!
+        const cone = computePincerSlamCone(this.level, this.stats.attackRange, statPts, isApex);
+        const nearest = this.findNearestEnemy(cone.radius + 90);
+        const ang = nearest
+          ? Math.atan2(nearest.y - this.playerY, nearest.x - this.playerX)
+          : this.facingAngle;
+        this.facingAngle = ang;
         const dmg = Math.round(
-          this.stats.attack * 2.5 * power * computeMantisMeleeBonus(this.stats),
+          this.stats.attack * 2.55 * power * computeMantisMeleeBonus(this.stats),
         );
         this.slashes.push({
           x: this.playerX,
           y: this.playerY,
-          angle: 0,
-          radius,
-          life: 0.34,
-          maxLife: 0.34,
-          color: isApex ? '#fbbf24' : PATH_COLORS.offense,
-          fullCircle: true,
-        });
-        this.particles.emitBurst(this.playerX, this.playerY, '#e05a47', isApex ? 34 : 24, 90, 290, 3, 6, 0.45);
-        this.shakeTimer = 0.24;
-        for (const e of this.enemies) {
-          if (Math.hypot(e.x - this.playerX, e.y - this.playerY) <= radius + e.radius) {
-            this.damageEnemy(e, dmg, true);
-            const ang = Math.atan2(e.y - this.playerY, e.x - this.playerX);
-            const push = e.kind === 'boss' ? 20 : 72;
-            e.x += Math.cos(ang) * push;
-            e.y += Math.sin(ang) * push;
-          }
-        }
-        if (hasSynergy(this.stats, 'heavy-beetle')) {
-          this.fortressTimer = Math.max(this.fortressTimer, 3.0);
-          this.spawnFloat(this.playerX, this.playerY - 30, '反傷護盾 3s', '#fbbf24');
-        }
-        break;
-      }
-      case 'lifesteal': {
-        // 血顎噬咬 (Crimson Maw Bite)
-        const nearest = this.findNearestEnemy(260);
-        const ang = nearest
-          ? Math.atan2(nearest.y - this.playerY, nearest.x - this.playerX)
-          : this.facingAngle;
-        const range = this.stats.attackRange * (isApex ? 2.25 : 1.85) + Math.min(35, statPts);
-        const dmg = Math.round(this.stats.attack * 2.2 * power);
-        this.slashes.push({
-          x: this.playerX,
-          y: this.playerY,
           angle: ang,
-          radius: range,
-          life: 0.28,
-          maxLife: 0.28,
-          color: '#dc2626',
+          radius: cone.radius,
+          life: 0.36,
+          maxLife: 0.36,
+          color: isApex ? '#fbbf24' : PATH_COLORS.offense,
+          coneHalfAngle: cone.halfAngle,
         });
-        this.particles.emitBurst(this.playerX, this.playerY, '#dc2626', 22, 70, 240, 3, 5.5, 0.4);
-        let totalDealt = 0;
+        for (let i = 0; i < (isApex ? 18 : 12); i++) {
+          const pa = ang + (Math.random() - 0.5) * cone.halfAngle * 2;
+          const dist = cone.radius * (0.35 + Math.random() * 0.65);
+          this.particles.emitBurst(
+            this.playerX + Math.cos(pa) * dist,
+            this.playerY + Math.sin(pa) * dist,
+            isApex ? '#fbbf24' : '#e05a47',
+            2,
+            40,
+            130,
+            2.5,
+            5,
+            0.35,
+          );
+        }
+        this.shakeTimer = 0.24;
         for (const e of this.enemies) {
           const dx = e.x - this.playerX;
           const dy = e.y - this.playerY;
           const dist = Math.hypot(dx, dy);
-          if (dist > range + e.radius) continue;
+          if (dist > cone.radius + e.radius) continue;
           let diff = Math.abs(Math.atan2(dy, dx) - ang);
           if (diff > Math.PI) diff = Math.PI * 2 - diff;
-          if (diff <= 1.25) {
+          if (diff <= cone.halfAngle + 0.08 || dist <= 26 + e.radius) {
             this.damageEnemy(e, dmg, true);
-            totalDealt += dmg;
+            const pushAng = Math.atan2(dy, dx);
+            const push = e.kind === 'boss' ? 20 : 78;
+            e.x += Math.cos(pushAng) * push;
+            e.y += Math.sin(pushAng) * push;
           }
         }
-        const healCap = Math.round(this.stats.maxHp * Math.min(0.55, 0.35 + statPts * 0.005));
-        const healAmt = Math.min(healCap, Math.round(totalDealt * 0.45));
-        if (healAmt > 0) {
-          const missing = this.stats.maxHp - this.stats.hp;
-          this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + healAmt);
-          const overflow = Math.max(0, healAmt - missing);
-          if (overflow > 0) {
-            this.barrierShield = Math.min(
-              Math.round(this.stats.maxHp * 0.4),
-              this.barrierShield + Math.round(overflow * 0.7),
-            );
-          }
-          this.spawnFloat(this.playerX, this.playerY - 28, `血顎噬咬 +${healAmt}`, '#f87171');
+        this.spawnFloat(
+          this.playerX,
+          this.playerY - 34,
+          `巨鉗裂地（扇形 Lv.${this.level}）`,
+          isApex ? '#fde047' : '#fca5a5',
+        );
+        if (hasSynergy(this.stats, 'heavy-beetle')) {
+          this.fortressTimer = Math.max(this.fortressTimer, 3.0);
+          this.spawnFloat(this.playerX, this.playerY - 48, '反傷護盾 3s', '#fbbf24');
         }
         break;
       }
-      case 'crit': {
-        // 狂爪連斬 (Feral Claw Flurry)
-        const targetCount = Math.min(10, 5 + Math.floor(statPts / 10) + (isApex ? 2 : 0));
-        const targets = [...this.enemies]
-          .sort(
-            (a, b) =>
-              Math.hypot(a.x - this.playerX, a.y - this.playerY) -
-              Math.hypot(b.x - this.playerX, b.y - this.playerY),
-          )
-          .slice(0, targetCount);
-        const dmg = Math.round(this.stats.attack * 2.0 * power);
+      case 'lifesteal': {
+        // 血顎噬咬 (Crimson Maw): Dash toward nearest enemy to bite & boost lifesteal!
+        const nearest = this.findNearestEnemy(380);
+        const ang = nearest
+          ? Math.atan2(nearest.y - this.playerY, nearest.x - this.playerX)
+          : this.facingAngle;
+        this.facingAngle = ang;
+        const lungeDist = nearest
+          ? Math.min(240, Math.max(24, Math.hypot(nearest.x - this.playerX, nearest.y - this.playerY) - nearest.radius - 10))
+          : 120;
+        const dashDur = 0.16;
+        this.dashTimer = dashDur;
+        this.dashVx = (Math.cos(ang) * lungeDist) / dashDur;
+        this.dashVy = (Math.sin(ang) * lungeDist) / dashDur;
+        this.hitInvuln = Math.max(this.hitInvuln, 0.32);
+
+        // Emit crimson dash afterimage trail
+        this.afterimages.push({
+          x: this.playerX,
+          y: this.playerY,
+          life: 0.28,
+          maxLife: 0.28,
+          color: '#dc2626',
+          flying: this.flightTimer > 0,
+        });
+
+        // Activate temporary Lifesteal Boost buff window BEFORE bite damage lands
+        const buffDur = isApex ? 5.0 : 4.0;
+        const bonusRate = Number(Math.min(0.45, (isApex ? 0.26 : 0.18) + statPts * 0.004).toFixed(2));
+        this.crimsonMawTimer = Math.max(this.crimsonMawTimer, buffDur);
+        this.crimsonMawLifestealBonus = Math.max(this.crimsonMawLifestealBonus, bonusRate);
+
+        const biteX = this.playerX + Math.cos(ang) * lungeDist;
+        const biteY = this.playerY + Math.sin(ang) * lungeDist;
+        const biteRadius = (isApex ? 96 : 78) + Math.min(26, statPts * 0.6);
+        const dmg = Math.round(this.stats.attack * 2.35 * power);
+
+        this.slashes.push({
+          x: biteX,
+          y: biteY,
+          angle: ang,
+          radius: biteRadius,
+          life: 0.28,
+          maxLife: 0.28,
+          color: '#dc2626',
+        });
+        this.particles.emitBurst(biteX, biteY, '#dc2626', 24, 70, 240, 3, 5.5, 0.42);
         this.shakeTimer = 0.18;
-        if (targets.length === 0) {
-          this.slashes.push({
-            x: this.playerX,
-            y: this.playerY,
-            angle: this.facingAngle,
-            radius: this.stats.attackRange * 1.4,
-            life: 0.24,
-            maxLife: 0.24,
-            color: '#fb7185',
-          });
-        } else {
-          for (const t of targets) {
-            const ang = Math.atan2(t.y - this.playerY, t.x - this.playerX);
-            this.slashes.push({
-              x: t.x,
-              y: t.y,
-              angle: ang,
-              radius: 36,
-              life: 0.24,
-              maxLife: 0.24,
-              color: '#fb7185',
-            });
-            t.vulnerableTimer = Math.max(t.vulnerableTimer, 3.0);
-            this.damageEnemy(t, dmg, true);
+
+        for (const e of this.enemies) {
+          if (Math.hypot(e.x - biteX, e.y - biteY) <= biteRadius + e.radius) {
+            this.damageEnemy(e, dmg, true);
           }
-          this.spawnFloat(this.playerX, this.playerY - 28, '狂爪連斬！', '#fb7185');
         }
+        this.spawnFloat(
+          biteX,
+          biteY - 30,
+          `🩸 血顎突咬！吸血+${Math.round(bonusRate * 100)}% (${buffDur.toFixed(0)}s)`,
+          '#f87171',
+        );
+        break;
+      }
+      case 'crit': {
+        // 狂爪連斬 (Feral Claw Flurry): Stay stationary and fire linear crescent slash waves!
+        this.dashTimer = 0;
+        const nearest = this.findNearestEnemy(480);
+        const ang = nearest
+          ? Math.atan2(nearest.y - this.playerY, nearest.x - this.playerX)
+          : this.facingAngle;
+        this.facingAngle = ang;
+        const waveCount = 3 + (statPts >= 15 ? 1 : 0) + (isApex ? 2 : 0);
+        this.clawWaveRemaining = waveCount;
+        this.clawWaveTimer = 0;
+        this.clawWaveAngle = ang;
+        this.clawWaveDamage = Math.round(this.stats.attack * 1.4 * power);
+        this.clawWaveApex = isApex;
+        this.shakeTimer = 0.16;
+        // Fire first wave immediately while stationary
+        this.spawnClawSlashWave();
+        this.clawWaveRemaining = Math.max(0, this.clawWaveRemaining - 1);
+        this.clawWaveTimer = 0.08;
+        this.spawnFloat(
+          this.playerX,
+          this.playerY - 30,
+          `狂爪連斬×${waveCount}！`,
+          isApex ? '#fde047' : '#fb7185',
+        );
         break;
       }
 
@@ -1706,8 +1753,51 @@ export class CrabEvoGame {
       hunterState: this.hunter.state,
       trapSnareTimer: this.trapSnareTimer,
       bearTrapCount: this.bearTraps.filter((t) => t.armed).length,
+      crimsonMawTimer: this.crimsonMawTimer,
+      crimsonMawLifestealBonus: this.crimsonMawLifestealBonus,
       lastUpgrade: this.lastUpgrade,
     };
+  }
+
+  private spawnClawSlashWave(): void {
+    const ang = this.clawWaveAngle;
+    const isApex = this.clawWaveApex;
+    const spd = isApex ? 640 : 560;
+    this.projectiles.push({
+      id: this.nextId++,
+      x: this.playerX + Math.cos(ang) * 18,
+      y: this.playerY + Math.sin(ang) * 18,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      radius: isApex ? 17 : 14,
+      damage: this.clawWaveDamage,
+      life: 0.85,
+      pierce: isApex ? 6 : 4,
+      color: isApex ? '#fde047' : '#fb7185',
+      isSlashWave: true,
+      critHit: true,
+      hitEnemyIds: [],
+    });
+    this.slashes.push({
+      x: this.playerX + Math.cos(ang) * 16,
+      y: this.playerY + Math.sin(ang) * 16,
+      angle: ang,
+      radius: 34,
+      life: 0.16,
+      maxLife: 0.16,
+      color: isApex ? '#fde047' : '#fb7185',
+    });
+    this.particles.emitBurst(
+      this.playerX + Math.cos(ang) * 18,
+      this.playerY + Math.sin(ang) * 18,
+      isApex ? '#fde047' : '#fb7185',
+      6,
+      50,
+      160,
+      2,
+      4,
+      0.24,
+    );
   }
 
   private awardBehaviorXp(path: EvoPath, baseAmount: number, affinityWeight = 1): number {
@@ -1887,6 +1977,18 @@ export class CrabEvoGame {
     }
     if (this.trapSnareTimer > 0) {
       this.trapSnareTimer = Math.max(0, this.trapSnareTimer - dt);
+    }
+    if (this.crimsonMawTimer > 0) {
+      this.crimsonMawTimer = Math.max(0, this.crimsonMawTimer - dt);
+      if (this.crimsonMawTimer === 0) this.crimsonMawLifestealBonus = 0;
+    }
+    if (this.clawWaveRemaining > 0) {
+      this.clawWaveTimer -= dt;
+      if (this.clawWaveTimer <= 0) {
+        this.spawnClawSlashWave();
+        this.clawWaveRemaining -= 1;
+        this.clawWaveTimer = 0.08;
+      }
     }
 
     // Detect current biome (Forest / Icefield / Volcano)
@@ -2088,6 +2190,9 @@ export class CrabEvoGame {
     const prevY = this.playerY;
     if (this.heatStunTimer > 0 || this.trapSnareTimer > 0) {
       // Immobile during heatstroke stun or bear trap snare
+    } else if (this.clawWaveRemaining > 0) {
+      // Planted stationary stance while firing Claw Flurry linear slash waves
+      this.facingAngle = this.clawWaveAngle;
     } else if (this.dashTimer > 0) {
       this.dashTimer -= dt;
       this.playerX += this.dashVx * dt;
@@ -2529,8 +2634,11 @@ export class CrabEvoGame {
         continue;
       }
       for (const e of this.enemies) {
+        if (p.hitEnemyIds && p.hitEnemyIds.includes(e.id)) continue;
         if (Math.hypot(e.x - p.x, e.y - p.y) <= e.radius + p.radius) {
-          this.damageEnemy(e, p.damage, false);
+          if (p.hitEnemyIds) p.hitEnemyIds.push(e.id);
+          this.damageEnemy(e, p.damage, Boolean(p.critHit));
+          if (p.isSlashWave) e.vulnerableTimer = Math.max(e.vulnerableTimer, 3.0);
           if (p.marksTarget) e.markedTimer = 4.0;
           // 30pt Attack Range Apex: split into 2 mini needles on hit
           if (p.canSplit) {
@@ -2891,14 +2999,16 @@ export class CrabEvoGame {
       this.particles.emitBurst(enemy.x, enemy.y, '#fde047', 5, 70, 175, 3, 5, 0.28, 'spark');
     }
 
-    if (this.stats.lifesteal > 0) {
-      const heal = finalAmt * this.stats.lifesteal;
+    const effectiveLifesteal =
+      this.stats.lifesteal + (this.crimsonMawTimer > 0 ? this.crimsonMawLifestealBonus : 0);
+    if (effectiveLifesteal > 0) {
+      const heal = finalAmt * effectiveLifesteal;
       const missing = this.stats.maxHp - this.stats.hp;
       if (missing > 0) {
         this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
-      } else if (getStatTier(this.stats, 'lifesteal') >= 1) {
-        // 15pt/30pt Lifesteal: overheal converts into temp shield!
-        const capRatio = getStatTier(this.stats, 'lifesteal') >= 2 ? 0.35 : 0.2;
+      } else if (getStatTier(this.stats, 'lifesteal') >= 1 || this.crimsonMawTimer > 0) {
+        // 15pt/30pt Lifesteal (or active Crimson Maw buff): overheal converts into temp shield!
+        const capRatio = getStatTier(this.stats, 'lifesteal') >= 2 ? 0.35 : 0.22;
         const maxShield = Math.round(this.stats.maxHp * capRatio);
         this.barrierShield = Math.min(maxShield, this.barrierShield + heal * 0.6);
       }

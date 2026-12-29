@@ -225,19 +225,82 @@ export function renderPauseEvolutionPanelHtml(s: CrabRunSummary, locale: HubLoca
   `;
 }
 
-const SKILL_LABEL: Record<CoreStatId, { zh: string; en: string }> = {
-  attack: { zh: '巨鉗裂地', en: 'Pincer Slam' },
-  lifesteal: { zh: '血顎噬咬', en: 'Crimson Maw' },
-  crit: { zh: '狂爪連斬', en: 'Claw Flurry' },
-  hp: { zh: '泰坦衝壓', en: 'Titan Quake' },
-  defense: { zh: '棘甲堡壘', en: 'Thorn Fort' },
-  shieldRate: { zh: '琥珀晶盾', en: 'Amber Nova' },
-  attackSpeed: { zh: '疾影閃襲', en: 'Mirage Rush' },
-  moveSpeed: { zh: '皇翼升空', en: 'Wing Updraft' },
-  attackRange: { zh: '萬針齊射', en: 'Spine Storm' },
-  stealth: { zh: '幽影幻分', en: 'Moss Decoy' },
-  friendship: { zh: '森靈呼喚', en: 'Swarm Call' },
-  regen: { zh: '古樹綻放', en: 'Elder Bloom' },
+const SKILL_LABEL: Record<
+  CoreStatId,
+  { zh: string; en: string; descZh: string; descEn: string }
+> = {
+  attack: {
+    zh: '巨鉗裂地',
+    en: 'Pincer Slam',
+    descZh: '前方扇形裂地重擊，扇面半徑與張角隨等級擴大',
+    descEn: 'Forward fan-cone cleave that widens & extends with level',
+  },
+  lifesteal: {
+    zh: '血顎噬咬',
+    en: 'Crimson Maw',
+    descZh: '衝刺向最近敵方突咬，期間大幅提升吸血加成並可溢流轉盾',
+    descEn: 'Lunges to nearest foe to bite & boosts lifesteal for 4-5s',
+  },
+  crit: {
+    zh: '狂爪連斬',
+    en: 'Claw Flurry',
+    descZh: '原地站定，朝直線方向連發穿透新月斬擊波並附加破甲',
+    descEn: 'Stands still to fire linear piercing crescent slash waves',
+  },
+  hp: {
+    zh: '泰坦衝壓',
+    en: 'Titan Quake',
+    descZh: '大範圍震地衝擊並回復最大生命值',
+    descEn: 'Wide shockwave stomp that restores max HP',
+  },
+  defense: {
+    zh: '棘甲堡壘',
+    en: 'Thorn Fort',
+    descZh: '張開荊棘反傷堡壘並震退周遭敵人',
+    descEn: 'Raises thorny reflect bastion & knocks back foes',
+  },
+  shieldRate: {
+    zh: '琥珀晶盾',
+    en: 'Amber Nova',
+    descZh: '瞬間充能高額護盾並引爆周遭琥珀衝擊波',
+    descEn: 'Grants heavy barrier shield with shockwave nova',
+  },
+  attackSpeed: {
+    zh: '疾影閃襲',
+    en: 'Mirage Rush',
+    descZh: '向前高速突進並斬擊沿途敵人，附帶無敵幀',
+    descEn: 'High-speed dash slash through foes with i-frames',
+  },
+  moveSpeed: {
+    zh: '皇翼升空',
+    en: 'Wing Updraft',
+    descZh: '振翼升空無視地形與捕獸夾，同時吹飛敵人',
+    descEn: 'Takes flight over hazards & gusts enemies back',
+  },
+  attackRange: {
+    zh: '萬針齊射',
+    en: 'Spine Storm',
+    descZh: '朝周圍放射多道穿透棘針並標記目標',
+    descEn: 'Fires radial piercing spines that mark targets',
+  },
+  stealth: {
+    zh: '幽影幻分',
+    en: 'Moss Decoy',
+    descZh: '進入潛行並留下誘餌分身吸引敵火',
+    descEn: 'Enters stealth & leaves decoy to distract foes',
+  },
+  friendship: {
+    zh: '森靈呼喚',
+    en: 'Swarm Call',
+    descZh: '召喚森靈蜂群並招降或策反鄰近野生動物',
+    descEn: 'Summons spirit bees & recruits nearby wildlife',
+  },
+  regen: {
+    zh: '古樹綻放',
+    en: 'Elder Bloom',
+    descZh: '綻放治癒脈衝大量回血並擊退周遭敵人',
+    descEn: 'Healing nature bloom that restores HP & pushes foes',
+  },
 };
 
 const FUSION_LABEL: Record<string, { zh: string; en: string }> = {
@@ -524,6 +587,9 @@ export function renderSkillLabHtml(
                   <span><strong>${isZh ? m.zh : m.en}</strong> (${pts}pt) · <em style="color:#fde68a;font-style:normal;">${isZh ? sk.zh : sk.en}</em></span>
                   ${tierBadge}
                 </div>
+                <div class="lab-stat-sub" style="color:#e2e8f0;">${
+                  isZh ? `主動：${sk.descZh}` : `Active: ${sk.descEn}`
+                }</div>
                 <div class="lab-stat-sub">${
                   isZh
                     ? `15覺醒：${m.t15Zh} ｜ 30蛻變：${m.t30Zh}`

@@ -112,6 +112,46 @@ export class VfxRenderer {
         ctx.beginPath();
         ctx.arc(0, 0, r, 0, Math.PI * 2);
         ctx.stroke();
+      } else if (s.coneHalfAngle && s.coneHalfAngle > 0) {
+        // Dramatic expanding fan/cone ground cleave (巨鉗裂地)
+        ctx.rotate(s.angle);
+        const r = s.radius * (1.06 - alpha * 0.14);
+        const half = s.coneHalfAngle;
+
+        // Translucent fiery fan sector fill
+        ctx.fillStyle = s.color;
+        ctx.globalAlpha = Math.min(0.42, alpha * 0.45);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, r, -half, half);
+        ctx.closePath();
+        ctx.fill();
+
+        // Crisp outer shockwave arc + warm core highlight
+        ctx.globalAlpha = Math.min(1, alpha * 1.15);
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 9 * alpha + 3;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(0, 0, r, -half, half);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#fffbeb';
+        ctx.lineWidth = 3.2 * alpha + 1.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.94, -half * 0.92, half * 0.92);
+        ctx.stroke();
+
+        // Radial ground-crack streaks inside fan
+        ctx.strokeStyle = 'rgba(255, 251, 235, 0.72)';
+        ctx.lineWidth = 2.0;
+        for (const frac of [-0.55, 0, 0.55]) {
+          const a = frac * half;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * r * 0.25, Math.sin(a) * r * 0.25);
+          ctx.lineTo(Math.cos(a) * r * 0.88, Math.sin(a) * r * 0.88);
+          ctx.stroke();
+        }
       } else {
         // True pointed-tip Q-style cartoon crescent blade (outer arc + inner offset curve meeting at sharp tips)
         ctx.rotate(s.angle);
@@ -176,6 +216,28 @@ export class VfxRenderer {
         ctx.beginPath();
         ctx.ellipse(3, 0, 6.5, 3.2, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
+      } else if (p.isSlashWave) {
+        // Piercing linear crimson-rose crescent claw slash wave (狂爪連斬)
+        const r = p.radius * 1.7;
+        ctx.fillStyle = p.color;
+        ctx.strokeStyle = '#fffbeb';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, -1.08, 1.08);
+        ctx.arc(-r * 0.48, 0, r * 0.82, 1.02, -1.02, true);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Trailing bright slash streaks
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.78)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.7, -r * 0.35);
+        ctx.lineTo(-r * 1.5, -r * 0.42);
+        ctx.moveTo(-r * 0.7, r * 0.35);
+        ctx.lineTo(-r * 1.5, r * 0.42);
         ctx.stroke();
       } else if (p.fromEnemy) {
         // Distinct dark-outlined hazard orb so enemy shots are unmistakably readable
