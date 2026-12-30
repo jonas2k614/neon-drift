@@ -8,11 +8,13 @@ import beetleBruteUrl from '../assets/sprites/beetle-brute.webp';
 import eliteVenomUrl from '../assets/sprites/elite-venom.webp';
 import fireGuardianUrl from '../assets/sprites/fire-guardian.webp';
 import forestAllyUrl from '../assets/sprites/forest-ally.webp';
+import forestRabbitUrl from '../assets/sprites/forest-rabbit.webp';
 import hornetUrl from '../assets/sprites/hornet.webp';
 import iceGuardianUrl from '../assets/sprites/ice-guardian.webp';
 import leafStagUrl from '../assets/sprites/leaf_stag.webp';
 import miteUrl from '../assets/sprites/mite.webp';
 import mossPangolinUrl from '../assets/sprites/moss_pangolin.webp';
+import mossTortoiseUrl from '../assets/sprites/moss-tortoise.webp';
 import owlUrl from '../assets/sprites/owl.webp';
 import protoUrl from '../assets/sprites/proto.webp';
 import pureGliderUrl from '../assets/sprites/pure_glider.webp';
@@ -50,7 +52,9 @@ export type SpriteKey =
   | 'boss-2'
   | 'boss-3'
   | 'owl'
-  | 'forest-ally';
+  | 'forest-ally'
+  | 'forest-rabbit'
+  | 'moss-tortoise';
 
 export interface SpriteMeta {
   url: string;
@@ -78,7 +82,7 @@ export const SPRITE_MANIFEST: Record<SpriteKey, SpriteMeta> = {
   moss_pangolin: { url: mossPangolinUrl, naturalFacing: 'right', scaleBoost: 1.12, yOffset: 0.0 },
   leaf_stag: { url: leafStagUrl, naturalFacing: 'left', scaleBoost: 1.22, yOffset: -0.1 },
 
-  // Wild Monsters, Biome Guardians, 3 Bosses, Golden Owl & Forest Ally
+  // Wild Monsters (Carnivores), Herbivores, Biome Guardians, 3 Bosses, Golden Owl & Forest Ally
   mite: { url: miteUrl, naturalFacing: 'right', scaleBoost: 1.15, yOffset: -0.02 },
   hornet: { url: hornetUrl, naturalFacing: 'right', scaleBoost: 1.22, yOffset: -0.06 },
   'beetle-brute': { url: beetleBruteUrl, naturalFacing: 'right', scaleBoost: 1.24, yOffset: -0.02 },
@@ -90,6 +94,8 @@ export const SPRITE_MANIFEST: Record<SpriteKey, SpriteMeta> = {
   'boss-3': { url: boss3Url, naturalFacing: 'right', scaleBoost: 1.38, yOffset: -0.1 },
   owl: { url: owlUrl, naturalFacing: 'left', scaleBoost: 1.25, yOffset: -0.04 },
   'forest-ally': { url: forestAllyUrl, naturalFacing: 'right', scaleBoost: 1.28, yOffset: -0.04 },
+  'forest-rabbit': { url: forestRabbitUrl, naturalFacing: 'right', scaleBoost: 1.18, yOffset: -0.04 },
+  'moss-tortoise': { url: mossTortoiseUrl, naturalFacing: 'right', scaleBoost: 1.18, yOffset: 0.0 },
 };
 
 export interface LoadedSprite {

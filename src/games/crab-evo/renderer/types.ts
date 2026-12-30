@@ -14,6 +14,7 @@ import type {
   LightningStrike,
   MapBiomeZone,
   MapBush,
+  MapCave,
   MapFruit,
   MapGreatTree,
   MapHazard,
@@ -58,10 +59,14 @@ export interface ForestRenderState {
   barrierShield: number;
   ambushStacks: number;
   inBush: boolean;
+  inCave: boolean;
+  bushForageProgress: number;
+  caveDwellProgress: number;
   stats: CrabStats;
   debug: CrabDebugOptions;
   bushes: MapBush[];
   greatTrees: MapGreatTree[];
+  caves: MapCave[];
   fruits: MapFruit[];
   hazards: MapHazard[];
   bearTraps: BearTrap[];

@@ -50,6 +50,7 @@ export type FruitKind = 'berry' | 'mushroom' | 'fruit' | 'nut';
 export type HazardKind = 'thorn' | 'rock';
 
 export type CrabPhase = 'menu' | 'playing' | 'levelup' | 'paused' | 'victory' | 'gameover';
+export type EnemyDiet = 'carnivore' | 'herbivore';
 export type EnemyKind =
   | 'mite'
   | 'hornet'
@@ -57,8 +58,20 @@ export type EnemyKind =
   | 'elite-venom'
   | 'ice-guardian'
   | 'fire-guardian'
+  | 'forest-rabbit'
+  | 'moss-tortoise'
   | 'boss';
 export type BossTier = 1 | 2 | 3;
+
+export type TerrainDebuffSource = 'bee-sting' | 'falcon-dive' | 'cave-beast';
+
+export interface TerrainDebuff {
+  source: TerrainDebuffSource;
+  stat: CoreStatId;
+  ratio: number; // e.g. 0.22 => -22% effective stat while active
+  timer: number;
+  maxTimer: number;
+}
 
 export interface EvoCard {
   id: string;
@@ -139,6 +152,8 @@ export interface Enemy {
   bossTier?: BossTier;
   biomeId?: string;
   pacified?: boolean;
+  diet?: EnemyDiet;
+  fleeing?: boolean;
   sleepTimer?: number;
   stunTimer?: number;
   heatStunCooldown?: number;
@@ -267,6 +282,9 @@ export interface MapBush {
   x: number;
   y: number;
   radius: number;
+  healCooldown: number;
+  forageCooldown: number;
+  stingCooldown: number;
   ambush?: AmbushEncounter;
 }
 
@@ -276,7 +294,18 @@ export interface MapGreatTree {
   y: number;
   radius: number;
   used: boolean;
+  xpCooldown: number;
+  falconCooldown: number;
   ambush?: AmbushEncounter;
+}
+
+export interface MapCave {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  dwellCooldown: number;
+  hazardCooldown: number;
 }
 
 export interface MapHazard {
@@ -428,6 +457,8 @@ export interface CrabRunSummary {
   bloomRegenTimer?: number;
   crimsonMawTimer?: number;
   crimsonMawLifestealBonus?: number;
+  activeDebuffs?: TerrainDebuff[];
+  inCave?: boolean;
   lastUpgrade?: UpgradeEvolutionSnapshot | null;
 }
 

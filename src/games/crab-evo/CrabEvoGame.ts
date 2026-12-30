@@ -1,14 +1,22 @@
 import { GameLoop, ParticleSystem, SynthAudio, VirtualJoystick } from '../../engine';
 import { getDifficultyConfig } from './difficulty';
 import {
+  BUSH_FORAGE_DWELL_SECONDS,
+  CAVE_DWELL_SECONDS,
+  GREAT_TREE_XP_COOLDOWN,
   PATH_COLORS,
+  TERRAIN_DEBUFF_DURATION,
+  TERRAIN_DEBUFF_RATIO,
   addStatPoints,
   applyEvolutionCard,
+  canTriggerTreeFlight,
   computeActiveSkillCooldown,
   computeAgilityDodgeChance,
   computeAgilityGrazeXp,
   computeAgilityMoveXp,
   computeBearTrapSnareDuration,
+  computeBushHideDuration,
+  computeCaveDwellReward,
   computeDeaggroDuration,
   computeDefenseTakenXp,
   computeEnemyClimateEffects,
@@ -17,7 +25,9 @@ import {
   computeForestAllyGatherRadius,
   computeForestBushEvadeXp,
   computeForestFruitBonus,
+  computeGreatTreeFlightXp,
   computeHazardMitigation,
+  computeHerbivoreFleeRadius,
   computeHunterOmenLead,
   computeLevelCap,
   computeLightningDamage,
@@ -34,6 +44,7 @@ import {
   computePincerSlamCone,
   computePrimaryPathShare,
   computeTargetCameraZoom,
+  computeTerrainHazardChance,
   computeThornsDamage,
   computeVisionClarity,
   computeWeatherForecastLead,
@@ -50,7 +61,10 @@ import {
   hasApexWings,
   hasInsectWings,
   hasSynergy,
+  isHerbivoreKind,
+  pickBushForageFruit,
   pickGeneLeapStat,
+  pickTerrainDebuffStat,
   recordBehaviorAffinity,
   resolveSecondarySkillSlot,
   rollEvolutionChoices,
@@ -81,6 +95,7 @@ import type {
   LightningStrike,
   MapBiomeZone,
   MapBush,
+  MapCave,
   MapFruit,
   MapGreatTree,
   MapHazard,
@@ -90,6 +105,8 @@ import type {
   Projectile,
   SlashEffect,
   SynergyId,
+  TerrainDebuff,
+  TerrainDebuffSource,
   UpgradeEvolutionSnapshot,
   WeatherKind,
   XpGem,
@@ -230,6 +247,7 @@ export class CrabEvoGame {
   // Forest World, Biomes, Climate, Hunter Hazards & Flight Camera
   private bushes: MapBush[] = [];
   private greatTrees: MapGreatTree[] = [];
+  private caves: MapCave[] = [];
   private fruits: MapFruit[] = [];
   private hazards: MapHazard[] = [];
   private bearTraps: BearTrap[] = [];
@@ -270,8 +288,14 @@ export class CrabEvoGame {
   private hazardSlowFactor = 1;
   private bushDwellTimer = 0;
   private bushHideXpTimer = 0;
+  private bushForageTimer = 0;
+  private activeBushId: number | null = null;
   private bushAmbushGranted = false;
   private inBush = false;
+  private inCave = false;
+  private caveDwellTimer = 0;
+  private activeCaveId: number | null = null;
+  private activeDebuffs: TerrainDebuff[] = [];
   private bloomRegenTimer = 0;
   private nextLightningTimer = 26;
   private flightCooldown = 0;
@@ -320,6 +344,7 @@ export class CrabEvoGame {
     const previewWorld = generateForestWorld();
     this.bushes = previewWorld.bushes;
     this.greatTrees = previewWorld.greatTrees;
+    this.caves = previewWorld.caves;
     this.fruits = previewWorld.fruits;
     this.hazards = previewWorld.hazards;
     this.biomes = previewWorld.biomes;
@@ -419,6 +444,7 @@ export class CrabEvoGame {
     const world = generateForestWorld();
     this.bushes = world.bushes;
     this.greatTrees = world.greatTrees;
+    this.caves = world.caves;
     this.fruits = world.fruits;
     this.hazards = world.hazards;
     this.bearTraps = [];
@@ -476,8 +502,14 @@ export class CrabEvoGame {
     this.hazardSlowFactor = 1;
     this.bushDwellTimer = 0;
     this.bushHideXpTimer = 0;
+    this.bushForageTimer = 0;
+    this.activeBushId = null;
     this.bushAmbushGranted = false;
     this.inBush = false;
+    this.inCave = false;
+    this.caveDwellTimer = 0;
+    this.activeCaveId = null;
+    this.activeDebuffs = [];
     this.bloomRegenTimer = 0;
     this.nextLightningTimer = 26;
     this.flightCooldown = 0;
@@ -495,6 +527,12 @@ export class CrabEvoGame {
     this.flightBlendVel = 0;
 
     this.enemies = [];
+    for (let i = 0; i < 3; i++) {
+      const a = (i * Math.PI * 2) / 3 + Math.random() * 0.6;
+      const dist = 215 + Math.random() * 95;
+      const kind: EnemyKind = i % 2 === 0 ? 'forest-rabbit' : 'moss-tortoise';
+      this.enemies.push(this.createWildCreature(kind, Math.cos(a) * dist, Math.sin(a) * dist));
+    }
     this.allies = [];
     this.mossDecoys = [];
     this.lightningStrikes = [];
@@ -2112,7 +2150,160 @@ export class CrabEvoGame {
       bloomRegenTimer: this.bloomRegenTimer,
       crimsonMawTimer: this.crimsonMawTimer,
       crimsonMawLifestealBonus: this.crimsonMawLifestealBonus,
+      activeDebuffs: this.activeDebuffs.map((d) => ({ ...d })),
+      inCave: this.inCave,
       lastUpgrade: this.lastUpgrade,
+    };
+  }
+
+  private getDebuffMult(stat: CoreStatId): number {
+    let mult = 1;
+    for (const d of this.activeDebuffs) {
+      if (d.stat === stat && d.timer > 0) {
+        mult *= 1 - d.ratio;
+      }
+    }
+    return Math.max(0.45, mult);
+  }
+
+  private applyTerrainDebuff(
+    source: TerrainDebuffSource,
+    targetPath: 'offense' | 'defense' | 'agility',
+  ): void {
+    const stat = pickTerrainDebuffStat(targetPath);
+    const existing = this.activeDebuffs.find((d) => d.stat === stat);
+    if (existing) {
+      existing.source = source;
+      existing.timer = TERRAIN_DEBUFF_DURATION;
+      existing.maxTimer = TERRAIN_DEBUFF_DURATION;
+      existing.ratio = TERRAIN_DEBUFF_RATIO;
+    } else {
+      this.activeDebuffs.push({
+        source,
+        stat,
+        ratio: TERRAIN_DEBUFF_RATIO,
+        timer: TERRAIN_DEBUFF_DURATION,
+        maxTimer: TERRAIN_DEBUFF_DURATION,
+      });
+    }
+
+    const statNames: Partial<Record<CoreStatId, string>> = {
+      attack: '攻擊力',
+      lifesteal: '吸血',
+      crit: '暴擊率',
+      hp: '生命上限',
+      defense: '防禦力',
+      shieldRate: '護盾回復',
+      attackSpeed: '攻擊速度',
+      moveSpeed: '移動速度',
+      attackRange: '攻擊射程',
+    };
+    const label = statNames[stat] ?? stat;
+    const prefix =
+      source === 'bee-sting'
+        ? '🐝 蜂螫！'
+        : source === 'falcon-dive'
+          ? '🦅 獵鷹追擊！'
+          : '🐾 洞穴獸襲！';
+    const color =
+      source === 'bee-sting' ? '#facc15' : source === 'falcon-dive' ? '#fb923c' : '#f87171';
+    this.audio.playHit();
+    this.shakeTimer = Math.max(this.shakeTimer, 0.2);
+    this.particles.emitBurst(this.playerX, this.playerY, color, 16, 60, 190, 2.5, 4.8, 0.4);
+    this.spawnFloat(
+      this.playerX,
+      this.playerY - 38,
+      `${prefix}${label} -22% (${TERRAIN_DEBUFF_DURATION}s)`,
+      color,
+    );
+
+    // If HP debuff lowered effective maxHp, clamp current HP proportionally without killing
+    if (stat === 'hp') {
+      const effCap = Math.max(20, Math.round(this.stats.maxHp * this.getDebuffMult('hp')));
+      if (this.stats.hp > effCap) {
+        this.stats.hp = effCap;
+      }
+    }
+  }
+
+  private createWildCreature(kind: EnemyKind, x: number, y: number): Enemy {
+    const diff = getDifficultyConfig(this.difficulty);
+    const hostility = computeWildlifeHostility(this.stats.friendship);
+    const endlessScale = this.endlessMode
+      ? 1 + Math.max(0, this.survivalTime - FINAL_BOSS_TIME_SECONDS) / 120
+      : 1;
+    const progress = Math.min(2.2, this.survivalTime / 180);
+    const hpScale = (1 + progress * 1.45) * endlessScale * diff.enemyHpMult;
+    const herbivore = isHerbivoreKind(kind);
+
+    const baseHp =
+      kind === 'beetle-brute'
+        ? 88
+        : kind === 'moss-tortoise'
+          ? 52
+          : kind === 'hornet'
+            ? 32
+            : kind === 'forest-rabbit'
+              ? 24
+              : 28;
+    const speed =
+      kind === 'forest-rabbit'
+        ? 112
+        : kind === 'hornet'
+          ? 126
+          : kind === 'moss-tortoise'
+            ? 56
+            : kind === 'beetle-brute'
+              ? 68
+              : 84;
+    const radius =
+      kind === 'beetle-brute'
+        ? 21
+        : kind === 'moss-tortoise'
+          ? 16
+          : kind === 'hornet'
+            ? 12
+            : kind === 'forest-rabbit'
+              ? 13
+              : 14;
+    const damage = herbivore ? 0 : kind === 'beetle-brute' ? 18 : 11;
+    const xpValue =
+      kind === 'beetle-brute'
+        ? 13
+        : kind === 'moss-tortoise'
+          ? 11
+          : kind === 'forest-rabbit'
+            ? 9
+            : 6;
+
+    const hp = Math.max(10, Math.round(baseHp * hpScale));
+    return {
+      id: this.nextId++,
+      kind,
+      diet: herbivore ? 'herbivore' : 'carnivore',
+      fleeing: false,
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      radius,
+      hp,
+      maxHp: hp,
+      speed: speed * (1 + Math.min(0.45, progress * 0.2)) * diff.enemySpeedMult,
+      damage: herbivore
+        ? 0
+        : Math.max(
+            4,
+            Math.round(damage * (1 + progress * 0.35) * endlessScale * diff.enemyDamageMult),
+          ),
+      xpValue,
+      hitFlash: 0,
+      wobble: Math.random() * Math.PI * 2,
+      markedTimer: 0,
+      vulnerableTimer: 0,
+      aggroLostTimer: 0,
+      shootTimer: 2.2 + Math.random() * 1.4,
+      pacified: !herbivore && Math.random() > hostility.aggroChance,
     };
   }
 
@@ -2345,6 +2536,26 @@ export class CrabEvoGame {
     if (this.trapSnareTimer > 0) {
       this.trapSnareTimer = Math.max(0, this.trapSnareTimer - dt);
     }
+    for (let i = this.activeDebuffs.length - 1; i >= 0; i--) {
+      this.activeDebuffs[i].timer -= dt;
+      if (this.activeDebuffs[i].timer <= 0) {
+        this.activeDebuffs.splice(i, 1);
+      }
+    }
+    for (const b of this.bushes) {
+      if (b.healCooldown > 0) b.healCooldown = Math.max(0, b.healCooldown - dt);
+      if (b.forageCooldown > 0) b.forageCooldown = Math.max(0, b.forageCooldown - dt);
+      if (b.stingCooldown > 0) b.stingCooldown = Math.max(0, b.stingCooldown - dt);
+    }
+    for (const t of this.greatTrees) {
+      if (t.xpCooldown > 0) t.xpCooldown = Math.max(0, t.xpCooldown - dt);
+      if (t.falconCooldown > 0) t.falconCooldown = Math.max(0, t.falconCooldown - dt);
+      t.used = t.xpCooldown > 0;
+    }
+    for (const c of this.caves) {
+      if (c.dwellCooldown > 0) c.dwellCooldown = Math.max(0, c.dwellCooldown - dt);
+      if (c.hazardCooldown > 0) c.hazardCooldown = Math.max(0, c.hazardCooldown - dt);
+    }
     if (this.crimsonMawTimer > 0) {
       this.crimsonMawTimer = Math.max(0, this.crimsonMawTimer - dt);
       if (this.crimsonMawTimer === 0) this.crimsonMawLifestealBonus = 0;
@@ -2375,7 +2586,7 @@ export class CrabEvoGame {
     const shieldTier = getStatTier(this.stats, 'shieldRate');
     if (shieldTier >= 1) {
       if (this.barrierShield <= 0) {
-        this.barrierCooldown -= dt;
+        this.barrierCooldown -= dt * this.getDebuffMult('shieldRate');
         if (this.barrierCooldown <= 0) {
           const ratio = shieldTier >= 2 ? 0.24 : 0.16;
           this.barrierShield = Math.round(this.stats.maxHp * ratio);
@@ -2462,8 +2673,8 @@ export class CrabEvoGame {
     const coldPenalty = computeWeatherPenaltyFactor(this.stats.coldAdapt);
     const heatPenalty = computeWeatherPenaltyFactor(this.stats.heatAdapt);
 
-    // Periodic Climate Status Checks: Heat -> 0.8s Stun (8s CD), Cold -> Chill Slow
-    if ((isHeat && heatPenalty > 0) || (isCold && coldPenalty > 0)) {
+    // Periodic Climate Status Checks: Heat -> 0.8s Stun (8s CD), Cold -> Chill Slow (sheltered inside Caves!)
+    if (!this.inCave && ((isHeat && heatPenalty > 0) || (isCold && coldPenalty > 0))) {
       this.climateCheckTimer -= dt;
       if (this.climateCheckTimer <= 0) {
         this.climateCheckTimer = 1.5;
@@ -2487,13 +2698,14 @@ export class CrabEvoGame {
       this.climateCheckTimer = 1.2;
     }
 
-    // HP Regen & Extreme Climate % MaxHP Drain
-    const heatRegenMult = isHeat ? 1 - 0.55 * heatPenalty : 1;
+    // HP Regen & Extreme Climate % MaxHP Drain (Caves shelter player from extreme climate drain!)
+    const effMaxHp = Math.max(20, Math.round(this.stats.maxHp * this.getDebuffMult('hp')));
+    const heatRegenMult = isHeat && !this.inCave ? 1 - 0.55 * heatPenalty : 1;
     const totalRegen = (this.stats.hpRegen + (this.stealthTimer > 0 ? 2.5 : 0)) * heatRegenMult;
-    if (totalRegen > 0 && this.stats.hp < this.stats.maxHp) {
-      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + totalRegen * dt);
+    if (totalRegen > 0 && this.stats.hp < effMaxHp) {
+      this.stats.hp = Math.min(effMaxHp, this.stats.hp + totalRegen * dt);
     }
-    if (!this.debug.godMode) {
+    if (!this.debug.godMode && !this.inCave) {
       if (isExtremeHeat && heatPenalty > 0) {
         const drain = this.stats.maxHp * 0.045 * heatPenalty * dt;
         this.stats.hp = Math.max(0, this.stats.hp - drain);
@@ -2634,6 +2846,7 @@ export class CrabEvoGame {
       if (vec.magnitude > 0.01) {
         const effSpd =
           this.stats.moveSpeed *
+          this.getDebuffMult('moveSpeed') *
           stealthBoost *
           huntSpeedBoost *
           kineticSpeedBoost *
@@ -2747,7 +2960,8 @@ export class CrabEvoGame {
       huntComboSpeed *
       (this.frenzyTimer > 0 ? 1.3 : 1) *
       (this.huntBuffTimer > 0 ? 1.12 : 1) *
-      (this.mirageFrenzyTimer > 0 ? 1.45 : 1);
+      (this.mirageFrenzyTimer > 0 ? 1.45 : 1) *
+      this.getDebuffMult('attackSpeed');
 
     // Auto Melee Claw Attack
     this.meleeTimer -= dt;
@@ -2818,7 +3032,7 @@ export class CrabEvoGame {
 
   private performMeleeAttack(): void {
     const ambushBonusRange = this.ambushStacks > 0 ? 1.3 : 1;
-    const range = this.stats.attackRange * ambushBonusRange;
+    const range = this.stats.attackRange * ambushBonusRange * this.getDebuffMult('attackRange');
     const nearest = this.findNearestEnemy(range + 45);
     const angle = nearest
       ? Math.atan2(nearest.y - this.playerY, nearest.x - this.playerX)
@@ -2848,7 +3062,7 @@ export class CrabEvoGame {
         vx: Math.cos(angle) * 340,
         vy: Math.sin(angle) * 340,
         radius: 9,
-        damage: Math.round(this.stats.attack * 0.7 * od),
+        damage: Math.round(this.stats.attack * this.getDebuffMult('attack') * 0.7 * od),
         life: 0.7,
         pierce: 3,
         color: '#f87171',
@@ -2882,12 +3096,14 @@ export class CrabEvoGame {
       let diff = Math.abs(eAng - angle);
       if (diff > Math.PI) diff = Math.PI * 2 - diff;
       if (diff <= 1.2) {
-        const isNaturalCrit = !isAmbushJawsCrit && Math.random() < this.stats.critChance;
+        const isNaturalCrit =
+          !isAmbushJawsCrit && Math.random() < this.stats.critChance * this.getDebuffMult('crit');
         const critMult = isNaturalCrit ? (critTier >= 2 ? 2.5 : critTier >= 1 ? 2.1 : 1.75) : 1;
         const rendingMult = triggerRending ? 1.45 : 1;
         const comboMult = 1 + this.huntCombo * 0.03;
         const dmg = Math.round(
           this.stats.attack *
+            this.getDebuffMult('attack') *
             od *
             mantisMult *
             ambushMult *
@@ -3351,6 +3567,7 @@ export class CrabEvoGame {
         continue;
       }
 
+      const isHerbivore = e.diet === 'herbivore' || isHerbivoreKind(e.kind);
       const lostAggro =
         !decoy &&
         e.kind !== 'boss' &&
@@ -3364,6 +3581,53 @@ export class CrabEvoGame {
         // Hypnotized, stunned (heatstroke/lightning), or snared (bear trap) beasts cannot move or shoot
         e.vx = 0;
         e.vy = 0;
+        e.fleeing = false;
+      } else if (isHerbivore) {
+        // Herbivores NEVER attack — they flee from nearby players, carnivores, or the Hunter!
+        const playerFleeR = computeHerbivoreFleeRadius(this.stats.friendship);
+        let threatX = 0;
+        let threatY = 0;
+        let nearestThreatDist = Infinity;
+
+        if (this.stealthTimer <= 0 && !this.inBush && playerDist < playerFleeR) {
+          threatX = this.playerX;
+          threatY = this.playerY;
+          nearestThreatDist = playerDist;
+        }
+        if (this.hunter.active) {
+          const hd = Math.hypot(this.hunter.x - e.x, this.hunter.y - e.y);
+          if (hd < 210 && hd < nearestThreatDist) {
+            threatX = this.hunter.x;
+            threatY = this.hunter.y;
+            nearestThreatDist = hd;
+          }
+        }
+        for (const other of this.enemies) {
+          if (other.id === e.id || other.diet === 'herbivore' || isHerbivoreKind(other.kind)) {
+            continue;
+          }
+          const od = Math.hypot(other.x - e.x, other.y - e.y);
+          if (od < 165 && od < nearestThreatDist) {
+            threatX = other.x;
+            threatY = other.y;
+            nearestThreatDist = od;
+          }
+        }
+
+        if (nearestThreatDist < Infinity) {
+          e.fleeing = true;
+          const awayAng = Math.atan2(e.y - threatY, e.x - threatX);
+          const fleeSpd = e.speed * 1.28 * climateMoveMult;
+          e.vx = Math.cos(awayAng) * fleeSpd;
+          e.vy = Math.sin(awayAng) * fleeSpd;
+        } else {
+          e.fleeing = false;
+          const wander = Math.sin(e.wobble * 0.35 + e.id * 1.7) * 1.8;
+          e.vx = Math.cos(wander) * e.speed * 0.38 * climateMoveMult;
+          e.vy = Math.sin(wander) * e.speed * 0.38 * climateMoveMult;
+        }
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
       } else if (lostAggro) {
         const wander = Math.sin(e.wobble * 0.4 + e.id) * 1.4;
         e.vx = Math.cos(wander) * e.speed * 0.42 * climateMoveMult;
@@ -3552,9 +3816,10 @@ export class CrabEvoGame {
         }
       }
 
-      if (!isSleeping && !isStunned && playerDist <= e.radius + 17) {
+      if (!isHerbivore && !isSleeping && !isStunned && playerDist <= e.radius + 17) {
         this.handlePlayerHit(e);
       } else if (
+        !isHerbivore &&
         !isSleeping &&
         !isStunned &&
         !e.pacified &&
@@ -3679,7 +3944,8 @@ export class CrabEvoGame {
     }
 
     const effectiveLifesteal =
-      this.stats.lifesteal + (this.crimsonMawTimer > 0 ? this.crimsonMawLifestealBonus : 0);
+      (this.stats.lifesteal + (this.crimsonMawTimer > 0 ? this.crimsonMawLifestealBonus : 0)) *
+      this.getDebuffMult('lifesteal');
     if (effectiveLifesteal > 0) {
       const heal = finalAmt * effectiveLifesteal;
       const missing = this.stats.maxHp - this.stats.hp;
@@ -3858,7 +4124,8 @@ export class CrabEvoGame {
       const fortressDR = this.fortressTimer > 0 ? 0.52 : 0;
       const hpTierDR =
         getStatTier(this.stats, 'hp') >= 2 ? 0.16 : getStatTier(this.stats, 'hp') >= 1 ? 0.08 : 0;
-      const armorMit = this.stats.defense / (this.stats.defense + 40);
+      const effDefense = this.stats.defense * this.getDebuffMult('defense');
+      const armorMit = effDefense / (effDefense + 40);
       const totalDR = Math.min(0.84, armorMit + hpTierDR + fortressDR);
       let dmg = Math.max(2, Math.round(rawDamage * (1 - totalDR)));
 
@@ -4140,13 +4407,14 @@ export class CrabEvoGame {
       }
     }
 
-    // 3. Bushes (Stealth ambush + Wild Animal Ambush Encounter!)
-    const bushThreshold = getStatTier(this.stats, 'stealth') >= 1 ? 0.3 : 0.5;
-    let inAnyBush = false;
+    // 3. Bushes (Lowered evade XP, stealth heal, Forest-scaled stealth duration, 3s Forage at Forest>=10, low-Forest Bee Sting!)
+    const bushThreshold = getStatTier(this.stats, 'stealth') >= 1 ? 0.3 : 0.48;
+    const forestPtsNow = this.stats.pathPoints.forest;
+    let activeBush: MapBush | null = null;
     for (const b of this.bushes) {
       const dist = Math.hypot(this.playerX - b.x, this.playerY - b.y);
       if (dist <= b.radius) {
-        inAnyBush = true;
+        activeBush = b;
       }
       if (
         this.flightTimer <= 0 &&
@@ -4158,56 +4426,129 @@ export class CrabEvoGame {
         this.spawnAmbushEnemy(b.x, b.y, b.ambush);
       }
     }
-    this.inBush = inAnyBush && this.flightTimer <= 0;
-    if (this.inBush) {
+    this.inBush = activeBush !== null && this.flightTimer <= 0;
+    if (this.inBush && activeBush) {
+      if (this.activeBushId !== activeBush.id) {
+        this.activeBushId = activeBush.id;
+        this.bushDwellTimer = 0;
+        this.bushForageTimer = 0;
+        this.bushAmbushGranted = false;
+
+        // Low Forest (< 10pt) risk: Bee Sting lowers one of Offense's 3 stats for 12s!
+        if (activeBush.stingCooldown <= 0 && !this.debug.godMode) {
+          const stingChance = computeTerrainHazardChance(forestPtsNow);
+          if (stingChance > 0 && Math.random() < stingChance) {
+            activeBush.stingCooldown = 25;
+            this.applyTerrainDebuff('bee-sting', 'offense');
+          }
+        }
+      }
+
       this.bushDwellTimer += dt;
-      // Count nearby hostile wild beasts (never counts the unattackable human hunter)
-      let nearbyHostiles = 0;
+      // Count nearby CARNIVORE threats only (herbivores and pacified beasts never trigger bush evade XP)
+      let nearbyCarnivores = 0;
       for (const e of this.enemies) {
-        if (!e.pacified && Math.hypot(e.x - this.playerX, e.y - this.playerY) <= 340) {
-          nearbyHostiles += 1;
+        if (
+          !e.pacified &&
+          e.diet !== 'herbivore' &&
+          !isHerbivoreKind(e.kind) &&
+          Math.hypot(e.x - this.playerX, e.y - this.playerY) <= 340
+        ) {
+          nearbyCarnivores += 1;
         }
       }
 
       if (this.bushDwellTimer >= bushThreshold && !this.bushAmbushGranted) {
         this.bushAmbushGranted = true;
         this.ambushStacks = 1;
-        const deaggro = computeDeaggroDuration(this.stats.stealth);
+        // Higher Forest composite points grant longer hiding/stealth & de-aggro duration!
+        const hideDur = Math.max(
+          computeDeaggroDuration(this.stats.stealth),
+          computeBushHideDuration(forestPtsNow, this.stats.stealth),
+        );
+        this.stealthTimer = Math.max(this.stealthTimer, hideDur * 0.65);
         for (const e of this.enemies) {
           if (e.kind !== 'boss') {
-            e.aggroLostTimer = Math.max(e.aggroLostTimer, deaggro);
+            e.aggroLostTimer = Math.max(e.aggroLostTimer, hideDur);
           }
         }
-        if (nearbyHostiles > 0) {
-          const evadeBase = computeForestBushEvadeXp(nearbyHostiles, this.stats.pathPoints.forest);
-          const gained = this.awardBehaviorXp('forest', evadeBase, 1.25);
-          this.particles.emitBurst(this.playerX, this.playerY, '#86efac', 8, 30, 100, 2, 4, 0.35, 'leaf');
-          this.spawnFloat(this.playerX, this.playerY - 26, `🌿 樹叢躲避 +${gained}XP`, '#86efac');
+
+        // Successful concealment heals a small amount of HP (30s per-bush cooldown)
+        if (activeBush.healCooldown <= 0) {
+          activeBush.healCooldown = 30;
+          const effCap = Math.max(20, Math.round(this.stats.maxHp * this.getDebuffMult('hp')));
+          const bushHeal = Math.max(5, Math.round(this.stats.maxHp * 0.05));
+          this.stats.hp = Math.min(effCap, this.stats.hp + bushHeal);
+          this.particles.emitBurst(this.playerX, this.playerY, '#4ade80', 8, 25, 95, 2, 3.8, 0.35, 'leaf');
+          this.spawnFloat(
+            this.playerX,
+            this.playerY - 24,
+            `🌿 隱蔽回血 +${bushHeal} (${hideDur.toFixed(1)}s)`,
+            '#86efac',
+          );
         } else {
-          this.spawnFloat(this.playerX, this.playerY - 26, '伏擊就緒!', '#84cc16');
+          this.spawnFloat(this.playerX, this.playerY - 24, `伏擊就緒 (${hideDur.toFixed(1)}s)`, '#84cc16');
+        }
+
+        if (nearbyCarnivores > 0) {
+          const evadeBase = computeForestBushEvadeXp(nearbyCarnivores, forestPtsNow);
+          const gained = this.awardBehaviorXp('forest', evadeBase, 1.1);
+          this.spawnFloat(this.playerX, this.playerY - 40, `🌿 躲避 +${gained}XP`, '#bef264');
         }
       }
 
-      // Sustained hiding in bushes while nearby enemies prowl grants periodic Forest XP
-      if (nearbyHostiles > 0) {
+      // Sustained hiding in bushes while carnivores prowl grants lowered periodic Forest XP (every 2.5s)
+      if (nearbyCarnivores > 0) {
         this.bushHideXpTimer += dt;
-        if (this.bushHideXpTimer >= 1.5) {
-          this.bushHideXpTimer -= 1.5;
-          const evadeBase = computeForestBushEvadeXp(nearbyHostiles, this.stats.pathPoints.forest);
-          const gained = this.awardBehaviorXp('forest', evadeBase, 1.25);
-          this.particles.emitBurst(this.playerX, this.playerY, '#86efac', 6, 25, 85, 2, 3.8, 0.32, 'leaf');
+        if (this.bushHideXpTimer >= 2.5) {
+          this.bushHideXpTimer -= 2.5;
+          const evadeBase = computeForestBushEvadeXp(nearbyCarnivores, forestPtsNow);
+          const gained = this.awardBehaviorXp('forest', evadeBase, 1.1);
+          this.particles.emitBurst(this.playerX, this.playerY, '#86efac', 5, 22, 80, 1.8, 3.4, 0.3, 'leaf');
           this.spawnFloat(this.playerX, this.playerY - 34, `🌿 隱蔽避敵 +${gained}XP`, '#86efac');
         }
       } else {
         this.bushHideXpTimer = 0;
       }
+
+      // Forest >= 10pt: dwelling inside a bush for 3.0s triggers "Foraging" (find wild fruit!)
+      if (forestPtsNow >= 10 && activeBush.forageCooldown <= 0) {
+        this.bushForageTimer += dt;
+        if (this.bushForageTimer >= BUSH_FORAGE_DWELL_SECONDS) {
+          this.bushForageTimer = 0;
+          activeBush.forageCooldown = 30;
+          const foundKind = pickBushForageFruit(forestPtsNow);
+          const bonus = computeForestFruitBonus(forestPtsNow, foundKind);
+          const baseHealRatio =
+            foundKind === 'nut' ? 0.28 : foundKind === 'fruit' ? 0.22 : foundKind === 'mushroom' ? 0.16 : 0.1;
+          const effCap = Math.max(20, Math.round(this.stats.maxHp * this.getDebuffMult('hp')));
+          const heal = Math.max(6, Math.round(this.stats.maxHp * baseHealRatio * bonus.healMult));
+          this.stats.hp = Math.min(effCap, this.stats.hp + heal);
+          const xpGained = this.awardBehaviorXp('forest', Math.max(5, Math.round(bonus.bonusXp * 0.85)), 1.25);
+          const fruitLabel =
+            foundKind === 'nut' ? '🌰堅果' : foundKind === 'fruit' ? '🍎野果' : foundKind === 'mushroom' ? '🍄香菇' : '🫐漿果';
+          this.audio.playPickup('shield');
+          this.particles.emitBurst(this.playerX, this.playerY, '#a3e635', 14, 45, 145, 2.5, 4.8, 0.42, 'leaf');
+          this.spawnFloat(
+            this.playerX,
+            this.playerY - 46,
+            `🌿 採集成功！${fruitLabel} +${heal}HP +${xpGained}XP`,
+            '#bef264',
+          );
+        }
+      } else {
+        this.bushForageTimer = 0;
+      }
     } else {
       this.bushDwellTimer = 0;
       this.bushHideXpTimer = 0;
+      this.bushForageTimer = 0;
+      this.activeBushId = null;
       this.bushAmbushGranted = false;
     }
 
-    // 4. Great Trees (Canopy Ambush Encounter + Single-use Winged Flight)
+    // 4. Great Trees (High Agility -> Flight + 30s per-tree XP cooldown; Low Agility -> Falcon Pursuit!)
+    const agiPtsNow = this.stats.pathPoints.agility;
     for (const t of this.greatTrees) {
       const dist = Math.hypot(this.playerX - t.x, this.playerY - t.y);
       if (
@@ -4219,25 +4560,103 @@ export class CrabEvoGame {
         t.ambush.triggered = true;
         this.spawnAmbushEnemy(t.x, t.y, t.ambush);
       }
+      // Low Agility (< 10pt) risk near Great Tree: Falcon Dive lowers one of Defense's 3 stats for 12s!
+      if (
+        this.flightTimer <= 0 &&
+        dist <= t.radius + 14 &&
+        t.falconCooldown <= 0 &&
+        !this.debug.godMode
+      ) {
+        const falconChance = computeTerrainHazardChance(agiPtsNow);
+        if (falconChance > 0 && Math.random() < falconChance) {
+          t.falconCooldown = 25;
+          this.particles.emitRing(t.x, t.y, '#fb923c', 58, 0.35);
+          this.applyTerrainDebuff('falcon-dive', 'defense');
+        }
+      }
     }
-    if (hasInsectWings(this.stats) && this.flightTimer <= 0 && this.flightCooldown <= 0) {
+    if (canTriggerTreeFlight(this.stats) && this.flightTimer <= 0 && this.flightCooldown <= 0) {
       const hitTree = this.greatTrees.find(
-        (t) => !t.used && Math.hypot(this.playerX - t.x, this.playerY - t.y) <= t.radius + 14,
+        (t) => Math.hypot(this.playerX - t.x, this.playerY - t.y) <= t.radius + 14,
       );
       if (hitTree) {
-        hitTree.used = true;
-        const apexWings = hasApexWings(this.stats);
-        this.flightTimer = apexWings ? 6.0 : 4.0;
-        this.flightCooldown = apexWings ? 3.5 : 7.0;
+        const apexWings = hasApexWings(this.stats) || agiPtsNow >= 30;
+        this.flightTimer = apexWings ? 6.0 : 4.2;
+        this.flightCooldown = apexWings ? 3.5 : 6.5;
         this.audio.playSkill();
         this.particles.emitBurst(this.playerX, this.playerY, '#bef264', 18, 60, 180, 2.5, 5, 0.45);
-        this.spawnFloat(
-          this.playerX,
-          this.playerY - 32,
-          apexWings ? '疾風皇翼飛空 6s!' : '展翅飛空 4s!',
-          '#38bdf8',
-        );
+        if (hitTree.xpCooldown <= 0) {
+          hitTree.xpCooldown = GREAT_TREE_XP_COOLDOWN;
+          hitTree.used = true;
+          const treeXp = this.awardBehaviorXp('agility', computeGreatTreeFlightXp(agiPtsNow), 1.15);
+          this.spawnFloat(
+            this.playerX,
+            this.playerY - 34,
+            apexWings ? `🦅 皇翼飛空 6s +${treeXp}XP` : `🪽 展翅飛空 +${treeXp}XP`,
+            '#38bdf8',
+          );
+        } else {
+          this.spawnFloat(
+            this.playerX,
+            this.playerY - 34,
+            apexWings ? '🦅 皇翼飛空 6s (此樹經驗冷卻中)' : '🪽 展翅飛空 (此樹經驗冷卻中)',
+            '#7dd3fc',
+          );
+        }
       }
+    }
+
+    // 4b. Mossy Rock Caves (Climate/Lightning shelter; Defense>=10 -> 3s Dwelling heal+XP; Defense<10 -> Beast Attack!)
+    const defPtsNow = this.stats.pathPoints.defense;
+    let activeCave: MapCave | null = null;
+    if (this.flightTimer <= 0) {
+      for (const c of this.caves) {
+        if (Math.hypot(this.playerX - c.x, this.playerY - c.y) <= c.radius) {
+          activeCave = c;
+          break;
+        }
+      }
+    }
+    this.inCave = activeCave !== null;
+    if (this.inCave && activeCave) {
+      if (this.activeCaveId !== activeCave.id) {
+        this.activeCaveId = activeCave.id;
+        this.caveDwellTimer = 0;
+
+        // Low Defense (< 10pt) risk entering a cave: Cave Beast Attack lowers one of Agility's 3 stats for 12s!
+        if (activeCave.hazardCooldown <= 0 && !this.debug.godMode) {
+          const beastChance = computeTerrainHazardChance(defPtsNow);
+          if (beastChance > 0 && Math.random() < beastChance) {
+            activeCave.hazardCooldown = 25;
+            this.applyTerrainDebuff('cave-beast', 'agility');
+          }
+        }
+      }
+
+      if (defPtsNow >= 10 && activeCave.dwellCooldown <= 0) {
+        this.caveDwellTimer += dt;
+        if (this.caveDwellTimer >= CAVE_DWELL_SECONDS) {
+          this.caveDwellTimer = 0;
+          activeCave.dwellCooldown = 30;
+          const reward = computeCaveDwellReward(defPtsNow, this.stats.maxHp);
+          const effCap = Math.max(20, Math.round(this.stats.maxHp * this.getDebuffMult('hp')));
+          this.stats.hp = Math.min(effCap, this.stats.hp + reward.heal);
+          const gainedXp = this.awardBehaviorXp('defense', reward.xp, 1.25);
+          this.audio.playPickup('shield');
+          this.particles.emitBurst(this.playerX, this.playerY, '#fbbf24', 16, 45, 150, 2.5, 5, 0.45);
+          this.spawnFloat(
+            this.playerX,
+            this.playerY - 40,
+            `🪨 穴居休養 +${reward.heal}HP +${gainedXp}XP`,
+            '#fde047',
+          );
+        }
+      } else {
+        this.caveDwellTimer = 0;
+      }
+    } else {
+      this.caveDwellTimer = 0;
+      this.activeCaveId = null;
     }
 
     // 5. Thorn & Rock Terrain Hazards (mitigated / negated by Defense composite score; tempers Defense XP!)
@@ -4796,20 +5215,24 @@ export class CrabEvoGame {
           this.particles.emitRing(s.x, s.y, '#7dd3fc', s.radius, 0.36);
           this.particles.emitBurst(s.x, s.y, '#fef08a', 20, 70, 240, 2.5, 5.5, 0.42, 'spark');
 
-          // Player shock check: strips 50% Max HP directly & briefly paralyzes
+          // Player shock check: Caves completely shelter the player from sky lightning!
           const pDist = Math.hypot(this.playerX - s.x, this.playerY - s.y);
           if (pDist <= s.radius + 10) {
-            const shockDmg = computeLightningDamage(this.stats.maxHp);
-            if (!this.debug.godMode) {
-              this.heatStunTimer = Math.max(this.heatStunTimer, 0.45);
+            if (this.inCave) {
+              this.spawnFloat(this.playerX, this.playerY - 28, '🪨 岩洞抵擋雷擊！', '#fde047');
+            } else {
+              const shockDmg = computeLightningDamage(this.stats.maxHp);
+              if (!this.debug.godMode) {
+                this.heatStunTimer = Math.max(this.heatStunTimer, 0.45);
+              }
+              this.applyPureNegativeHazardDamage(
+                shockDmg,
+                '⚡ 遭到雷擊(-50%血量)',
+                undefined,
+                0,
+                true,
+              );
             }
-            this.applyPureNegativeHazardDamage(
-              shockDmg,
-              '⚡ 遭到雷擊(-50%血量)',
-              undefined,
-              0,
-              true,
-            );
           }
 
           // Impartial wilderness hazard: wild monsters also lose 50% Max HP & drop XP if slain!
@@ -4997,12 +5420,6 @@ export class CrabEvoGame {
   }
 
   private spawnEnemyWave(): void {
-    const diff = getDifficultyConfig(this.difficulty);
-    const hostility = computeWildlifeHostility(this.stats.friendship);
-    const endlessScale = this.endlessMode
-      ? 1 + Math.max(0, this.survivalTime - FINAL_BOSS_TIME_SECONDS) / 120
-      : 1;
-    const progress = Math.min(2.2, this.survivalTime / 180);
     const spawnDist = Math.max(this.width, this.height) * 0.62;
 
     const count =
@@ -5020,42 +5437,19 @@ export class CrabEvoGame {
       const ang = Math.random() * Math.PI * 2;
       const roll = Math.random();
       let kind: EnemyKind = 'mite';
-      if (this.survivalTime >= 60) {
-        if (roll < 0.24) kind = 'beetle-brute';
-        else if (roll < 0.58) kind = 'hornet';
+      if (roll < 0.32) {
+        // Peaceful herbivores (flee from threats, drop XP on kill)
+        kind = Math.random() < 0.55 ? 'forest-rabbit' : 'moss-tortoise';
+      } else if (this.survivalTime >= 60) {
+        if (roll < 0.5) kind = 'beetle-brute';
+        else if (roll < 0.78) kind = 'hornet';
+      } else if (roll < 0.48 && this.survivalTime >= 25) {
+        kind = 'hornet';
       }
 
-      const hpScale = (1 + progress * 1.45) * endlessScale * diff.enemyHpMult;
-      const baseHp = kind === 'beetle-brute' ? 88 : kind === 'hornet' ? 32 : 28;
-      const speed = kind === 'hornet' ? 126 : kind === 'beetle-brute' ? 68 : 84;
-      const radius = kind === 'beetle-brute' ? 21 : kind === 'hornet' ? 12 : 14;
-      const damage = kind === 'beetle-brute' ? 18 : 11;
-      const hp = Math.max(10, Math.round(baseHp * hpScale));
-
-      this.enemies.push({
-        id: this.nextId++,
-        kind,
-        x: this.playerX + Math.cos(ang) * spawnDist,
-        y: this.playerY + Math.sin(ang) * spawnDist,
-        vx: 0,
-        vy: 0,
-        radius,
-        hp,
-        maxHp: hp,
-        speed: speed * (1 + Math.min(0.45, progress * 0.2)) * diff.enemySpeedMult,
-        damage: Math.max(
-          4,
-          Math.round(damage * (1 + progress * 0.35) * endlessScale * diff.enemyDamageMult),
-        ),
-        xpValue: kind === 'beetle-brute' ? 13 : 6,
-        hitFlash: 0,
-        wobble: Math.random() * Math.PI * 2,
-        markedTimer: 0,
-        vulnerableTimer: 0,
-        aggroLostTimer: 0,
-        shootTimer: 2.2 + Math.random() * 1.4,
-        pacified: Math.random() > hostility.aggroChance,
-      });
+      const sx = this.playerX + Math.cos(ang) * spawnDist;
+      const sy = this.playerY + Math.sin(ang) * spawnDist;
+      this.enemies.push(this.createWildCreature(kind, sx, sy));
     }
   }
 
@@ -5298,10 +5692,14 @@ export class CrabEvoGame {
       barrierShield: this.barrierShield,
       ambushStacks: this.ambushStacks,
       inBush: this.inBush,
+      inCave: this.inCave,
+      bushForageProgress: Math.min(1, this.bushForageTimer / BUSH_FORAGE_DWELL_SECONDS),
+      caveDwellProgress: Math.min(1, this.caveDwellTimer / CAVE_DWELL_SECONDS),
       stats: this.stats,
       debug: this.debug,
       bushes: this.bushes,
       greatTrees: this.greatTrees,
+      caves: this.caves,
       fruits: this.fruits,
       hazards: this.hazards,
       bearTraps: this.bearTraps,

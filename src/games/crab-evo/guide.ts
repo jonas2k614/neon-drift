@@ -898,6 +898,11 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
             <ul>
               <li><strong>40pt Pure Mastery (≥70% Share) vs Dual-Path Hybrid</strong>: Reaching 40 total pts with ≥70% in one path evolves into <strong>Pure Mastery</strong>; below 70% on a compatible pair evolves into a <strong>Dual-Path Hybrid</strong> — its Primary Active becomes the <strong>Hybrid Exclusive Skill</strong>, while its Secondary Active retains the <strong>higher-point path's organ skill</strong>!</li>
               <li><strong>Intense Climate &amp; Terrain Hazards</strong>: Frequent Cold/Heat &amp; Extreme storms (0.8s heat stun, strong cold slow, % MaxHP drain until 75 Fur/Sweat) plus dense <strong>Thorn &amp; Rock</strong> patches (negated at 20 Def). <strong>Wild beasts also suffer Cold slow, Heat stun, Extreme drain, Hunter shots, Bear Traps &amp; Lightning — and drop XP gems when slain by nature!</strong></li>
+              <li><strong>Carnivores vs Herbivores</strong>: Carnivores actively hunt you; peaceful <strong>Herbivores (Forest Rabbit &amp; Moss Tortoise)</strong> flee from threats and never attack, yet grant full XP when hunted or tamed!</li>
+              <li><strong>Irregular Forest Landmarks (Bushes, Great Trees &amp; Caves)</strong>:
+                <br/>• <em>Bushes (Forest)</em>: Concealing heals slightly &amp; scales hide duration with Forest; <strong>Forest ≥ 10</strong> unlocks 3s bush foraging (finds wild fruit), while low Forest (&lt;10) risks <strong>🐝 Bee Sting</strong> (12s Offense debuff).
+                <br/>• <em>Great Trees (Agility)</em>: <strong>Agility ≥ 15</strong> launches flight (+vision &amp; ground immunity) with small XP on a <strong>30s per-tree cooldown</strong>; low Agility (&lt;10) risks <strong>🦅 Falcon Dive</strong> (12s Defense debuff).
+                <br/>• <em>Mossy Caves (Defense)</em>: Shelters from extreme weather &amp; lightning! <strong>Defense ≥ 10</strong> triggers 3s <strong>Cave Dwelling</strong> (heal + Defense XP); low Defense (&lt;10) risks <strong>🐾 Cave Beast Attack</strong> (12s Agility debuff).</li>
               <li><strong>Sky Lightning Strikes</strong>: Rarer, sudden sky bolts with a shorter warning telegraph (Perception extends reaction time) that directly strip <strong>50% Max HP</strong> and briefly shock anything caught inside — players and wild beasts alike!</li>
               <li><strong>Human Hunter &amp; Bear Traps (Pure Negative Hazard)</strong>: Patrols actively with faster aim, pre-seeded wilderness Bear Traps, and will even shoot wild beasts if you stay stealthed or lure them in front! <strong>Untargetable &amp; awards ZERO XP directly</strong> (wild beasts killed by Hunter/Traps still drop XP gems).</li>
               <li><strong>Icefield (NW) &amp; Volcano (SE)</strong>: Defeat or peacefully recruit their Guardians (or 3:00/6:00 Bosses) for a <strong>Species Leap Gene</strong> (+6 Level Cap, repeatable every 85s)!</li>
@@ -949,6 +954,11 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
           <h3>三、高壓森林環境（氣候、地形、雷擊、獵人）與突破</h3>
           <ul>
             <li><strong>酷寒酷熱與荊棘碎石（敵我同受影響）</strong>：氣溫變化更頻繁（15 秒前預兆，感知可再提前），熱浪中暑昏迷 0.8s、寒流大幅緩速，<strong>酷熱／極寒</strong>每秒依最大血量比例扣血（毛皮／汗腺達 75 免疫）。<strong>野怪與角色同樣會受冷熱緩速、中暑與極端扣血影響，死亡後同樣掉落經驗值！</strong></li>
+            <li><strong>肉食動物 vs 草食動物</strong>：肉食動物（大黃蜂、獨角甲蟲、苔蟎等）會主動追擊；溫馴的<strong>草食動物（林間野兔、苔背小龜）</strong>不主動攻擊，見威脅會受驚逃竄（高森友善值可降低其警戒），擊殺或馴服皆掉落經驗值！</li>
+            <li><strong>不規則森林三大地形（樹叢／大樹／洞穴）</strong>：
+              <br/>• <em>樹叢（森主場）</em>：成功隱蔽可少量回血，森點數愈高隱蔽時間愈長；<strong>森 ≥ 10</strong> 待滿 3 秒觸發「採集」獲得野果；森過低（&lt;10）有風險觸發<strong>🐝 蜂螫</strong>（限時 12s 降低攻系三項之一 22%）。
+              <br/>• <em>大樹（敏主場）</em>：<strong>敏 ≥ 15</strong> 觸發飛空（拉遠視野、免疫地面攻擊與陷阱）並獲少量經驗，<strong>單棵大樹 30 秒內不重複給經驗</strong>；敏過低（&lt;10）有風險觸發<strong>🦅 獵鷹追擊</strong>（限時 12s 降低防系三項之一 22%）。
+              <br/>• <em>苔岩洞穴（防主場）</em>：進洞可<strong>抵擋極端冷熱扣血與高空雷擊</strong>！<strong>防 ≥ 10</strong> 待滿 3 秒觸發「穴居」（回血＋防經驗）；防過低（&lt;10）有風險觸發<strong>🐾 洞穴獸襲</strong>（限時 12s 降低敏系三項之一 22%）。</li>
             <li><strong>天降雷擊（高威脅無差別天災）</strong>：出現頻次較低但預警時間短促（感知力可延長預警），未躲開將直接<strong>扣除 50% 最大血量</strong>並短暫麻痺！玩家與野怪同受直擊，被雷劈死的野怪同樣掉落經驗值。</li>
             <li><strong>人類獵人與捕獸夾（純負面天敵）</strong>：開局林間即散落荒野捕獸夾，獵人會頻繁巡邏狙擊並補設陷阱（首領戰迴避）。<strong>玩家無法攻擊獵人且受擊零經驗</strong>，但你可隱身或誘導野怪讓<strong>獵槍射擊野怪、或使野怪誤踩捕獸夾定身致死並掉落經驗值</strong>！</li>
             <li><strong>物種躍進基因（可重複突破上限）</strong>：初始上限為 <strong>Lv.12</strong>；擊敗／收編冰原（西北）與火山（東南）中心霸主（85 秒重生），或擊破 3:00／6:00 首領，每次上限 <strong>+6 級</strong>！</li>

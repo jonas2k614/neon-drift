@@ -4,6 +4,7 @@ import type {
   FruitKind,
   MapBiomeZone,
   MapBush,
+  MapCave,
   MapFruit,
   MapGreatTree,
   MapHazard,
@@ -12,6 +13,7 @@ import type {
 export interface ForestWorldObjects {
   bushes: MapBush[];
   greatTrees: MapGreatTree[];
+  caves: MapCave[];
   fruits: MapFruit[];
   hazards: MapHazard[];
   biomes: MapBiomeZone[];
@@ -32,102 +34,51 @@ function createAmbush(tier: 1 | 2 | 3): AmbushEncounter {
   return { tier, kind, triggered: false };
 }
 
+interface PlacedCircle {
+  x: number;
+  y: number;
+  r: number;
+}
+
+function canPlaceCircle(
+  x: number,
+  y: number,
+  r: number,
+  placed: PlacedCircle[],
+  safeOriginRadius = 155,
+  extraPad = 14,
+): boolean {
+  if (Math.hypot(x, y) < safeOriginRadius + r) return false;
+  for (const p of placed) {
+    if (Math.hypot(x - p.x, y - p.y) < r + p.r + extraPad) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function distanceTier(dist: number): 1 | 2 | 3 {
+  if (dist < 430) return 1;
+  if (dist < 820) return 2;
+  return 3;
+}
+
 /**
- * Generates deterministic-ring organic forest landmarks around the starting clearing,
- * including ambush-enabled bushes/great trees, tiered forageable foods (berry/mushroom/fruit/nut),
- * thorn/rock hazards, and distant Icefield (NW) & Volcano (SE) extreme biome zones.
+ * Generates an organically irregular forest layout (Poisson-Disc minimum spacing + natural
+ * grove clusters instead of concentric rings) around the starting clearing, including:
+ * - Clustered Bushes (Forest path refuge, stealth heal, 3s foraging, low-Forest bee sting risk)
+ * - Irregular Great Trees (Agility flight perches with 30s per-tree XP CD & low-Agility falcon risk)
+ * - Mossy Rock Caves (Defense 3s dwell heal/XP + climate/lightning shelter & low-Defense beast risk)
+ * - Tiered Forageable Foods, Irregular Thorn/Rock patches, and distant Icefield (NW) & Volcano (SE).
  */
-export function generateForestWorld(): ForestWorldObjects {
+export function generateForestWorld(rng: () => number = Math.random): ForestWorldObjects {
   const bushes: MapBush[] = [];
   const greatTrees: MapGreatTree[] = [];
+  const caves: MapCave[] = [];
   const fruits: MapFruit[] = [];
   const hazards: MapHazard[] = [];
+  const solidLandmarks: PlacedCircle[] = [];
   let id = 1;
-
-  // Inner & outer rings of bushes for tactical ambush play (and wild animal ambush risks)
-  const bushRings: Array<{ count: number; radius: number; tier: 1 | 2 | 3 }> = [
-    { count: 6, radius: 220, tier: 1 },
-    { count: 10, radius: 520, tier: 2 },
-    { count: 12, radius: 860, tier: 3 },
-  ];
-  for (const ring of bushRings) {
-    for (let i = 0; i < ring.count; i++) {
-      const a = (i * Math.PI * 2) / ring.count + (ring.radius % 7) * 0.15;
-      const hasAmbush = i % 3 === 1;
-      bushes.push({
-        id: id++,
-        x: Math.cos(a) * ring.radius,
-        y: Math.sin(a) * ring.radius,
-        radius: 44,
-        ambush: hasAmbush ? createAmbush(ring.tier) : undefined,
-      });
-    }
-  }
-
-  // Great Trees (single-use take-off points for winged flight, Owl perches, and canopy ambushes)
-  const treeRings: Array<{ count: number; radius: number; tier: 1 | 2 | 3 }> = [
-    { count: 5, radius: 340, tier: 1 },
-    { count: 8, radius: 700, tier: 2 },
-    { count: 10, radius: 1060, tier: 3 },
-  ];
-  for (const ring of treeRings) {
-    for (let i = 0; i < ring.count; i++) {
-      const a = (i * Math.PI * 2) / ring.count + 0.42;
-      const hasAmbush = i % 3 === 2;
-      greatTrees.push({
-        id: id++,
-        x: Math.cos(a) * ring.radius,
-        y: Math.sin(a) * ring.radius,
-        radius: 38,
-        used: false,
-        ambush: hasAmbush ? createAmbush(ring.tier) : undefined,
-      });
-    }
-  }
-
-  // Tiered Forage Food nodes: Berries (Forest 0+), Mushrooms (Forest 10+), Fruits (Forest 20+), Nuts (Forest 30+)
-  const fruitRings = [
-    { count: 10, radius: 260 },
-    { count: 12, radius: 580 },
-    { count: 12, radius: 940 },
-  ];
-  let fruitIdx = 0;
-  for (const ring of fruitRings) {
-    for (let i = 0; i < ring.count; i++) {
-      const a = (i * Math.PI * 2) / ring.count + 0.22;
-      fruits.push({
-        id: id++,
-        kind: FRUIT_KINDS[fruitIdx % FRUIT_KINDS.length],
-        x: Math.cos(a) * ring.radius,
-        y: Math.sin(a) * ring.radius,
-        consumed: false,
-        respawnTimer: 0,
-      });
-      fruitIdx += 1;
-    }
-  }
-
-  // Thorn & Rock terrain hazards (mitigated / negated by Defense composite pathPoints)
-  const hazardRings = [
-    { count: 6, radius: 175 },
-    { count: 10, radius: 365 },
-    { count: 14, radius: 700 },
-    { count: 16, radius: 1060 },
-  ];
-  let hazardIdx = 0;
-  for (const ring of hazardRings) {
-    for (let i = 0; i < ring.count; i++) {
-      const a = (i * Math.PI * 2) / ring.count + (ring.radius % 9) * 0.14 + 0.45;
-      hazards.push({
-        id: id++,
-        kind: hazardIdx % 2 === 0 ? 'thorn' : 'rock',
-        x: Math.cos(a) * ring.radius,
-        y: Math.sin(a) * ring.radius,
-        radius: hazardIdx % 2 === 0 ? 39 : 35,
-      });
-      hazardIdx += 1;
-    }
-  }
 
   // Two Extreme Biomes: Icefield (NW, perpetual extreme-cold) & Volcano (SE, perpetual extreme-heat)
   const biomes: MapBiomeZone[] = [
@@ -153,28 +104,187 @@ export function generateForestWorld(): ForestWorldObjects {
     },
   ];
 
-  // Add bonus high-tier forage nodes around the edges of Icefield & Volcano
-  for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI * 2) / 4 + 0.3;
+  // Helper: irregular polar sample biased away from exact concentric radii
+  const sampleAnnulus = (minR: number, maxR: number): { x: number; y: number; d: number } => {
+    const u = rng();
+    const d = Math.sqrt(minR * minR + u * (maxR * maxR - minR * minR));
+    const a = rng() * Math.PI * 2;
+    // Slight organic elliptical warp so the map feels like a natural valley rather than a circle
+    const x = Math.cos(a) * d * (0.92 + rng() * 0.16);
+    const y = Math.sin(a) * d * (0.92 + rng() * 0.16);
+    return { x, y, d: Math.hypot(x, y) };
+  };
+
+  // 1. Irregular Mossy Caves (10 total: 2 inner-mid, 6 mid-outer forest, 2 near Icefield/Volcano edges)
+  const caveTargets = [
+    { minR: 250, maxR: 460, count: 2 },
+    { minR: 470, maxR: 1120, count: 6 },
+  ];
+  for (const band of caveTargets) {
+    let added = 0;
+    for (let tries = 0; tries < 220 && added < band.count; tries++) {
+      const { x, y } = sampleAnnulus(band.minR, band.maxR);
+      if (!canPlaceCircle(x, y, 48, solidLandmarks, 190, 95)) continue;
+      solidLandmarks.push({ x, y, r: 48 });
+      caves.push({
+        id: id++,
+        x: Math.round(x),
+        y: Math.round(y),
+        radius: 44,
+        dwellCooldown: 0,
+        hazardCooldown: 0,
+      });
+      added += 1;
+    }
+  }
+  // 1 shelter cave near the rim of Icefield and Volcano each (tactical refuge for harsh biomes)
+  for (const biome of biomes) {
+    for (let tries = 0; tries < 60; tries++) {
+      const a = rng() * Math.PI * 2;
+      const d = biome.radius * (0.62 + rng() * 0.25);
+      const x = biome.x + Math.cos(a) * d;
+      const y = biome.y + Math.sin(a) * d;
+      if (!canPlaceCircle(x, y, 48, solidLandmarks, 190, 60)) continue;
+      solidLandmarks.push({ x, y, r: 48 });
+      caves.push({
+        id: id++,
+        x: Math.round(x),
+        y: Math.round(y),
+        radius: 44,
+        dwellCooldown: 0,
+        hazardCooldown: 0,
+      });
+      break;
+    }
+  }
+
+  // 2. Irregular Great Trees (22 dispersed canopies across inner/mid/outer forest)
+  let treesAdded = 0;
+  for (let tries = 0; tries < 520 && treesAdded < 22; tries++) {
+    const minR = treesAdded < 5 ? 230 : 380;
+    const maxR = treesAdded < 5 ? 460 : 1180;
+    const { x, y, d } = sampleAnnulus(minR, maxR);
+    if (!canPlaceCircle(x, y, 42, solidLandmarks, 185, 62)) continue;
+    solidLandmarks.push({ x, y, r: 42 });
+    const hasAmbush = treesAdded % 4 === 2;
+    greatTrees.push({
+      id: id++,
+      x: Math.round(x),
+      y: Math.round(y),
+      radius: 38,
+      used: false,
+      xpCooldown: 0,
+      falconCooldown: 0,
+      ambush: hasAmbush ? createAmbush(distanceTier(d)) : undefined,
+    });
+    treesAdded += 1;
+  }
+
+  // 3. Clustered Irregular Bushes (28 bushes grouped into organic 2-3 bush thickets + lone shrubs)
+  let bushesAdded = 0;
+  for (let tries = 0; tries < 480 && bushesAdded < 28; tries++) {
+    const minR = bushesAdded < 6 ? 175 : 310;
+    const maxR = bushesAdded < 6 ? 410 : 1080;
+    const seed = sampleAnnulus(minR, maxR);
+    if (!canPlaceCircle(seed.x, seed.y, 44, solidLandmarks, 155, 28)) continue;
+
+    const clusterSize = bushesAdded + 2 <= 28 && rng() < 0.52 ? 2 : 1;
+    for (let k = 0; k < clusterSize && bushesAdded < 28; k++) {
+      let bx = seed.x;
+      let by = seed.y;
+      if (k > 0) {
+        const offsetA = rng() * Math.PI * 2;
+        const offsetD = 104 + rng() * 34;
+        bx = seed.x + Math.cos(offsetA) * offsetD;
+        by = seed.y + Math.sin(offsetA) * offsetD;
+        if (!canPlaceCircle(bx, by, 44, solidLandmarks, 155, 16)) continue;
+      }
+      solidLandmarks.push({ x: bx, y: by, r: 44 });
+      const d = Math.hypot(bx, by);
+      const hasAmbush = bushesAdded % 4 === 1;
+      bushes.push({
+        id: id++,
+        x: Math.round(bx),
+        y: Math.round(by),
+        radius: 42 + Math.round(rng() * 6),
+        healCooldown: 0,
+        forageCooldown: 0,
+        stingCooldown: 0,
+        ambush: hasAmbush ? createAmbush(distanceTier(d)) : undefined,
+      });
+      bushesAdded += 1;
+    }
+  }
+
+  // 4. Irregular Thorn & Rock Terrain Hazards (44 patches scattered organically in natural bands)
+  const hazardPlaced: PlacedCircle[] = [];
+  let hazardsAdded = 0;
+  for (let tries = 0; tries < 700 && hazardsAdded < 44; tries++) {
+    const minR = hazardsAdded < 8 ? 165 : 290;
+    const maxR = hazardsAdded < 8 ? 420 : 1150;
+    const { x, y } = sampleAnnulus(minR, maxR);
+    const kind = hazardsAdded % 2 === 0 ? 'thorn' : 'rock';
+    const r = kind === 'thorn' ? 36 + Math.round(rng() * 7) : 33 + Math.round(rng() * 6);
+    if (!canPlaceCircle(x, y, r, solidLandmarks, 150, 12)) continue;
+    if (!canPlaceCircle(x, y, r, hazardPlaced, 150, 22)) continue;
+    hazardPlaced.push({ x, y, r });
+    hazards.push({
+      id: id++,
+      kind,
+      x: Math.round(x),
+      y: Math.round(y),
+      radius: r,
+    });
+    hazardsAdded += 1;
+  }
+
+  // 5. Irregular Tiered Forage Food Nodes (34 scattered in clearings + 8 bonus near extreme biomes)
+  const fruitPlaced: PlacedCircle[] = [];
+  let fruitIdx = 0;
+  for (let tries = 0; tries < 560 && fruitIdx < 34; tries++) {
+    const minR = fruitIdx < 10 ? 155 : 320;
+    const maxR = fruitIdx < 10 ? 440 : 1080;
+    const { x, y } = sampleAnnulus(minR, maxR);
+    if (!canPlaceCircle(x, y, 22, fruitPlaced, 145, 52)) continue;
+    // Keep fruits clear of rock caves & tree trunks so they're easy to see and grab
+    if (!canPlaceCircle(x, y, 16, solidLandmarks, 145, 6)) continue;
+    fruitPlaced.push({ x, y, r: 22 });
     fruits.push({
       id: id++,
-      kind: i % 2 === 0 ? 'fruit' : 'nut',
-      x: biomes[0].x + Math.cos(a) * (biomes[0].radius * 0.72),
-      y: biomes[0].y + Math.sin(a) * (biomes[0].radius * 0.72),
+      kind: FRUIT_KINDS[fruitIdx % FRUIT_KINDS.length],
+      x: Math.round(x),
+      y: Math.round(y),
       consumed: false,
       respawnTimer: 0,
     });
+    fruitIdx += 1;
+  }
+
+  // Add bonus high-tier forage nodes around the edges of Icefield & Volcano
+  for (let i = 0; i < 4; i++) {
+    const a0 = rng() * Math.PI * 2;
+    const d0 = biomes[0].radius * (0.58 + rng() * 0.24);
     fruits.push({
       id: id++,
       kind: i % 2 === 0 ? 'fruit' : 'nut',
-      x: biomes[1].x + Math.cos(a) * (biomes[1].radius * 0.72),
-      y: biomes[1].y + Math.sin(a) * (biomes[1].radius * 0.72),
+      x: Math.round(biomes[0].x + Math.cos(a0) * d0),
+      y: Math.round(biomes[0].y + Math.sin(a0) * d0),
+      consumed: false,
+      respawnTimer: 0,
+    });
+    const a1 = rng() * Math.PI * 2;
+    const d1 = biomes[1].radius * (0.58 + rng() * 0.24);
+    fruits.push({
+      id: id++,
+      kind: i % 2 === 0 ? 'fruit' : 'nut',
+      x: Math.round(biomes[1].x + Math.cos(a1) * d1),
+      y: Math.round(biomes[1].y + Math.sin(a1) * d1),
       consumed: false,
       respawnTimer: 0,
     });
   }
 
-  return { bushes, greatTrees, fruits, hazards, biomes };
+  return { bushes, greatTrees, caves, fruits, hazards, biomes };
 }
 
 /**

@@ -1024,13 +1024,14 @@ describe('Forest King World & Game Guide', () => {
       isApex: true,
     });
 
-    // 2. Bush-evade Forest XP requires nearby hostile beasts and scales with threat count + Forest investment
+    // 2. Bush-evade Forest XP requires nearby hostile beasts and scales with threat count + Forest investment (lowered balance)
     expect(computeForestBushEvadeXp(0, 0)).toBe(0);
     expect(computeForestBushEvadeXp(0, 30)).toBe(0);
     const xp1 = computeForestBushEvadeXp(1, 0);
     const xp3 = computeForestBushEvadeXp(3, 0);
     const xp3HighForest = computeForestBushEvadeXp(3, 30);
-    expect(xp1).toBeGreaterThanOrEqual(7);
+    expect(xp1).toBeGreaterThanOrEqual(2);
+    expect(xp1).toBeLessThanOrEqual(5);
     expect(xp3).toBeGreaterThan(xp1);
     expect(xp3HighForest).toBeGreaterThan(xp3);
 
@@ -1178,9 +1179,9 @@ describe('Forest King World & Game Guide', () => {
       resolvePlayerSpriteKey,
     } = await import('../src/games/crab-evo/renderer/SpriteBank');
 
-    // All 24 HD WebP sprites registered with explicit naturalFacing and non-empty URLs
+    // All 26 HD WebP sprites registered with explicit naturalFacing and non-empty URLs
     const keys = Object.keys(SPRITE_MANIFEST) as Array<keyof typeof SPRITE_MANIFEST>;
-    expect(keys).toHaveLength(24);
+    expect(keys).toHaveLength(26);
     for (const k of keys) {
       expect(SPRITE_MANIFEST[k].url).toBeTruthy();
       expect(['left', 'right']).toContain(SPRITE_MANIFEST[k].naturalFacing);
@@ -1361,6 +1362,86 @@ describe('Forest King World & Game Guide', () => {
     expect(labHtml).toContain('data-lab-preview="defense"');
     expect(labHtml).toContain('id="skill-preview-canvas"');
   });
+
+  it('supports Carnivore vs Herbivore ecology, irregular terrain & caves, timed terrain debuffs, and Bush/Tree/Cave rules', async () => {
+    const {
+      BUSH_FORAGE_DWELL_SECONDS,
+      CAVE_DWELL_SECONDS,
+      GREAT_TREE_XP_COOLDOWN,
+      PATH_STATS,
+      canTriggerTreeFlight,
+      computeBushHideDuration,
+      computeCaveDwellReward,
+      computeGreatTreeFlightXp,
+      computeHerbivoreFleeRadius,
+      computeTerrainHazardChance,
+      isHerbivoreKind,
+      pickBushForageFruit,
+      pickTerrainDebuffStat,
+    } = await import('../src/games/crab-evo/evolution');
+    const { resolveEnemySpriteKey } = await import('../src/games/crab-evo/renderer/SpriteBank');
+
+    // 1. Herbivores vs Carnivores classification & calming via Friendship
+    expect(isHerbivoreKind('forest-rabbit')).toBe(true);
+    expect(isHerbivoreKind('moss-tortoise')).toBe(true);
+    expect(isHerbivoreKind('mite')).toBe(false);
+    expect(isHerbivoreKind('hornet')).toBe(false);
+    expect(isHerbivoreKind('beetle-brute')).toBe(false);
+    expect(resolveEnemySpriteKey('forest-rabbit')).toBe('forest-rabbit');
+    expect(resolveEnemySpriteKey('moss-tortoise')).toBe('moss-tortoise');
+    expect(computeHerbivoreFleeRadius(0)).toBeGreaterThan(computeHerbivoreFleeRadius(80));
+
+    // 2. Irregular forest world contains non-overlapping caves, bushes, trees & safe origin clearing
+    let seed = 1337;
+    const seededRng = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 0x100000000;
+    };
+    const world = generateForestWorld(seededRng);
+    expect(world.caves.length).toBeGreaterThanOrEqual(8);
+    expect(world.bushes.length).toBeGreaterThanOrEqual(20);
+    expect(world.greatTrees.length).toBeGreaterThanOrEqual(18);
+    expect(world.hazards.length).toBeGreaterThanOrEqual(38);
+    // Safe clearing at (0,0) and irregular radial variance (not all on one exact circle!)
+    const bushRadii = world.bushes.map((b) => Math.hypot(b.x, b.y));
+    const uniqueRoundedRadii = new Set(bushRadii.map((r) => Math.round(r / 10)));
+    expect(uniqueRoundedRadii.size).toBeGreaterThanOrEqual(10);
+    for (const c of world.caves) {
+      expect(Math.hypot(c.x, c.y)).toBeGreaterThanOrEqual(180);
+    }
+
+    // 3. Low-stat terrain hazard probability (<10pt risky, >=10pt immune) & 3-stat debuff pools
+    expect(computeTerrainHazardChance(0)).toBeCloseTo(0.35, 3);
+    expect(computeTerrainHazardChance(5)).toBeCloseTo(0.175, 3);
+    expect(computeTerrainHazardChance(10)).toBe(0);
+    expect(PATH_STATS.offense).toContain(pickTerrainDebuffStat('offense', () => 0.4));
+    expect(PATH_STATS.defense).toContain(pickTerrainDebuffStat('defense', () => 0.8));
+    expect(PATH_STATS.agility).toContain(pickTerrainDebuffStat('agility', () => 0.1));
+
+    // 4. Bush (Forest): longer hide duration with Forest pts + 3s Foraging tiers
+    expect(BUSH_FORAGE_DWELL_SECONDS).toBe(3);
+    expect(computeBushHideDuration(30, 0)).toBeGreaterThan(computeBushHideDuration(0, 0));
+    expect(pickBushForageFruit(10)).toBe('mushroom');
+    expect(pickBushForageFruit(20)).toBe('fruit');
+    expect(pickBushForageFruit(30)).toBe('nut');
+
+    // 5. Great Tree (Agility): >=15 Agility composite unlocks flight + 30s per-tree XP cooldown
+    expect(GREAT_TREE_XP_COOLDOWN).toBe(30);
+    const agiBuild = createBaseCrabStats();
+    expect(canTriggerTreeFlight(agiBuild)).toBe(false);
+    addStatPoints(agiBuild, 'attackSpeed', 10);
+    addStatPoints(agiBuild, 'attackRange', 5);
+    expect(canTriggerTreeFlight(agiBuild)).toBe(true);
+    expect(computeGreatTreeFlightXp(15)).toBeGreaterThanOrEqual(8);
+
+    // 6. Cave (Defense): 3s Cave Dwelling requires Defense >= 10 and grants heal + Defense XP
+    expect(CAVE_DWELL_SECONDS).toBe(3);
+    expect(computeCaveDwellReward(5, 120)).toEqual({ heal: 0, xp: 0 });
+    const caveRew = computeCaveDwellReward(15, 150);
+    expect(caveRew.heal).toBeGreaterThanOrEqual(18);
+    expect(caveRew.xp).toBeGreaterThanOrEqual(10);
+  });
 });
+
 
 

@@ -70,6 +70,7 @@ export class ForestRenderer {
       state.stats.perception,
       state.survivalTime,
     );
+    this.env.renderCaves(ctx, state.caves, state);
     this.env.renderBushes(
       ctx,
       state.bushes,
@@ -78,6 +79,8 @@ export class ForestRenderer {
       state.flightTimer,
       state.survivalTime,
       perc.maxAmbushDetectTier,
+      state.bushForageProgress,
+      state.stats.pathPoints.forest,
     );
     this.env.renderGems(ctx, state.gems, state.survivalTime);
 

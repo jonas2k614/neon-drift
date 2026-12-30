@@ -5,6 +5,7 @@ import type {
   EnemyKind,
   EvoCard,
   EvoPath,
+  FruitKind,
   SynergyId,
   WeatherKind,
 } from './types';
@@ -949,15 +950,106 @@ export function computeLightningIntervalRange(isHarsh: boolean): { min: number; 
   return isHarsh ? { min: 14, max: 20 } : { min: 24, max: 34 };
 }
 
+export const TERRAIN_DEBUFF_DURATION = 12;
+export const TERRAIN_DEBUFF_RATIO = 0.22;
+export const BUSH_FORAGE_DWELL_SECONDS = 3.0;
+export const CAVE_DWELL_SECONDS = 3.0;
+export const GREAT_TREE_XP_COOLDOWN = 30;
+
 /**
- * Computes Forest behavior XP earned when hiding inside bushes to evade nearby hostile beasts.
- * Scales smoothly with nearby threat count (capped at 4) and Forest path investment.
+ * Distinguishes peaceful herbivores (flee from threats, never attack) from active carnivores.
+ */
+export function isHerbivoreKind(kind: EnemyKind): boolean {
+  return kind === 'forest-rabbit' || kind === 'moss-tortoise';
+}
+
+/**
+ * Herbivores flee when any predator or player comes near; high Forest Friendship calms them.
+ */
+export function computeHerbivoreFleeRadius(friendship: number): number {
+  const clamped = Math.max(0, Math.min(100, friendship));
+  return Math.round(205 - clamped * 1.4);
+}
+
+/**
+ * Computes Forest behavior XP earned when hiding inside bushes to evade nearby carnivores.
+ * Intentionally lowered so bush hiding is a helpful supplement rather than an AFK XP farm.
  */
 export function computeForestBushEvadeXp(nearbyHostiles: number, forestPathPts = 0): number {
   if (nearbyHostiles <= 0) return 0;
   const threatFactor = Math.min(4, nearbyHostiles);
-  const scale = 1 + Math.min(0.9, Math.max(0, forestPathPts) * 0.02);
-  return Math.max(4, Math.round((5 + threatFactor * 2.5) * scale));
+  const scale = 1 + Math.min(0.6, Math.max(0, forestPathPts) * 0.015);
+  return Math.max(2, Math.round((2 + threatFactor * 0.85) * scale));
+}
+
+/**
+ * Higher Forest composite points grant longer stealth / de-aggro hiding duration from bushes.
+ * 2.2s base -> ~3.7s at 15pt Forest -> ~5.2s at 30pt -> up to 7.0s.
+ */
+export function computeBushHideDuration(forestPathPts: number, stealth = 0): number {
+  const f = Math.max(0, forestPathPts);
+  const s = Math.max(0, stealth);
+  return Number(Math.min(7.0, 2.2 + f * 0.1 + s * 0.015).toFixed(2));
+}
+
+/**
+ * Risk probability of triggering a low-stat terrain hazard (Bee Sting / Falcon Dive / Cave Beast):
+ * 35% at 0pt -> 17.5% at 5pt -> 0% once the corresponding path reaches >= 10pt.
+ */
+export function computeTerrainHazardChance(pathPts: number): number {
+  const pts = Math.max(0, pathPts);
+  if (pts >= 10) return 0;
+  return Number(((10 - pts) * 0.035).toFixed(3));
+}
+
+/**
+ * Picks one of the 3 core stats belonging to a path for a timed terrain debuff.
+ */
+export function pickTerrainDebuffStat(
+  targetPath: 'offense' | 'defense' | 'agility',
+  rng: () => number = Math.random,
+): CoreStatId {
+  const pool = PATH_STATS[targetPath];
+  const idx = Math.min(pool.length - 1, Math.floor(rng() * pool.length));
+  return pool[idx];
+}
+
+/**
+ * Determines which wild fruit is foraged after dwelling 3 seconds in a bush with Forest >= 10.
+ */
+export function pickBushForageFruit(forestPathPts: number): FruitKind {
+  if (forestPathPts >= 30) return 'nut';
+  if (forestPathPts >= 20) return 'fruit';
+  if (forestPathPts >= 10) return 'mushroom';
+  return 'berry';
+}
+
+/**
+ * High Agility (>= 15 composite pts, or MoveSpeed >= 15 wings) allows Great Tree flight launch.
+ */
+export function canTriggerTreeFlight(stats: CrabStats): boolean {
+  return stats.pathPoints.agility >= 15 || hasInsectWings(stats);
+}
+
+/**
+ * Small Agility XP awarded on Great Tree flight launch (gated by 30s per-tree cooldown).
+ */
+export function computeGreatTreeFlightXp(agilityPts: number): number {
+  return Math.min(14, 7 + Math.floor(Math.max(0, agilityPts) / 5));
+}
+
+/**
+ * Cave Dwelling ("穴居") reward after dwelling 3s inside a Cave with Defense >= 10.
+ */
+export function computeCaveDwellReward(
+  defensePts: number,
+  maxHp: number,
+): { heal: number; xp: number } {
+  if (defensePts < 10) return { heal: 0, xp: 0 };
+  const healRatio = Math.min(0.18, 0.12 + (defensePts - 10) * 0.002);
+  const heal = Math.max(8, Math.round(maxHp * healRatio));
+  const xp = Math.min(16, 10 + Math.floor((defensePts - 10) / 5));
+  return { heal, xp };
 }
 
 /**

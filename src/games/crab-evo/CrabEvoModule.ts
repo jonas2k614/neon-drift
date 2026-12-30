@@ -244,10 +244,33 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
         ? `<span class="badge badge-nature" style="color:#fca5a5;border-color:#f87171;">⚠️ 獵人逼近 ${Math.ceil(s.hunterOmenCountdown ?? 0)}s</span>`
         : '';
 
+    const debuffStatShort: Partial<Record<CoreStatId, string>> = {
+      attack: '攻',
+      lifesteal: '吸',
+      crit: '暴',
+      hp: '血',
+      defense: '防',
+      shieldRate: '盾',
+      attackSpeed: '攻速',
+      moveSpeed: '移速',
+      attackRange: '射程',
+    };
+    const debuffBadges = (s.activeDebuffs ?? [])
+      .map((d) => {
+        const ico = d.source === 'bee-sting' ? '🐝' : d.source === 'falcon-dive' ? '🦅' : '🐾';
+        const nm = debuffStatShort[d.stat] ?? d.stat;
+        return `<span class="badge badge-nature" style="color:#fecaca;border-color:#ef4444;">${ico} ${nm}-${Math.round(d.ratio * 100)}% ${Math.ceil(d.timer)}s</span>`;
+      })
+      .join('');
+
     const statusBadges = [
       biomeBadge,
       weatherBadge,
       nightBadge,
+      s.inCave
+        ? `<span class="badge badge-nature" style="color:#fde68a;border-color:#d97706;">🪨 岩洞庇護</span>`
+        : '',
+      debuffBadges,
       hunterBadge,
       capBadge,
       (s.trapSnareTimer ?? 0) > 0

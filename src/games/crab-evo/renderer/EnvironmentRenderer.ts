@@ -1,14 +1,15 @@
 import {
   canSpotBearTrap,
+  canTriggerTreeFlight,
   computeHazardMitigation,
   getRequiredForestPointsForFood,
-  hasInsectWings,
 } from '../evolution';
 import type {
   BearTrap,
   ForestHunter,
   MapBiomeZone,
   MapBush,
+  MapCave,
   MapFruit,
   MapGreatTree,
   MapHazard,
@@ -346,6 +347,127 @@ export class EnvironmentRenderer {
   }
 
   /**
+   * Irregular Mossy Rock Caves (Defense path sanctuary & extreme-weather / lightning shelter).
+   * Defense >= 10 shows a warm refuge glow & 3s circular dwelling progress ring;
+   * Defense < 10 shows faint wild-beast warning glints inside the dark archway.
+   */
+  renderCaves(ctx: CanvasRenderingContext2D, caves: MapCave[], state: ForestRenderState): void {
+    const defPts = state.stats.pathPoints.defense;
+    const isSafe = defPts >= 10;
+    const pulse = 0.5 + Math.sin(state.survivalTime * 4.5) * 0.5;
+
+    for (const c of caves) {
+      const playerInside =
+        state.flightTimer <= 0 && Math.hypot(state.playerX - c.x, state.playerY - c.y) <= c.radius;
+
+      ctx.save();
+      ctx.translate(c.x, c.y);
+
+      // Ground contact shadow
+      ctx.fillStyle = 'rgba(15, 25, 18, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(0, 12, c.radius * 1.08, c.radius * 0.72, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Chunky Q-style mossy stone mound
+      ctx.fillStyle = '#576066';
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-c.radius * 0.98, 12);
+      ctx.quadraticCurveTo(-c.radius * 0.95, -c.radius * 0.88, -c.radius * 0.15, -c.radius * 0.92);
+      ctx.quadraticCurveTo(c.radius * 0.85, -c.radius * 0.9, c.radius * 0.98, 12);
+      ctx.quadraticCurveTo(0, 18, -c.radius * 0.98, 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Stone highlight ridge
+      ctx.fillStyle = '#737f86';
+      ctx.beginPath();
+      ctx.ellipse(-c.radius * 0.25, -c.radius * 0.44, c.radius * 0.42, c.radius * 0.2, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Mossy cap cushions on top of cavern rock
+      ctx.fillStyle = '#4d8b3e';
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(-c.radius * 0.32, -c.radius * 0.68, c.radius * 0.32, c.radius * 0.16, -0.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(c.radius * 0.24, -c.radius * 0.64, c.radius * 0.26, c.radius * 0.14, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Deep shadowed cave archway mouth
+      ctx.fillStyle = '#181c20';
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 9, c.radius * 0.56, Math.PI, Math.PI * 2);
+      ctx.lineTo(c.radius * 0.56, 13);
+      ctx.quadraticCurveTo(0, 17, -c.radius * 0.56, 13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      if (isSafe && c.dwellCooldown <= 0) {
+        // Warm inviting sanctuary hearth glow for Defense >= 10
+        ctx.fillStyle = `rgba(251, 191, 36, ${0.14 + pulse * 0.14})`;
+        ctx.beginPath();
+        ctx.arc(0, 4, c.radius * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (!isSafe && c.hazardCooldown <= 0) {
+        // Faint glowing beast eyes warning inside dark cave when Defense < 10
+        ctx.fillStyle = `rgba(248, 113, 113, ${0.45 + pulse * 0.45})`;
+        ctx.beginPath();
+        ctx.arc(-6, -2, 2.2, 0, Math.PI * 2);
+        ctx.arc(6, -2, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Active shelter ring & 3-second Cave Dwelling progress arc
+      if (playerInside) {
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, c.radius + 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        if (state.caveDwellProgress > 0.02) {
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 4;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(
+            0,
+            0,
+            c.radius + 8,
+            -Math.PI / 2,
+            -Math.PI / 2 + Math.PI * 2 * Math.min(1, state.caveDwellProgress),
+          );
+          ctx.stroke();
+          ctx.fillStyle = '#fef08a';
+          ctx.font = 'bold 11px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('🪨 穴居中…', 0, -c.radius - 6);
+        }
+      } else if (c.dwellCooldown > 0) {
+        ctx.fillStyle = 'rgba(203, 213, 225, 0.75)';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`🪨 ${Math.ceil(c.dwellCooldown)}s`, 0, -c.radius - 4);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  /**
    * Low cushioned bushes drawn under entities so players remain 100% readable when hiding.
    */
   renderBushes(
@@ -356,6 +478,8 @@ export class EnvironmentRenderer {
     flightTimer: number,
     survivalTime: number,
     maxAmbushDetectTier = 0,
+    bushForageProgress = 0,
+    forestPts = 0,
   ): void {
     const pulse = 0.5 + Math.sin(survivalTime * 7) * 0.5;
     for (const b of bushes) {
@@ -392,7 +516,7 @@ export class EnvironmentRenderer {
       ctx.fill();
 
       // Tiny cute wild berries so bushes read distinctly from tall trees
-      ctx.fillStyle = '#fb7185';
+      ctx.fillStyle = b.forageCooldown > 0 ? '#94a3b8' : '#fb7185';
       ctx.strokeStyle = CHIBI_INK;
       ctx.lineWidth = 1.2;
       const berries = [
@@ -421,7 +545,7 @@ export class EnvironmentRenderer {
         ctx.fillText(`👃! Lv.${b.ambush.tier}`, 0, -b.radius - 6);
       }
 
-      // Subtle ambush stealth ring when player is inside
+      // Subtle ambush stealth ring & 3-second Forest Foraging progress ring when player is inside
       if (playerInside) {
         ctx.strokeStyle = 'rgba(190, 242, 100, 0.75)';
         ctx.lineWidth = 2;
@@ -430,6 +554,25 @@ export class EnvironmentRenderer {
         ctx.arc(0, 0, b.radius + 3, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
+
+        if (forestPts >= 10 && bushForageProgress > 0.02) {
+          ctx.strokeStyle = '#bef264';
+          ctx.lineWidth = 3.8;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(
+            0,
+            0,
+            b.radius + 8,
+            -Math.PI / 2,
+            -Math.PI / 2 + Math.PI * 2 * Math.min(1, bushForageProgress),
+          );
+          ctx.stroke();
+          ctx.fillStyle = '#ecfccb';
+          ctx.font = 'bold 11px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('🌿 採集中…', 0, -b.radius - 6);
+        }
       }
 
       ctx.restore();
@@ -464,7 +607,7 @@ export class EnvironmentRenderer {
     ctx.translate(tree.x, tree.y);
 
     // Wide canopy shadow cast onto ground
-    ctx.fillStyle = tree.used ? 'rgba(18, 36, 20, 0.16)' : 'rgba(18, 36, 20, 0.26)';
+    ctx.fillStyle = 'rgba(18, 36, 20, 0.26)';
     ctx.beginPath();
     ctx.ellipse(4, 15, tree.radius * 1.2, tree.radius * 0.76, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -472,7 +615,7 @@ export class EnvironmentRenderer {
     if (occluded) ctx.globalAlpha = 0.42;
 
     // Taller, clearly visible chunky cartoon trunk with flared roots
-    ctx.fillStyle = tree.used ? '#524942' : '#7c4a26';
+    ctx.fillStyle = '#7c4a26';
     ctx.strokeStyle = CHIBI_INK;
     ctx.lineWidth = 2.4;
     ctx.beginPath();
@@ -487,7 +630,7 @@ export class EnvironmentRenderer {
     ctx.stroke();
 
     // Warm left bark highlight stripe
-    ctx.fillStyle = tree.used ? '#6b6158' : '#a16233';
+    ctx.fillStyle = '#a16233';
     ctx.beginPath();
     ctx.roundRect(-8, -22, 5, 28, 2.5);
     ctx.fill();
@@ -504,47 +647,58 @@ export class EnvironmentRenderer {
     state: ForestRenderState,
     maxAmbushDetectTier = 0,
   ): void {
-    const winged = hasInsectWings(state.stats);
+    const canFly = canTriggerTreeFlight(state.stats);
     const pulse = 0.5 + Math.sin(state.survivalTime * 5.5) * 0.3;
 
     for (const tree of state.greatTrees) {
       const canopyY = tree.y - 30;
       const canopyR = tree.radius * 1.1;
       const occluded = this.isTreeOccluding(tree, state);
+      const onXpCd = tree.xpCooldown > 0;
 
       ctx.save();
       ctx.translate(tree.x, canopyY);
-      if (tree.used) ctx.globalAlpha = occluded ? 0.24 : 0.48;
-      else if (occluded) ctx.globalAlpha = 0.34;
+      if (occluded) ctx.globalAlpha = 0.34;
 
-      // Take-off indicator ring when crab has wings and tree is still unused
-      if (!tree.used && winged && state.flightTimer <= 0) {
-        ctx.strokeStyle = `rgba(190, 242, 100, ${0.42 + pulse * 0.45})`;
-        ctx.lineWidth = 2.6;
+      // Take-off indicator ring when Agility >= 15 (brighter when XP reward is ready!)
+      if (canFly && state.flightTimer <= 0) {
+        ctx.strokeStyle = onXpCd
+          ? 'rgba(125, 211, 252, 0.38)'
+          : `rgba(190, 242, 100, ${0.42 + pulse * 0.45})`;
+        ctx.lineWidth = onXpCd ? 1.8 : 2.6;
         ctx.beginPath();
-        ctx.arc(0, 0, canopyR + 5 + pulse * 3, 0, Math.PI * 2);
+        ctx.arc(0, 0, canopyR + 5 + (onXpCd ? 0 : pulse * 3), 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      // Outer deep pine-green canopy puff (muted sage when already used)
-      ctx.fillStyle = tree.used ? '#47594b' : '#1e5732';
+      // Outer deep pine-green canopy puff
+      ctx.fillStyle = onXpCd ? '#2d5a3b' : '#1e5732';
       ctx.strokeStyle = CHIBI_INK;
-      ctx.lineWidth = tree.used ? 2.0 : 2.6;
+      ctx.lineWidth = 2.6;
       this.tracePuffyCircle(ctx, canopyR, 7, 0.3);
       ctx.fill();
       ctx.stroke();
 
       // Mid vibrant green crown
-      ctx.fillStyle = tree.used ? '#5d7061' : '#2f7f42';
+      ctx.fillStyle = onXpCd ? '#3e784f' : '#2f7f42';
       ctx.beginPath();
       ctx.arc(-2, -4, canopyR * 0.76, 0, Math.PI * 2);
       ctx.fill();
 
       // Top-left sunlit highlight puff
-      ctx.fillStyle = tree.used ? '#798c7c' : '#5bb353';
+      ctx.fillStyle = onXpCd ? '#61996c' : '#5bb353';
       ctx.beginPath();
       ctx.ellipse(-canopyR * 0.26, -canopyR * 0.3, canopyR * 0.34, canopyR * 0.24, -0.35, 0, Math.PI * 2);
       ctx.fill();
+
+      // Subtle 30s XP cooldown timer badge on canopy
+      if (onXpCd && canFly) {
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = '#bae6fd';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`🪽 ${Math.ceil(tree.xpCooldown)}s`, 0, canopyR + 12);
+      }
 
       // Perception smell detection for hidden canopy ambush creature
       if (tree.ambush && !tree.ambush.triggered && maxAmbushDetectTier >= tree.ambush.tier) {

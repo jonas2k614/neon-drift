@@ -1,4 +1,4 @@
-import { hasSynergy } from '../evolution';
+import { hasSynergy, isHerbivoreKind } from '../evolution';
 import type { CrabStats, Enemy, ForestAlly, MossDecoy } from '../types';
 import {
   drawFittedSprite,
@@ -10,7 +10,7 @@ import { CHIBI_INK, SHADOW_COLOR } from './types';
 
 /**
  * HD Q-style 32-bit pixel sprite renderer (with procedural chibi vector fallback)
- * for all wild monsters, biome guardians, 3 bosses, forest allies, and moss decoys.
+ * for all carnivores, herbivores, biome guardians, 3 bosses, forest allies, and moss decoys.
  */
 export class CreatureRenderer {
   renderEnemyShadow(ctx: CanvasRenderingContext2D, e: Enemy): void {
@@ -34,6 +34,16 @@ export class CreatureRenderer {
     const sy = 1 - Math.sin(e.wobble) * 0.05;
     const facingLeft = e.vx < -5;
     const isHit = e.hitFlash > 0.22;
+    const herbivore = e.diet === 'herbivore' || isHerbivoreKind(e.kind);
+
+    if (herbivore) {
+      // Soft peaceful mint ring distinguishes herbivores at a glance
+      ctx.strokeStyle = 'rgba(134, 239, 172, 0.45)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(0, e.radius * 0.55, e.radius * 1.05, e.radius * 0.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     // Status aura ring beneath/around snared, stunned, sleeping, chilled, marked, vulnerable, or pacified foes
     const isSnared = (e.snareTimer ?? 0) > 0;
@@ -88,6 +98,11 @@ export class CreatureRenderer {
       ctx.font = 'bold 11px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('❄️', 0, -e.radius - 7);
+    } else if (herbivore && e.fleeing) {
+      ctx.fillStyle = '#fef08a';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('❗', 0, -e.radius - 8);
     } else if (e.pacified) {
       ctx.fillStyle = '#86efac';
       ctx.font = 'bold 11px sans-serif';
@@ -136,7 +151,7 @@ export class CreatureRenderer {
       ctx.translate(0, bob);
       ctx.scale(facingLeft ? -sx : sx, sy);
 
-      if (e.kind === 'mite') {
+      if (e.kind === 'mite' || e.kind === 'forest-rabbit' || e.kind === 'moss-tortoise') {
         this.drawMite(ctx, e.radius, isHit);
       } else if (e.kind === 'hornet') {
         this.drawHornet(ctx, e.radius, isHit, survivalTime);
