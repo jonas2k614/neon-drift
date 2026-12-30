@@ -388,6 +388,7 @@ export interface CrabRunSummary {
   skillMaxCooldown: number;
   primarySkillStat: CoreStatId;
   secondarySkillStat: CoreStatId | null;
+  secondarySkillPath?: EvoPath | null;
   secondarySkillCooldown: number;
   secondarySkillMaxCooldown: number;
   stealthTimer: number;

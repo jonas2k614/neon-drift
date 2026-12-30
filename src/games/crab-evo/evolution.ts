@@ -319,6 +319,38 @@ export function computeFusionSkill(
 }
 
 /**
+ * Resolves the Secondary Active Skill slot:
+ * - For 40pt Dual-Path Hybrid Subspecies (`fusionSkill !== null`): Primary slot is the
+ *   Fusion Exclusive Skill, and Secondary slot becomes the highest-point path's organ skill.
+ * - Otherwise (when a Resonance Synergy is active): Secondary slot uses the secondary path's organ skill.
+ */
+export function resolveSecondarySkillSlot(stats: CrabStats): {
+  path: EvoPath;
+  statId: CoreStatId;
+  isApex: boolean;
+} | null {
+  if (stats.fusionSkill) {
+    const primary = getDominantPath(stats);
+    const secondary = stats.secondaryPath;
+    const bestPath =
+      secondary && stats.pathPoints[secondary] > stats.pathPoints[primary] ? secondary : primary;
+    return {
+      path: bestPath,
+      statId: getDominantStatInPath(stats, bestPath),
+      isApex: stats.pathPoints[bestPath] >= 30,
+    };
+  }
+  if (stats.activeSynergy && stats.secondaryPath) {
+    return {
+      path: stats.secondaryPath,
+      statId: getDominantStatInPath(stats, stats.secondaryPath),
+      isApex: false,
+    };
+  }
+  return null;
+}
+
+/**
  * Returns the player's current physical creature form:
  * - 'proto': Undefined pulsing proto-organism before any path reaches 10 pts
  * - Evolves into a distinct forest species once the primary path reaches >= 10 pts
@@ -896,11 +928,25 @@ export function computeHazardMitigation(defensePts: number): {
 
 /**
  * Computes warning lead time (seconds) before an environmental Lightning Strike lands.
- * Higher Perception senses static buildup earlier (1.45s base -> 2.15s at 100 Perception).
+ * Shorter, high-tension window (0.95s base -> 1.45s at 100 Perception).
  */
 export function computeLightningWarningDuration(perception: number): number {
   const clamped = Math.max(0, Math.min(100, perception));
-  return Number((1.45 + clamped * 0.007).toFixed(2));
+  return Number((0.95 + clamped * 0.005).toFixed(2));
+}
+
+/**
+ * Direct sky lightning damage: strips 50% of Max HP from struck targets.
+ */
+export function computeLightningDamage(maxHp: number): number {
+  return Math.max(1, Math.round(maxHp * 0.5));
+}
+
+/**
+ * Returns the lowered cooldown interval range (seconds) between environmental lightning events.
+ */
+export function computeLightningIntervalRange(isHarsh: boolean): { min: number; max: number } {
+  return isHarsh ? { min: 14, max: 20 } : { min: 24, max: 34 };
 }
 
 /**

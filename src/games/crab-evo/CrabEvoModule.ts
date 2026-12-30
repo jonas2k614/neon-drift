@@ -161,7 +161,9 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     const diffCfg = getDifficultyConfig(s.difficulty);
 
     const secReady = s.secondarySkillCooldown <= 0.05;
-    const secColor = s.secondaryPath ? PATH_COLORS[s.secondaryPath] : '#fde047';
+    const secPath = s.secondarySkillPath ?? s.secondaryPath;
+    const secColor = secPath ? PATH_COLORS[secPath] : '#fde047';
+    const secReadyTag = isFusion ? '副招' : '共鳴';
     const secSkillHtml = s.secondarySkillStat
       ? `<button
           class="skill-fab skill-fab-secondary ${secReady ? 'ready' : 'cooling'}"
@@ -169,7 +171,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
           style="--skill-color: ${secColor};"
         >
           <span class="skill-fab-label">${i18n.t(`skill_${s.secondarySkillStat}` as CrabTextKey)}</span>
-          <span class="skill-fab-cd">${secReady ? '共鳴' : `${s.secondarySkillCooldown.toFixed(1)}s`}</span>
+          <span class="skill-fab-cd">${secReady ? secReadyTag : `${s.secondarySkillCooldown.toFixed(1)}s`}</span>
         </button>`
       : '';
 

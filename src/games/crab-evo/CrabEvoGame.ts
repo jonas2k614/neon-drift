@@ -20,6 +20,8 @@ import {
   computeHazardMitigation,
   computeHunterOmenLead,
   computeLevelCap,
+  computeLightningDamage,
+  computeLightningIntervalRange,
   computeLightningWarningDuration,
   computeMantisMeleeBonus,
   computeNightFactor,
@@ -50,6 +52,7 @@ import {
   hasSynergy,
   pickGeneLeapStat,
   recordBehaviorAffinity,
+  resolveSecondarySkillSlot,
   rollEvolutionChoices,
   smoothDamp,
   xpForNextLevel,
@@ -270,7 +273,7 @@ export class CrabEvoGame {
   private bushAmbushGranted = false;
   private inBush = false;
   private bloomRegenTimer = 0;
-  private nextLightningTimer = 16;
+  private nextLightningTimer = 26;
   private flightCooldown = 0;
   private cameraZoom = 1;
   private cameraZoomVel = 0;
@@ -476,7 +479,7 @@ export class CrabEvoGame {
     this.bushAmbushGranted = false;
     this.inBush = false;
     this.bloomRegenTimer = 0;
-    this.nextLightningTimer = 16;
+    this.nextLightningTimer = 26;
     this.flightCooldown = 0;
     const initNight = computeNightFactor(0);
     const initClarity = computeVisionClarity(this.stats.vision, false, initNight);
@@ -581,12 +584,8 @@ export class CrabEvoGame {
 
     const nextForm = getCreatureForm(this.stats);
     const nextPrimaryPath = getDominantPath(this.stats);
-    const nextSecondaryPath = getSecondaryPath(this.stats);
     const nextPrimarySkill = getDominantStatInPath(this.stats, nextPrimaryPath);
-    const nextSecondarySkill =
-      this.stats.activeSynergy && nextSecondaryPath
-        ? getDominantStatInPath(this.stats, nextSecondaryPath)
-        : null;
+    const nextSecondarySkill = resolveSecondarySkillSlot(this.stats)?.statId ?? null;
     const isPureMastery = this.stats.pureMasteryPath !== null;
 
     if (prevForm !== nextForm) {
@@ -1023,21 +1022,19 @@ export class CrabEvoGame {
   }
 
   /**
-   * Resonance Secondary Active Skill: usable whenever a Synergy is active,
-   * executing the dominant stat's active skill from the secondary (resonance) path!
+   * Secondary Active Skill:
+   * - For 40pt Dual-Path Hybrid Subspecies: casts the higher-point path's organ skill
+   *   (while Primary casts the Fusion Subspecies Exclusive Skill).
+   * - For non-fusion Resonance builds: casts the secondary resonance path's organ skill.
    */
   triggerSecondarySkill(): void {
-    if (
-      this.phase !== 'playing' ||
-      !this.stats.activeSynergy ||
-      !this.stats.secondaryPath ||
-      this.secondarySkillCooldown > 0
-    ) {
+    if (this.phase !== 'playing' || this.secondarySkillCooldown > 0) {
       return;
     }
-    const statId = getDominantStatInPath(this.stats, this.stats.secondaryPath);
+    const slot = resolveSecondarySkillSlot(this.stats);
+    if (!slot) return;
     this.secondarySkillCooldown = computeActiveSkillCooldown(this.stats, 8.0);
-    this.executeOrganSkill(statId, false);
+    this.executeOrganSkill(slot.statId, slot.isApex);
   }
 
   private executeOrganSkill(statId: CoreStatId, isApex: boolean): void {
@@ -2064,10 +2061,8 @@ export class CrabEvoGame {
       skillCooldown: this.skillCooldown,
       skillMaxCooldown: computeActiveSkillCooldown(this.stats, 6.5),
       primarySkillStat: getDominantStatInPath(this.stats, primary),
-      secondarySkillStat:
-        this.stats.activeSynergy && secondary
-          ? getDominantStatInPath(this.stats, secondary)
-          : null,
+      secondarySkillStat: resolveSecondarySkillSlot(this.stats)?.statId ?? null,
+      secondarySkillPath: resolveSecondarySkillSlot(this.stats)?.path ?? null,
       secondarySkillCooldown: this.secondarySkillCooldown,
       secondarySkillMaxCooldown: computeActiveSkillCooldown(this.stats, 8.0),
       stealthTimer: this.stealthTimer,
@@ -4345,24 +4340,30 @@ export class CrabEvoGame {
     label: string,
     knockbackAng?: number,
     knockbackDist = 0,
+    bypassMitigation = false,
   ): void {
     if (this.debug.godMode) {
       this.spawnFloat(this.playerX, this.playerY - 26, `${label}（無敵免疫）`, '#fca5a5');
       return;
     }
 
-    // Defense armor/fortress reduces up to 55% so human weapons remain threatening even to tanks
-    const fortressDR = this.fortressTimer > 0 ? 0.25 : 0;
-    const armorMit = (this.stats.defense / (this.stats.defense + 45)) * 0.55;
-    const totalDR = Math.min(0.58, armorMit + fortressDR);
-    let dmg = Math.max(4, Math.round(rawDamage * (1 - totalDR)));
+    let dmg: number;
+    if (bypassMitigation) {
+      dmg = Math.max(1, Math.round(rawDamage));
+    } else {
+      // Defense armor/fortress reduces up to 55% so human weapons remain threatening even to tanks
+      const fortressDR = this.fortressTimer > 0 ? 0.25 : 0;
+      const armorMit = (this.stats.defense / (this.stats.defense + 45)) * 0.55;
+      const totalDR = Math.min(0.58, armorMit + fortressDR);
+      dmg = Math.max(4, Math.round(rawDamage * (1 - totalDR)));
 
-    if (this.barrierShield > 0) {
-      const absorbed = Math.min(this.barrierShield, dmg);
-      this.barrierShield -= absorbed;
-      dmg -= absorbed;
-      if (this.barrierShield <= 0) {
-        this.audio.playShieldBreak();
+      if (this.barrierShield > 0) {
+        const absorbed = Math.min(this.barrierShield, dmg);
+        this.barrierShield -= absorbed;
+        dmg -= absorbed;
+        if (this.barrierShield <= 0) {
+          this.audio.playShieldBreak();
+        }
       }
     }
 
@@ -4726,12 +4727,14 @@ export class CrabEvoGame {
 
     this.nextLightningTimer -= dt;
     if (this.nextLightningTimer <= 0) {
-      this.nextLightningTimer = isHarsh ? 6.5 + Math.random() * 3.0 : 12 + Math.random() * 5.0;
+      const interval = computeLightningIntervalRange(isHarsh);
+      this.nextLightningTimer =
+        interval.min + Math.random() * (interval.max - interval.min);
       const boltCount = isHarsh
-        ? Math.random() < 0.55
-          ? 3
-          : 2
-        : Math.random() < 0.45
+        ? Math.random() < 0.5
+          ? 2
+          : 1
+        : Math.random() < 0.25
           ? 2
           : 1;
       const warnDur = computeLightningWarningDuration(this.stats.perception);
@@ -4751,7 +4754,7 @@ export class CrabEvoGame {
           lx = this.playerX + Math.cos(ang) * dist;
           ly = this.playerY + Math.sin(ang) * dist;
         }
-        const strikeDur = warnDur + k * 0.22;
+        const strikeDur = warnDur + k * 0.16;
         this.lightningStrikes.push({
           id: this.nextId++,
           x: lx,
@@ -4783,22 +4786,27 @@ export class CrabEvoGame {
           this.particles.emitRing(s.x, s.y, '#7dd3fc', s.radius, 0.36);
           this.particles.emitBurst(s.x, s.y, '#fef08a', 20, 70, 240, 2.5, 5.5, 0.42, 'spark');
 
-          // Player shock check (airborne can still be zapped if directly inside the vertical bolt!)
+          // Player shock check: strips 50% Max HP directly & briefly paralyzes
           const pDist = Math.hypot(this.playerX - s.x, this.playerY - s.y);
           if (pDist <= s.radius + 10) {
-            const shockDmg = Math.max(18, Math.round(this.stats.maxHp * 0.18));
+            const shockDmg = computeLightningDamage(this.stats.maxHp);
             if (!this.debug.godMode) {
               this.heatStunTimer = Math.max(this.heatStunTimer, 0.45);
             }
-            this.applyPureNegativeHazardDamage(shockDmg, '⚡ 遭到雷擊（麻痺0.45s）');
+            this.applyPureNegativeHazardDamage(
+              shockDmg,
+              '⚡ 遭到雷擊(-50%血量)',
+              undefined,
+              0,
+              true,
+            );
           }
 
-          // Impartial wilderness hazard: wild monsters are shocked, briefly paralyzed & drop XP if slain!
+          // Impartial wilderness hazard: wild monsters also lose 50% Max HP & drop XP if slain!
           for (let j = this.enemies.length - 1; j >= 0; j--) {
             const e = this.enemies[j];
             if (Math.hypot(e.x - s.x, e.y - s.y) <= s.radius + e.radius) {
-              const eDmg =
-                e.kind === 'boss' ? 180 : Math.max(28, Math.round(e.maxHp * 0.52));
+              const eDmg = e.kind === 'boss' ? 180 : computeLightningDamage(e.maxHp);
               e.hp -= eDmg;
               e.hitFlash = 1;
               if (e.kind !== 'boss') {

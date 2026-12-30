@@ -527,6 +527,14 @@ export function renderSkillLabHtml(
     ? `✦ ${isZh ? FUSION_LABEL[s.fusionSkill]?.zh : FUSION_LABEL[s.fusionSkill]?.en}`
     : `${isPureMastery ? '✨ ' : s.isApexSkill ? '★ ' : ''}${isZh ? SKILL_LABEL[s.primarySkillStat].zh : SKILL_LABEL[s.primarySkillStat].en}`;
 
+  const secondarySkillLabel = s.secondarySkillStat
+    ? isZh
+      ? SKILL_LABEL[s.secondarySkillStat].zh
+      : SKILL_LABEL[s.secondarySkillStat].en
+    : isZh
+      ? '尚未解鎖'
+      : 'Locked';
+
   let tabContentHtml = '';
 
   if (activeTab === 'forms') {
@@ -699,7 +707,8 @@ export function renderSkillLabHtml(
       <div class="lab-current-bar">
         <div class="lab-current-line">
           <span>${isZh ? '目前形態' : 'Form'}：<strong>${currentFormLabel}</strong></span>
-          <span>${isZh ? '主招' : 'Skill'}：<strong>${primarySkillLabel}</strong></span>
+          <span>${isZh ? '主招' : 'Primary'}：<strong>${primarySkillLabel}</strong></span>
+          <span>${isZh ? '副招' : 'Secondary'}：<strong>${secondarySkillLabel}</strong></span>
         </div>
         <div class="lab-actions" style="margin-top:5px;">
           <button class="lab-btn lab-btn-cast" id="lab-cast-current">${isZh ? '⚡ 立刻試放當前主招' : '⚡ Cast Primary Skill'}</button>
@@ -777,9 +786,9 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
           <section class="guide-sec">
             <h3>3. 40pt Pure Mastery, Harsh Wilderness &amp; Biome Breakthroughs</h3>
             <ul>
-              <li><strong>40pt Pure Mastery (≥70% Share) vs Dual-Path Hybrid</strong>: Reaching 40 total pts with ≥70% in one path evolves into <strong>Pure Mastery</strong>; below 70% on a compatible pair unlocks a <strong>Dual-Path Hybrid</strong>!</li>
+              <li><strong>40pt Pure Mastery (≥70% Share) vs Dual-Path Hybrid</strong>: Reaching 40 total pts with ≥70% in one path evolves into <strong>Pure Mastery</strong>; below 70% on a compatible pair evolves into a <strong>Dual-Path Hybrid</strong> — its Primary Active becomes the <strong>Hybrid Exclusive Skill</strong>, while its Secondary Active retains the <strong>higher-point path's organ skill</strong>!</li>
               <li><strong>Intense Climate &amp; Terrain Hazards</strong>: Frequent Cold/Heat &amp; Extreme storms (0.8s heat stun, strong cold slow, % MaxHP drain until 75 Fur/Sweat) plus dense <strong>Thorn &amp; Rock</strong> patches (negated at 20 Def). <strong>Wild beasts also suffer Cold slow, Heat stun, Extreme drain, Hunter shots, Bear Traps &amp; Lightning — and drop XP gems when slain by nature!</strong></li>
-              <li><strong>Sky Lightning Strikes</strong>: Thunderbolts periodically telegraph ground zones (longer warning with high Perception; faster during severe storms) and shock anything caught inside — players and wild beasts alike!</li>
+              <li><strong>Sky Lightning Strikes</strong>: Rarer, sudden sky bolts with a shorter warning telegraph (Perception extends reaction time) that directly strip <strong>50% Max HP</strong> and briefly shock anything caught inside — players and wild beasts alike!</li>
               <li><strong>Human Hunter &amp; Bear Traps (Pure Negative Hazard)</strong>: Patrols actively with faster aim, pre-seeded wilderness Bear Traps, and will even shoot wild beasts if you stay stealthed or lure them in front! <strong>Untargetable &amp; awards ZERO XP directly</strong> (wild beasts killed by Hunter/Traps still drop XP gems).</li>
               <li><strong>Icefield (NW) &amp; Volcano (SE)</strong>: Defeat or peacefully recruit their Guardians (or 3:00/6:00 Bosses) for a <strong>Species Leap Gene</strong> (+6 Level Cap, repeatable every 85s)!</li>
             </ul>
@@ -809,7 +818,7 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
       <div class="guide-scroll">
         <section class="guide-sec">
           <h3>一、四大行為驅動升級（用進廢退）與 40pt 雙分支</h3>
-          <p>開局為<strong>林間原初幼體</strong>，你的日常行為會直接產生經驗並累積<strong>行為傾向</strong>，自動加權主線升級卡！單項達 15 點覺醒、30 點成熟；達 40 總點數時依專精比例分流：<strong>主路線佔比 ≥ 70%</strong> 將持續發展<strong>純血專精進化</strong>（保留並強化單系主招），<strong>佔比 &lt; 70%</strong> 且相容副線達標則演化為<strong>雙路線融合亞種</strong>（攻✕森、防✕敏互斥）。</p>
+          <p>開局為<strong>林間原初幼體</strong>，你的日常行為會直接產生經驗並累積<strong>行為傾向</strong>，自動加權主線升級卡！單項達 15 點覺醒、30 點成熟；達 40 總點數時依專精比例分流：<strong>主路線佔比 ≥ 70%</strong> 將持續發展<strong>純血專精進化</strong>（保留並強化單系主招），<strong>佔比 &lt; 70%</strong> 且相容副線達標則演化為<strong>雙路線融合亞種</strong>（攻✕森、防✕敏互斥），<strong>主招式為融合亞種專屬技能、副招式保留數值較高路線的主動技能</strong>！</p>
           <ul>
             <li><strong style="color:#e05a47;">攻・以戰養戰</strong>：對敵人造成傷害與擊殺即可直接轉化經驗，並疊加「狩獵亢奮」連擊（提升攻傷與攻速）。</li>
             <li><strong style="color:#d99b26;">防・以傷鍛甲</strong>：承受攻擊（以減傷／護盾前的原始傷害計算）、棘刺反傷與接觸<strong>荊棘／岩石</strong>地形皆獲鍛甲經驗；承傷蓄滿自動釋放「重甲反震波」，防達 20 完全免疫地形傷害。</li>
@@ -830,7 +839,7 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
           <h3>三、高壓森林環境（氣候、地形、雷擊、獵人）與突破</h3>
           <ul>
             <li><strong>酷寒酷熱與荊棘碎石（敵我同受影響）</strong>：氣溫變化更頻繁（15 秒前預兆，感知可再提前），熱浪中暑昏迷 0.8s、寒流大幅緩速，<strong>酷熱／極寒</strong>每秒依最大血量比例扣血（毛皮／汗腺達 75 免疫）。<strong>野怪與角色同樣會受冷熱緩速、中暑與極端扣血影響，死亡後同樣掉落經驗值！</strong></li>
-            <li><strong>天降雷擊（無差別天災）</strong>：森林上空會不定期劈下雷電（極端氣候更密集），落地前於地面顯示靜電預警圈（感知力越高預警越早），擊中玩家與野怪都會造成電擊傷害與麻痺，被雷劈死的野怪同樣掉落經驗值！</li>
+            <li><strong>天降雷擊（高威脅無差別天災）</strong>：出現頻次較低但預警時間短促（感知力可延長預警），未躲開將直接<strong>扣除 50% 最大血量</strong>並短暫麻痺！玩家與野怪同受直擊，被雷劈死的野怪同樣掉落經驗值。</li>
             <li><strong>人類獵人與捕獸夾（純負面天敵）</strong>：開局林間即散落荒野捕獸夾，獵人會頻繁巡邏狙擊並補設陷阱（首領戰迴避）。<strong>玩家無法攻擊獵人且受擊零經驗</strong>，但你可隱身或誘導野怪讓<strong>獵槍射擊野怪、或使野怪誤踩捕獸夾定身致死並掉落經驗值</strong>！</li>
             <li><strong>物種躍進基因（可重複突破上限）</strong>：初始上限為 <strong>Lv.12</strong>；擊敗／收編冰原（西北）與火山（東南）中心霸主（85 秒重生），或擊破 3:00／6:00 首領，每次上限 <strong>+6 級</strong>！</li>
           </ul>

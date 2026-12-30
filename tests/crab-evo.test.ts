@@ -962,21 +962,67 @@ describe('Forest King World & Game Guide', () => {
     expect(val).toBeCloseTo(1.0, 3);
   });
 
-  it('scales lightning warning lead with Perception, strengthens terrain hazards, and awards Forest XP for bush evasion', async () => {
+  it('scales shortened lightning warning with Perception, deals 50% MaxHP direct shock at lower frequency, and assigns Fusion Subspecies primary/secondary skills accurately', async () => {
     const {
       computeForestBushEvadeXp,
       computeHazardMitigation,
+      computeLightningDamage,
+      computeLightningIntervalRange,
       computeLightningWarningDuration,
+      resolveSecondarySkillSlot,
     } = await import('../src/games/crab-evo/evolution');
     const { generateForestWorld } = await import('../src/games/crab-evo/world');
     const { renderForestKingGuideHtml, renderPlaytestHudHtml, renderSkillLabHtml } = await import(
       '../src/games/crab-evo/guide'
     );
 
-    // 1. Lightning warning duration scales smoothly from 1.45s (0 Perception) to 2.15s (100 Perception)
-    expect(computeLightningWarningDuration(0)).toBeCloseTo(1.45, 2);
+    // 1. Shortened lightning warning (0.95s base -> 1.45s at 100 Perception), 50% MaxHP direct damage, lower frequency
+    expect(computeLightningWarningDuration(0)).toBeCloseTo(0.95, 2);
     expect(computeLightningWarningDuration(50)).toBeGreaterThan(computeLightningWarningDuration(0));
-    expect(computeLightningWarningDuration(100)).toBeCloseTo(2.15, 2);
+    expect(computeLightningWarningDuration(100)).toBeCloseTo(1.45, 2);
+    expect(computeLightningDamage(200)).toBe(100);
+    expect(computeLightningDamage(125)).toBe(63);
+    const normalInt = computeLightningIntervalRange(false);
+    const harshInt = computeLightningIntervalRange(true);
+    expect(normalInt.min).toBeGreaterThanOrEqual(24);
+    expect(harshInt.min).toBeGreaterThanOrEqual(14);
+    expect(harshInt.min).toBeLessThan(normalInt.min);
+
+    // 1b. Fusion Subspecies: Primary = Fusion Exclusive Skill, Secondary = higher-point path's organ skill
+    const preFusion = createBaseCrabStats();
+    addStatPoints(preFusion, 'attack', 15);
+    addStatPoints(preFusion, 'defense', 10);
+    expect(preFusion.fusionSkill).toBeNull();
+    // Before 40pt fusion: Resonance secondary uses the secondary path (defense)
+    expect(resolveSecondarySkillSlot(preFusion)).toEqual({
+      path: 'defense',
+      statId: 'defense',
+      isApex: false,
+    });
+
+    // 40pt Hybrid (Offense 25 > Defense 15 -> Scale-Lynx): Secondary switches to higher-point Offense skill!
+    const scaleLynxOff = createBaseCrabStats();
+    addStatPoints(scaleLynxOff, 'lifesteal', 15);
+    addStatPoints(scaleLynxOff, 'attack', 10);
+    addStatPoints(scaleLynxOff, 'defense', 15);
+    expect(scaleLynxOff.fusionSkill).toBe('heavy-beetle');
+    expect(resolveSecondarySkillSlot(scaleLynxOff)).toEqual({
+      path: 'offense',
+      statId: 'lifesteal',
+      isApex: false,
+    });
+
+    // 40pt Hybrid (Defense 30 > Offense 15 -> Scale-Lynx with Apex Defense): Secondary uses Defense (isApex=true)!
+    const scaleLynxDef = createBaseCrabStats();
+    addStatPoints(scaleLynxDef, 'defense', 20);
+    addStatPoints(scaleLynxDef, 'hp', 10);
+    addStatPoints(scaleLynxDef, 'attack', 15);
+    expect(scaleLynxDef.fusionSkill).toBe('heavy-beetle');
+    expect(resolveSecondarySkillSlot(scaleLynxDef)).toEqual({
+      path: 'defense',
+      statId: 'defense',
+      isApex: true,
+    });
 
     // 2. Bush-evade Forest XP requires nearby hostile beasts and scales with threat count + Forest investment
     expect(computeForestBushEvadeXp(0, 0)).toBe(0);
