@@ -56,6 +56,7 @@ import {
   computeTerrainHazardChance,
   computeThornsDamage,
   computeVisionClarity,
+  computeVitalityBonus,
   computeWeatherForecastLead,
   computeWeatherPenaltyFactor,
   computeWildlifeHostility,
@@ -116,6 +117,7 @@ import type {
   MossDecoy,
   PathChest,
   Projectile,
+  RunEcoTelemetry,
   SlashEffect,
   SynergyId,
   TerrainDebuff,
@@ -226,6 +228,18 @@ export class CrabEvoGame {
   private victoryStyle: VictoryStyle | null = null;
   private herbivoreComfortCooldown = 0;
   private biomeTemperTimer = 0;
+  private vitalityTimer = 16;
+  private shelterIdleTimer = 0;
+  private ecoStats: RunEcoTelemetry = {
+    tamedCount: 0,
+    forageCount: 0,
+    dodgeCount: 0,
+    flightSeconds: 0,
+    damageAbsorbed: 0,
+    stormsSurvived: 0,
+    caveDwells: 0,
+    bushEvades: 0,
+  };
   private endlessMode = false;
   private nextEndlessBossTime = 720;
   private bossSkillTimer = 3.0;
@@ -427,6 +441,18 @@ export class CrabEvoGame {
     this.victoryStyle = null;
     this.herbivoreComfortCooldown = 0;
     this.biomeTemperTimer = 0;
+    this.vitalityTimer = 16;
+    this.shelterIdleTimer = 0;
+    this.ecoStats = {
+      tamedCount: 0,
+      forageCount: 0,
+      dodgeCount: 0,
+      flightSeconds: 0,
+      damageAbsorbed: 0,
+      stormsSurvived: 0,
+      caveDwells: 0,
+      bushEvades: 0,
+    };
     this.endlessMode = false;
     this.nextEndlessBossTime = 720;
     this.bossSkillTimer = 3.0;
@@ -2195,6 +2221,9 @@ export class CrabEvoGame {
         this.stats.heatAdapt,
         effectiveWeather,
       ).active,
+      vitalityActive: computeVitalityBonus(this.vitalityTimer, this.shelterIdleTimer).active,
+      shelterFatigued: computeVitalityBonus(this.vitalityTimer, this.shelterIdleTimer).fatigued,
+      ecoStats: { ...this.ecoStats },
       lastUpgrade: this.lastUpgrade,
     };
   }
@@ -2708,6 +2737,8 @@ export class CrabEvoGame {
         const finishedWeather = this.weather;
         this.weather = 'normal';
         this.weatherTimer = 0;
+        this.ecoStats.stormsSurvived += 1;
+        this.vitalityTimer = Math.max(this.vitalityTimer, 18);
         const acclimated = applyNaturalStormAcclimation(this.stats, finishedWeather);
         if (acclimated && acclimated.amount > 0) {
           this.spawnFloat(
@@ -2724,6 +2755,14 @@ export class CrabEvoGame {
         }
       }
     }
+
+    if (this.vitalityTimer > 0) {
+      this.vitalityTimer = Math.max(0, this.vitalityTimer - dt);
+    }
+    if (this.flightTimer > 0) {
+      this.ecoStats.flightSeconds += dt;
+    }
+    const vitality = computeVitalityBonus(this.vitalityTimer, this.shelterIdleTimer);
 
     const effectiveWeather = this.getEffectiveWeather();
     const climateMastery = computeClimateMasteryBonus(
@@ -2769,7 +2808,8 @@ export class CrabEvoGame {
     const totalRegen =
       (this.stats.hpRegen + (this.stealthTimer > 0 ? 2.5 : 0)) *
       heatRegenMult *
-      climateMastery.regenMult;
+      climateMastery.regenMult *
+      vitality.regenMult;
     if (totalRegen > 0 && this.stats.hp < effMaxHp) {
       this.stats.hp = Math.min(effMaxHp, this.stats.hp + totalRegen * dt);
     }
@@ -2921,7 +2961,8 @@ export class CrabEvoGame {
           baseColdSlow *
           chillMult *
           hazardMult *
-          climateMastery.moveMult;
+          climateMastery.moveMult *
+          vitality.moveMult;
         this.playerX += vec.x * effSpd * dt;
         this.playerY += vec.y * effSpd * dt;
         this.facingAngle = vec.angle;
@@ -2930,6 +2971,11 @@ export class CrabEvoGame {
     }
 
     const movedDist = Math.hypot(this.playerX - prevX, this.playerY - prevY);
+    if ((this.inCave || this.inBush) && movedDist < 0.8) {
+      this.shelterIdleTimer += dt;
+    } else if (!this.inCave && !this.inBush && movedDist > 1.2) {
+      this.shelterIdleTimer = Math.max(0, this.shelterIdleTimer - dt * 3.5);
+    }
 
     // Agility behavior progression: effective distance moved -> Kinetic XP & Kinetic Surge wind-blades
     if (movedDist > 0.4) {
@@ -3540,7 +3586,7 @@ export class CrabEvoGame {
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       if (e.hp <= 0) {
-        this.handleEnemyKilled(e);
+        this.handleEnemyKilled(e, e.hp <= -900);
         this.enemies.splice(i, 1);
         continue;
       }
@@ -3664,6 +3710,9 @@ export class CrabEvoGame {
         });
         this.particles.emitBurst(e.x, e.y, '#86efac', 10, 40, 130, 2, 4, 0.35, 'leaf');
         const gained = this.awardBehaviorXp('forest', 15, 1.2);
+        this.ecoStats.tamedCount += 1;
+        this.vitalityTimer = 22;
+        this.shelterIdleTimer = 0;
         this.spawnFloat(
           e.x,
           e.y - 18,
@@ -3779,9 +3828,37 @@ export class CrabEvoGame {
         e.x += e.vx * dt;
         e.y += e.vy * dt;
       } else if (lostAggro) {
-        const wander = Math.sin(e.wobble * 0.4 + e.id) * 1.4;
-        e.vx = Math.cos(wander) * e.speed * 0.42 * climateMoveMult;
-        e.vy = Math.sin(wander) * e.speed * 0.42 * climateMoveMult;
+        // Real forest food chain: roaming wild carnivores hunt nearby herbivores!
+        let prey: Enemy | null = null;
+        if (isRegularWildlife) {
+          let bestPreyDist = 195;
+          for (const other of this.enemies) {
+            if (other.id === e.id || !isHerbivoreKind(other.kind) || other.hp <= 0) continue;
+            const pd = Math.hypot(other.x - e.x, other.y - e.y);
+            if (pd < bestPreyDist) {
+              bestPreyDist = pd;
+              prey = other;
+            }
+          }
+        }
+        if (prey) {
+          const pdx = prey.x - e.x;
+          const pdy = prey.y - e.y;
+          const pdist = Math.hypot(pdx, pdy) || 1;
+          e.vx = (pdx / pdist) * e.speed * 0.92 * climateMoveMult;
+          e.vy = (pdy / pdist) * e.speed * 0.92 * climateMoveMult;
+          if (pdist <= e.radius + prey.radius + 8) {
+            prey.hp -= e.damage * dt * 1.45;
+            prey.hitFlash = 0.45;
+            if (prey.hp <= 0) {
+              prey.hp = -999;
+            }
+          }
+        } else {
+          const wander = Math.sin(e.wobble * 0.4 + e.id) * 1.4;
+          e.vx = Math.cos(wander) * e.speed * 0.42 * climateMoveMult;
+          e.vy = Math.sin(wander) * e.speed * 0.42 * climateMoveMult;
+        }
         e.x += e.vx * dt;
         e.y += e.vy * dt;
       } else {
@@ -4121,6 +4198,8 @@ export class CrabEvoGame {
   private handleEnemyKilled(enemy: Enemy, byEnvironment = false): void {
     if (!byEnvironment) {
       this.kills += 1;
+      this.vitalityTimer = 22;
+      this.shelterIdleTimer = 0;
     }
 
     // Offense composite stat bonus on defeating regular/ambush mobs
@@ -4335,6 +4414,8 @@ export class CrabEvoGame {
       const dodgeChance = computeAgilityDodgeChance(this.stats);
       if (dodgeChance > 0 && Math.random() < dodgeChance) {
         this.hitInvuln = 0.28;
+        this.ecoStats.dodgeCount += 1;
+        this.vitalityTimer = Math.max(this.vitalityTimer, 18);
         const dodgeBaseXp = computeAgilityGrazeXp(this.stats.pathPoints.agility, true);
         const gained = this.awardBehaviorXp('agility', dodgeBaseXp, 1.35);
         this.kineticCharge = Math.min(100, this.kineticCharge + 34);
@@ -4349,6 +4430,7 @@ export class CrabEvoGame {
       }
 
       // Defense behavior progression: absorbing raw incoming damage (even through armor/shield!) grants Temper XP
+      this.ecoStats.damageAbsorbed += rawDamage;
       const temperBaseXp = computeDefenseTakenXp(rawDamage, this.stats.pathPoints.defense);
       const temperXpGained = this.awardBehaviorXp('defense', temperBaseXp, 1.3);
       this.temperCharge = Math.min(
@@ -4505,6 +4587,9 @@ export class CrabEvoGame {
 
       if (Math.hypot(this.playerX - fruit.x, this.playerY - fruit.y) <= 28) {
         fruit.consumed = true;
+        this.ecoStats.forageCount += 1;
+        this.vitalityTimer = 22;
+        this.shelterIdleTimer = 0;
         fruit.respawnTimer = 30;
         this.audio.playPickup('shield');
 
@@ -4739,6 +4824,7 @@ export class CrabEvoGame {
           this.bushHideXpTimer -= 2.5;
           const evadeBase = computeForestBushEvadeXp(nearbyCarnivores, forestPtsNow);
           const gained = this.awardBehaviorXp('forest', evadeBase, 1.1);
+          this.ecoStats.bushEvades += 1;
           this.particles.emitBurst(this.playerX, this.playerY, '#86efac', 5, 22, 80, 1.8, 3.4, 0.3, 'leaf');
           this.spawnFloat(this.playerX, this.playerY - 34, `🌿 隱蔽避敵 +${gained}XP`, '#86efac');
         }
@@ -4760,6 +4846,9 @@ export class CrabEvoGame {
           const heal = Math.max(6, Math.round(this.stats.maxHp * baseHealRatio * bonus.healMult));
           this.stats.hp = Math.min(effCap, this.stats.hp + heal);
           const xpGained = this.awardBehaviorXp('forest', Math.max(5, Math.round(bonus.bonusXp * 0.85)), 1.25);
+          this.ecoStats.forageCount += 1;
+          this.vitalityTimer = 22;
+          this.shelterIdleTimer = 0;
           const fruitLabel =
             foundKind === 'nut' ? '🌰堅果' : foundKind === 'fruit' ? '🍎野果' : foundKind === 'mushroom' ? '🍄香菇' : '🫐漿果';
           this.audio.playPickup('shield');
@@ -4877,6 +4966,9 @@ export class CrabEvoGame {
           const effCap = Math.max(20, Math.round(this.stats.maxHp * this.getDebuffMult('hp')));
           this.stats.hp = Math.min(effCap, this.stats.hp + reward.heal);
           const gainedXp = this.awardBehaviorXp('defense', reward.xp, 1.25);
+          this.ecoStats.caveDwells += 1;
+          this.vitalityTimer = 22;
+          this.shelterIdleTimer = 0;
           this.audio.playPickup('shield');
           this.particles.emitBurst(this.playerX, this.playerY, '#fbbf24', 16, 45, 150, 2.5, 5, 0.45);
           this.spawnFloat(

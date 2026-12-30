@@ -1652,6 +1652,129 @@ describe('Forest King World & Game Guide', () => {
       expect(nearCaves.length).toBeGreaterThanOrEqual(2);
     }
   });
+
+  it('Batch 3: verifies Keen Nose terrain hazard alerts, Vitality vs Shelter Fatigue rhythm, ecological Survival Titles, and updated guide', async () => {
+    const {
+      canSenseTerrainHazard,
+      computeSurvivalTitle,
+      computeVitalityBonus,
+    } = await import('../src/games/crab-evo/evolution');
+    const { renderForestKingGuideHtml } = await import('../src/games/crab-evo/guide');
+
+    // 1. Keen Nose reveals low-path terrain hazard risks at perception >= 25
+    expect(canSenseTerrainHazard(0, 5)).toBe(false);
+    expect(canSenseTerrainHazard(25, 5)).toBe(true);
+    expect(canSenseTerrainHazard(25, 10)).toBe(false);
+    expect(canSenseTerrainHazard(50, 0)).toBe(true);
+
+    // 2. Vitality boost vs neutral vs Shelter Fatigue (>= 18s idle in one shelter)
+    const activeVit = computeVitalityBonus(10, 0);
+    expect(activeVit.active).toBe(true);
+    expect(activeVit.fatigued).toBe(false);
+    expect(activeVit.moveMult).toBeGreaterThan(1.05);
+    expect(activeVit.regenMult).toBeGreaterThan(1.1);
+
+    const neutralVit = computeVitalityBonus(0, 5);
+    expect(neutralVit.active).toBe(false);
+    expect(neutralVit.fatigued).toBe(false);
+    expect(neutralVit.moveMult).toBe(1);
+    expect(neutralVit.regenMult).toBe(1);
+
+    const fatiguedVit = computeVitalityBonus(5, 18);
+    expect(fatiguedVit.active).toBe(false);
+    expect(fatiguedVit.fatigued).toBe(true);
+    expect(fatiguedVit.regenMult).toBeLessThan(0.6);
+
+    // 3. Ecological Survival Titles celebrate all survival paths
+    const harmony = computeSurvivalTitle({
+      dominantPath: 'forest',
+      kills: 2,
+      victoryStyle: 'harmony',
+      ecoStats: {
+        tamedCount: 6,
+        forageCount: 14,
+        dodgeCount: 3,
+        flightSeconds: 0,
+        damageAbsorbed: 80,
+        stormsSurvived: 2,
+        caveDwells: 1,
+        bushEvades: 5,
+      },
+    });
+    expect(harmony.id).toBe('harmony');
+    expect(harmony.titleZh).toContain('和平共生');
+
+    const skyGhost = computeSurvivalTitle({
+      dominantPath: 'agility',
+      kills: 4,
+      victoryStyle: 'sky-ghost',
+      ecoStats: {
+        tamedCount: 0,
+        forageCount: 3,
+        dodgeCount: 12,
+        flightSeconds: 32,
+        damageAbsorbed: 40,
+        stormsSurvived: 3,
+        caveDwells: 0,
+        bushEvades: 1,
+      },
+    });
+    expect(skyGhost.id).toBe('sky-ghost');
+    expect(skyGhost.titleZh).toContain('天際疾影');
+
+    const bastion = computeSurvivalTitle({
+      dominantPath: 'defense',
+      kills: 8,
+      victoryStyle: 'endurance',
+      ecoStats: {
+        tamedCount: 0,
+        forageCount: 2,
+        dodgeCount: 1,
+        flightSeconds: 0,
+        damageAbsorbed: 920,
+        stormsSurvived: 4,
+        caveDwells: 5,
+        bushEvades: 0,
+      },
+    });
+    expect(bastion.id).toBe('bastion');
+    expect(bastion.titleZh).toContain('玄岩穴居王');
+
+    const predator = computeSurvivalTitle({
+      dominantPath: 'offense',
+      kills: 64,
+      victoryStyle: 'predator',
+    });
+    expect(predator.id).toBe('predator');
+    expect(predator.titleZh).toContain('荒野掠食者');
+
+    const adapter = computeSurvivalTitle({
+      dominantPath: 'forest',
+      kills: 3,
+      ecoStats: {
+        tamedCount: 0,
+        forageCount: 2,
+        dodgeCount: 1,
+        flightSeconds: 0,
+        damageAbsorbed: 50,
+        stormsSurvived: 1,
+        caveDwells: 0,
+        bushEvades: 0,
+      },
+    });
+    expect(adapter.id).toBe('adapter');
+    expect(adapter.titleZh).toContain('荒野適應者');
+
+    // 4. Updated Game Guide documents new multi-path survival systems
+    const zhGuide = renderForestKingGuideHtml('zh-TW');
+    const enGuide = renderForestKingGuideHtml('en');
+    expect(zhGuide).toContain('100 點氣候大師');
+    expect(zhGuide).toContain('真實食物鏈');
+    expect(zhGuide).toContain('多元過關');
+    expect(enGuide).toContain('100pt Mastery');
+    expect(enGuide).toContain('Forest Food Chain');
+    expect(enGuide).toContain('Multi-Path');
+  });
 });
 
 

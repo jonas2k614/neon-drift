@@ -912,23 +912,24 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
             <h3>3. 40pt Pure Mastery, Harsh Wilderness &amp; Biome Breakthroughs</h3>
             <ul>
               <li><strong>40pt Pure Mastery (≥70% Share) vs Dual-Path Hybrid</strong>: Reaching 40 total pts with ≥70% in one path evolves into <strong>Pure Mastery</strong>; below 70% on a compatible pair evolves into a <strong>Dual-Path Hybrid</strong> — its Primary Active becomes the <strong>Hybrid Exclusive Skill</strong>, while its Secondary Active retains the <strong>higher-point path's organ skill</strong>!</li>
-              <li><strong>Intense Climate &amp; Terrain Hazards</strong>: Frequent Cold/Heat &amp; Extreme storms (0.8s heat stun, strong cold slow, % MaxHP drain until 75 Fur/Sweat) plus dense <strong>Thorn &amp; Rock</strong> patches (negated at 20 Def). <strong>Wild beasts also suffer Cold slow, Heat stun, Extreme drain, Hunter shots, Bear Traps &amp; Lightning — and drop XP gems when slain by nature!</strong></li>
-              <li><strong>Carnivores vs Herbivores</strong>: Carnivores actively hunt you; peaceful <strong>Herbivores (Forest Rabbit &amp; Moss Tortoise)</strong> flee from threats and never attack, yet grant full XP when hunted or tamed!</li>
-              <li><strong>Irregular Forest Landmarks (Bushes, Great Trees &amp; Caves)</strong>:
+              <li><strong>Intense Climate &amp; 100pt Mastery</strong>: Frequent Cold/Heat &amp; Extreme storms (0.8s heat stun, strong cold slow, % MaxHP drain until 75 Fur/Sweat) plus dense <strong>Thorn &amp; Rock</strong> patches (negated at 20 Def). Surviving a storm naturally builds <strong>+5 Cold/Heat Adapt</strong> (up to 75); reaching <strong>100 Fur</strong> grants +14% SPD &amp; +20% Shield in Cold, while <strong>100 Sweat</strong> grants +18% ASPD &amp; +50% Regen in Heat! <strong>Wild beasts also suffer Cold slow, Heat stun, Extreme drain, Hunter shots, Bear Traps &amp; Lightning — and drop XP gems when slain by nature!</strong></li>
+              <li><strong>Forest Food Chain &amp; Pacifist Stance</strong>: Wild carnivores actively hunt both you and nearby <strong>Herbivores (Forest Rabbit &amp; Moss Tortoise)</strong> — leaving XP gems behind! Predators heal when hunting herbivores; Stealth/Bush concealment suppresses accidental auto-attacks, and Forest/High-Friendship builds automatically spare herbivores &amp; sleeping beasts (plus heal peacefully near herds).</li>
+              <li><strong>Irregular Forest Landmarks (Bushes, Great Trees &amp; Caves)</strong>: <strong>Keen Nose (≥25)</strong> reveals low-stat hazard alerts (🐝/🦅/🐾) before you step in!
                 <br/>• <em>Bushes (Forest)</em>: Concealing heals slightly &amp; scales hide duration with Forest; <strong>Forest ≥ 10</strong> unlocks 3s bush foraging (finds wild fruit), while low Forest (&lt;10) risks <strong>🐝 Bee Sting</strong> (12s Offense debuff).
                 <br/>• <em>Great Trees (Agility)</em>: <strong>Agility ≥ 15</strong> launches flight (+vision &amp; ground immunity) with small XP on a <strong>30s per-tree cooldown</strong>; low Agility (&lt;10) risks <strong>🦅 Falcon Dive</strong> (12s Defense debuff).
-                <br/>• <em>Mossy Caves (Defense)</em>: Shelters from extreme weather &amp; lightning! <strong>Defense ≥ 10</strong> triggers 3s <strong>Cave Dwelling</strong> (heal + Defense XP); low Defense (&lt;10) risks <strong>🐾 Cave Beast Attack</strong> (12s Agility debuff).</li>
+                <br/>• <em>Mossy Caves (Defense)</em>: Shelters from extreme weather, lightning, and <strong>Human Hunter sight</strong> (though the Hunter may lay a Bear Trap at the cave mouth)! <strong>Defense ≥ 10</strong> triggers 3s <strong>Cave Dwelling</strong> (heal + Defense XP); low Defense (&lt;10) risks <strong>🐾 Cave Beast Attack</strong> (12s Agility debuff).</li>
+              <li><strong>Wilderness Vitality Rhythm</strong>: Staying active (foraging, hunting, taming, dodging, dwelling) grants <strong>✨ Vitality</strong> (+10% SPD &amp; +15% Regen), while idling stationary inside one shelter for ≥18s causes mild Shelter Fatigue until you venture out.</li>
               <li><strong>Sky Lightning Strikes</strong>: Rarer, sudden sky bolts with a shorter warning telegraph (Perception extends reaction time) that directly strip <strong>50% Max HP</strong> and briefly shock anything caught inside — players and wild beasts alike!</li>
               <li><strong>Human Hunter &amp; Bear Traps (Pure Negative Hazard)</strong>: Patrols actively with faster aim, pre-seeded wilderness Bear Traps, and will even shoot wild beasts if you stay stealthed or lure them in front! <strong>Untargetable &amp; awards ZERO XP directly</strong> (wild beasts killed by Hunter/Traps still drop XP gems).</li>
-              <li><strong>Icefield (NW) &amp; Volcano (SE)</strong>: Defeat or peacefully recruit their Guardians (or 3:00/6:00 Bosses) for a <strong>Species Leap Gene</strong> (+6 Level Cap, repeatable every 85s)!</li>
+              <li><strong>Icefield (NW) &amp; Volcano (SE) — 4 Breakthrough Paths</strong>: Earn a <strong>Species Leap Gene</strong> (+6 Level Cap, repeatable every 85s) by defeating the Guardian, peacefully recruiting it, <strong>snatching its glowing Gene Crystal</strong> (Agility ≥ 15 or Flight), or <strong>tempering outside caves for 10s</strong> (Defense ≥ 15) using the 2 rim relay caves!</li>
             </ul>
           </section>
 
           <section class="guide-sec">
-            <h3>4. 1:30 Gene Chest &amp; 3/6/9-Min Bosses</h3>
+            <h3>4. 1:30 Gene Chest &amp; Multi-Path 3/6/9-Min Bosses</h3>
             <ul>
               <li><strong>Great Trees &amp; Owl</strong>: Pass through fresh Great Trees to fly (Wings); catch Owls for Full-Map Magnet (Agility raises capture chance).</li>
-              <li><strong>1:30 Elite Venom Beetle &amp; 3/6/9-Min Bosses</strong>: Drops Gene Leap Chest (+10 pts); defeat the 9:00 Elder Canopy Tyrant to unlock Endless Overdrive!</li>
+              <li><strong>1:30 Elite Venom Beetle &amp; 3/6/9-Min Bosses</strong>: Drops Gene Leap Chest (+10 pts). Clear each Boss (including the 9:00 Elder Canopy Tyrant) via <strong>Combat</strong>, <strong>Surviving 60s</strong> (Endurance / Sky-Ghost), or <strong>Forest Peaceful Calming</strong> (Forest ≥ 15 with ≥2–3 allies) to unlock Endless Overdrive &amp; your Ecological Survival Title!</li>
             </ul>
           </section>
         </div>
@@ -966,25 +967,26 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
         </section>
 
         <section class="guide-sec">
-          <h3>三、高壓森林環境（氣候、地形、雷擊、獵人）與突破</h3>
+          <h3>三、高壓森林環境（氣候、生態鏈、雷擊、獵人）與多元突破</h3>
           <ul>
-            <li><strong>酷寒酷熱與荊棘碎石（敵我同受影響）</strong>：氣溫變化更頻繁（15 秒前預兆，感知可再提前），熱浪中暑昏迷 0.8s、寒流大幅緩速，<strong>酷熱／極寒</strong>每秒依最大血量比例扣血（毛皮／汗腺達 75 免疫）。<strong>野怪與角色同樣會受冷熱緩速、中暑與極端扣血影響，死亡後同樣掉落經驗值！</strong></li>
-            <li><strong>肉食動物 vs 草食動物</strong>：肉食動物（大黃蜂、獨角甲蟲、苔蟎等）會主動追擊；溫馴的<strong>草食動物（林間野兔、苔背小龜）</strong>不主動攻擊，見威脅會受驚逃竄（高森友善值可降低其警戒），擊殺或馴服皆掉落經驗值！</li>
-            <li><strong>不規則森林三大地形（樹叢／大樹／洞穴）</strong>：
+            <li><strong>酷寒酷熱、自然馴化與 100 點氣候大師</strong>：氣溫變化更頻繁（15 秒前預兆，感知可再提前），熱浪中暑昏迷 0.8s、寒流大幅緩速，<strong>酷熱／極寒</strong>每秒依最大血量比例扣血（毛皮／汗腺達 75 免疫）。撐過氣候風暴會<strong>自然馴化 +5 耐冷／耐熱（上限 75）</strong>；抽滿 <strong>100 毛皮</strong>（寒區 +14% 移速／+20% 護盾）或 <strong>100 汗腺</strong>（熱區 +18% 攻速／+50% 回復）將化天災為主場！<strong>野怪與角色同樣會受冷熱緩速、中暑與極端扣血影響，死亡後同樣掉落經驗值！</strong></li>
+            <li><strong>真實食物鏈與和平／掠食姿態</strong>：野生肉食動物會主動捕獵周圍的<strong>草食動物（林間野兔、苔背小龜）</strong>並掉落自然經驗球！掠食流擊殺草食動物可回血；<strong>隱身或藏身樹叢時會自動收爪不誤擊</strong>，且高森／高親和路線將自動饒恕草食動物與沉睡野獸（靠近草食群還能獲得平靜回血）。</li>
+            <li><strong>不規則森林三大地形（樹叢／大樹／洞穴）</strong>：<strong>靈敏鼻子 ≥ 25</strong> 可在踏入前預警低點數地形危機（🐝／🦅／🐾）！
               <br/>• <em>樹叢（森主場）</em>：成功隱蔽可少量回血，森點數愈高隱蔽時間愈長；<strong>森 ≥ 10</strong> 待滿 3 秒觸發「採集」獲得野果；森過低（&lt;10）有風險觸發<strong>🐝 蜂螫</strong>（限時 12s 降低攻系三項之一 22%）。
               <br/>• <em>大樹（敏主場）</em>：<strong>敏 ≥ 15</strong> 觸發飛空（拉遠視野、免疫地面攻擊與陷阱）並獲少量經驗，<strong>單棵大樹 30 秒內不重複給經驗</strong>；敏過低（&lt;10）有風險觸發<strong>🦅 獵鷹追擊</strong>（限時 12s 降低防系三項之一 22%）。
-              <br/>• <em>苔岩洞穴（防主場）</em>：進洞可<strong>抵擋極端冷熱扣血與高空雷擊</strong>！<strong>防 ≥ 10</strong> 待滿 3 秒觸發「穴居」（回血＋防經驗）；防過低（&lt;10）有風險觸發<strong>🐾 洞穴獸襲</strong>（限時 12s 降低敏系三項之一 22%）。</li>
+              <br/>• <em>苔岩洞穴（防主場）</em>：進洞可<strong>抵擋極端冷熱扣血、高空雷擊與獵人視線</strong>（但獵人發覺你可能在洞口埋下捕獸夾）！<strong>防 ≥ 10</strong> 待滿 3 秒觸發「穴居」（回血＋防經驗）；防過低（&lt;10）有風險觸發<strong>🐾 洞穴獸襲</strong>（限時 12s 降低敏系三項之一 22%）。</li>
+            <li><strong>荒野活力節奏</strong>：持續移動覓食、狩獵、馴服、閃避或穴居可維持 <strong>✨ 精力充沛</strong>（+10% 移速、+15% 回復）；在單一洞穴／樹叢原地發呆 ≥ 18 秒則會漸感倦怠（降低自然回復，踏出探索即恢復）。</li>
             <li><strong>天降雷擊（高威脅無差別天災）</strong>：出現頻次較低但預警時間短促（感知力可延長預警），未躲開將直接<strong>扣除 50% 最大血量</strong>並短暫麻痺！玩家與野怪同受直擊，被雷劈死的野怪同樣掉落經驗值。</li>
-            <li><strong>人類獵人與捕獸夾（純負面天敵）</strong>：開局林間即散落荒野捕獸夾，獵人會頻繁巡邏狙擊並補設陷阱（首領戰迴避）。<strong>玩家無法攻擊獵人且受擊零經驗</strong>，但你可隱身或誘導野怪讓<strong>獵槍射擊野怪、或使野怪誤踩捕獸夾定身致死並掉落經驗值</strong>！</li>
-            <li><strong>物種躍進基因（可重複突破上限）</strong>：初始上限為 <strong>Lv.12</strong>；擊敗／收編冰原（西北）與火山（東南）中心霸主（85 秒重生），或擊破 3:00／6:00 首領，每次上限 <strong>+6 級</strong>！</li>
+            <li><strong>人類獵人與捕獸夾（純負面天敵）</strong>：開局林間即散落荒野捕獸夾，獵人會頻繁巡邏狙擊並補設陷阱（首領戰迴避）。<strong>玩家無法攻擊獵人且受擊零經驗</strong>，但你可躲洞、隱身或誘導野怪讓<strong>獵槍射擊野怪、或使野怪誤踩捕獸夾定身致死並掉落經驗值</strong>！</li>
+            <li><strong>物種躍進基因（四路線皆可重複突破）</strong>：初始上限 <strong>Lv.12</strong>；在冰原（西北）與火山（東南）邊緣設有中繼洞穴，可透過<strong>擊敗霸主、和平收編、敏≥15／飛空偷取基因結晶、或防≥15 在洞外淬鍊 10 秒</strong>取得躍進基因（85 秒重生），或過關 3:00／6:00 首領，每次上限 <strong>+6 級</strong>！</li>
           </ul>
         </section>
 
         <section class="guide-sec">
-          <h3>四、1:30 菁英寶箱與 3/6/9 分鐘首領戰</h3>
+          <h3>四、1:30 菁英寶箱與多元通關首領戰</h3>
           <ul>
             <li><strong>1:30 菁英毒甲蟲</strong>：擊敗必掉<strong>基因躍遷箱</strong>（+10 點），迅速拉高單項門檻。</li>
-            <li><strong>三大首領戰</strong>：依序擊敗 3:00 森海巨顎領主、6:00 毒霧棘皇蛛、9:00 蒼穹古樹暴君即可通關並進入無盡超限模式！</li>
+            <li><strong>多元過關 3/6/9 分鐘首領戰</strong>：面對 3:00 森海巨顎領主、6:00 毒霧棘皇蛛與 9:00 蒼穹古樹暴君，可自由選擇<strong>正面擊殺</strong>、<strong>極限存活撐過 60 秒（堅韌／天際脫逃）</strong>、或<strong>高森率領同伴和平安撫</strong>皆算成功通關，結算並將依生存方式頒發專屬<strong>荒野生態稱號</strong>！</li>
           </ul>
         </section>
       </div>

@@ -1484,4 +1484,141 @@ export function canTemperBiomeGene(stats: CrabStats): boolean {
   return stats.pathPoints.defense >= 15;
 }
 
+/**
+ * Keen Nose (Perception >= 25) reveals terrain hazard risk (bee hive / falcon / cave beast)
+ * on Bushes, Great Trees, and Caves while the governing path is still below 10 pts.
+ */
+export function canSenseTerrainHazard(perception: number, pathPts: number): boolean {
+  return perception >= 25 && pathPts < 10;
+}
+
+/**
+ * Positive wilderness rhythm (Vitality vs Shelter Fatigue):
+ * - Staying active (hunting, foraging, taming, owl-chasing, dwelling) maintains Vitality (+10% SPD, +15% Regen).
+ * - Sitting idle inside a single shelter for >= 18s gently lowers passive regen until exploring again.
+ */
+export function computeVitalityBonus(
+  vitalityTimer: number,
+  shelterIdleTimer: number,
+): {
+  active: boolean;
+  fatigued: boolean;
+  moveMult: number;
+  regenMult: number;
+} {
+  if (shelterIdleTimer >= 18) {
+    return { active: false, fatigued: true, moveMult: 1, regenMult: 0.45 };
+  }
+  if (vitalityTimer > 0) {
+    return { active: true, fatigued: false, moveMult: 1.1, regenMult: 1.15 };
+  }
+  return { active: false, fatigued: false, moveMult: 1, regenMult: 1 };
+}
+
+export interface SurvivalTitleSpec {
+  id: 'harmony' | 'sky-ghost' | 'bastion' | 'predator' | 'adapter';
+  titleZh: string;
+  titleEn: string;
+  highlightZh: string;
+  highlightEn: string;
+  color: string;
+}
+
+/**
+ * Computes an ecological Survival Title & key run highlight celebrating how the player survived,
+ * ensuring peaceful, agile, defensive, and predatory runs are rewarded equally at run end.
+ */
+export function computeSurvivalTitle(input: {
+  dominantPath: EvoPath;
+  kills: number;
+  victoryStyle?: 'predator' | 'endurance' | 'sky-ghost' | 'harmony' | null;
+  ecoStats?: {
+    tamedCount: number;
+    forageCount: number;
+    dodgeCount: number;
+    flightSeconds: number;
+    damageAbsorbed: number;
+    stormsSurvived: number;
+    caveDwells: number;
+    bushEvades: number;
+  };
+}): SurvivalTitleSpec {
+  const eco = input.ecoStats ?? {
+    tamedCount: 0,
+    forageCount: 0,
+    dodgeCount: 0,
+    flightSeconds: 0,
+    damageAbsorbed: 0,
+    stormsSurvived: 0,
+    caveDwells: 0,
+    bushEvades: 0,
+  };
+  const forestScore = eco.tamedCount * 3 + eco.forageCount * 2 + eco.bushEvades * 2;
+  const agilityScore = Math.round(eco.flightSeconds) + eco.dodgeCount * 4;
+  const defenseScore = Math.round(eco.damageAbsorbed / 35) + eco.caveDwells * 6 + eco.stormsSurvived * 4;
+  const offenseScore = input.kills;
+
+  if (
+    input.victoryStyle === 'harmony' ||
+    (input.dominantPath === 'forest' && forestScore >= 6) ||
+    (forestScore >= 14 && forestScore >= offenseScore)
+  ) {
+    return {
+      id: 'harmony',
+      titleZh: '🌿 和平共生者',
+      titleEn: '🌿 Woodland Harmonist',
+      highlightZh: `馴服 ${eco.tamedCount} 隻 · 覓食 ${eco.forageCount} 次 · 樹叢避敵 ${eco.bushEvades} 次`,
+      highlightEn: `Tamed ${eco.tamedCount} · Foraged ${eco.forageCount} · Bush Evades ${eco.bushEvades}`,
+      color: '#5da649',
+    };
+  }
+  if (
+    input.victoryStyle === 'sky-ghost' ||
+    (input.dominantPath === 'agility' && agilityScore >= 8) ||
+    (agilityScore >= 18 && agilityScore > offenseScore)
+  ) {
+    return {
+      id: 'sky-ghost',
+      titleZh: '🪽 天際疾影',
+      titleEn: '🪽 Canopy Phantom',
+      highlightZh: `飛空 ${Math.round(eco.flightSeconds)}s · 閃避 ${eco.dodgeCount} 次 · 撐過 ${eco.stormsSurvived} 場風暴`,
+      highlightEn: `Flown ${Math.round(eco.flightSeconds)}s · Dodged ${eco.dodgeCount} · Storms ${eco.stormsSurvived}`,
+      color: '#2aa198',
+    };
+  }
+  if (
+    input.victoryStyle === 'endurance' ||
+    (input.dominantPath === 'defense' && defenseScore >= 8) ||
+    (defenseScore >= 18 && defenseScore > offenseScore)
+  ) {
+    return {
+      id: 'bastion',
+      titleZh: '🪨 玄岩穴居王',
+      titleEn: '🪨 Crag Survivor',
+      highlightZh: `承傷鍛甲 ${Math.round(eco.damageAbsorbed)} · 穴居 ${eco.caveDwells} 次 · 風暴 ${eco.stormsSurvived} 場`,
+      highlightEn: `Absorbed ${Math.round(eco.damageAbsorbed)} · Caves ${eco.caveDwells} · Storms ${eco.stormsSurvived}`,
+      color: '#d99b26',
+    };
+  }
+  if (input.victoryStyle === 'predator' || input.dominantPath === 'offense' || offenseScore >= 25) {
+    return {
+      id: 'predator',
+      titleZh: '🔥 荒野掠食者',
+      titleEn: '🔥 Apex Predator',
+      highlightZh: `狩獵擊殺 ${input.kills} 隻 · 撐過 ${eco.stormsSurvived} 場風暴`,
+      highlightEn: `Hunted ${input.kills} Foes · Storms Survived ${eco.stormsSurvived}`,
+      color: '#e05a47',
+    };
+  }
+  return {
+    id: 'adapter',
+    titleZh: '🧭 荒野適應者',
+    titleEn: '🧭 Wild Adapter',
+    highlightZh: `覓食 ${eco.forageCount} 次 · 閃避 ${eco.dodgeCount} 次 · 撐過 ${eco.stormsSurvived} 場風暴`,
+    highlightEn: `Foraged ${eco.forageCount} · Dodged ${eco.dodgeCount} · Storms ${eco.stormsSurvived}`,
+    color: '#38bdf8',
+  };
+}
+
+
 

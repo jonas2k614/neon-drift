@@ -1,4 +1,5 @@
 import {
+  canSenseTerrainHazard,
   canSpotBearTrap,
   canTriggerTreeFlight,
   computeHazardMitigation,
@@ -464,6 +465,20 @@ export class EnvironmentRenderer {
         ctx.arc(-6, -2, 2.2, 0, Math.PI * 2);
         ctx.arc(6, -2, 2.2, 0, Math.PI * 2);
         ctx.fill();
+
+        if (canSenseTerrainHazard(state.stats.perception, defPts)) {
+          ctx.strokeStyle = `rgba(248, 113, 113, ${0.42 + pulse * 0.35})`;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.arc(0, 0, c.radius + 5, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#fca5a5';
+          ctx.font = 'bold 11px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('👃🐾 穴獸', 0, -c.radius - 4);
+        }
       }
 
       // Active shelter ring & 3-second Cave Dwelling progress arc
@@ -581,6 +596,18 @@ export class EnvironmentRenderer {
         ctx.font = 'bold 12px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(`👃! Lv.${b.ambush.tier}`, 0, -b.radius - 6);
+      } else if (maxAmbushDetectTier >= 1 && forestPts < 10 && b.stingCooldown <= 0) {
+        ctx.strokeStyle = `rgba(250, 204, 21, ${0.38 + pulse * 0.3})`;
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, b.radius + 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#fde047';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('👃🐝 蜂群', 0, -b.radius - 5);
       }
 
       // Subtle ambush stealth ring & 3-second Forest Foraging progress ring when player is inside
@@ -707,6 +734,21 @@ export class EnvironmentRenderer {
         ctx.beginPath();
         ctx.arc(0, 0, canopyR + 5 + (onXpCd ? 0 : pulse * 3), 0, Math.PI * 2);
         ctx.stroke();
+      } else if (
+        canSenseTerrainHazard(state.stats.perception, state.stats.pathPoints.agility) &&
+        tree.falconCooldown <= 0
+      ) {
+        ctx.strokeStyle = `rgba(251, 146, 60, ${0.4 + pulse * 0.35})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, canopyR + 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#fdba74';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('👃🦅 獵鷹', 0, -canopyR - 6);
       }
 
       // Outer deep pine-green canopy puff

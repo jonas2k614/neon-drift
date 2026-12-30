@@ -4,7 +4,7 @@ import { CrabEvoGame } from './CrabEvoGame';
 import type { SandboxPresetId } from './CrabEvoGame';
 import { getCardArtUrl, isFullSceneCardArt, preloadAllCardArt } from './cardArt';
 import { DIFFICULTY_ORDER, getDifficultyConfig, isValidDifficulty } from './difficulty';
-import { PATH_COLORS } from './evolution';
+import { PATH_COLORS, computeSurvivalTitle } from './evolution';
 import {
   renderForestKingGuideHtml,
   renderPauseEvolutionPanelHtml,
@@ -303,6 +303,11 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       (s.biomeTemperProgress ?? 0) > 0.04
         ? `<span class="badge badge-nature" style="color:#fde047;border-color:#eab308;">🛡️ 極境鍛體 ${Math.round((s.biomeTemperProgress ?? 0) * 100)}%</span>`
         : '',
+      s.shelterFatigued
+        ? `<span class="badge badge-nature" style="color:#fca5a5;border-color:#f87171;">💤 該出門探索</span>`
+        : s.vitalityActive
+          ? `<span class="badge badge-nature" style="color:#bbf7d0;border-color:#4ade80;">✨ 精力充沛</span>`
+          : '',
     ].join('');
 
     const locale = ctx.getSharedSettings().locale;
@@ -987,8 +992,16 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     }
 
     const s = lastSummary ?? game.getSummary();
+    const isZhEnd = ctx.getSharedSettings().locale === 'zh-TW';
+    const survivalTitle = computeSurvivalTitle(s);
+    const survivalTitleBanner = `
+      <div style="padding:8px 11px;border-radius:12px;background:rgba(12,24,16,0.78);border:1.5px solid ${survivalTitle.color}88;text-align:center;">
+        <div style="font-size:14px;font-weight:900;color:${survivalTitle.color};">${isZhEnd ? survivalTitle.titleZh : survivalTitle.titleEn}</div>
+        <div style="font-size:11px;color:#d1fae5;margin-top:2px;">${isZhEnd ? survivalTitle.highlightZh : survivalTitle.highlightEn}</div>
+      </div>
+    `;
     if (phase === 'victory') {
-      const isZh = ctx.getSharedSettings().locale === 'zh-TW';
+      const isZh = isZhEnd;
       const styleMeta: Record<string, { titleZh: string; titleEn: string; descZh: string; descEn: string; color: string }> = {
         predator: {
           titleZh: '👑 荒野掠食之王誕生！',
@@ -1028,10 +1041,11 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
             <h2 class="crab-title" style="font-size:24px;${vm ? `color:${vm.color};` : ''}">${vTitle}</h2>
             <p class="game-subtitle">${vDesc}</p>
           </div>
+          ${survivalTitleBanner}
           <div class="stat-strip">
             <div class="stat-box stat-box-nature">
-              <div class="stat-label">${i18n.t('kills')}</div>
-              <div class="stat-val" style="color:#fde047;">${s.kills}</div>
+              <div class="stat-label">${i18n.t('bestTime')}</div>
+              <div class="stat-val" style="color:#fde047;">${formatTime(s.survivalTime)}</div>
             </div>
             <div class="stat-box stat-box-nature">
               <div class="stat-label">${i18n.t('level')}</div>
@@ -1056,14 +1070,15 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     ctx.overlayEl.innerHTML = `
       <div class="card card-nature">
         <div class="title-block"><h2 class="crab-title" style="font-size:26px;">${i18n.t('gameOver')}</h2></div>
+        ${survivalTitleBanner}
         <div class="stat-strip">
           <div class="stat-box stat-box-nature">
             <div class="stat-label">${i18n.t('bestTime')}</div>
             <div class="stat-val" style="color:#fde047;">${formatTime(s.survivalTime)}</div>
           </div>
           <div class="stat-box stat-box-nature">
-            <div class="stat-label">${i18n.t('kills')}</div>
-            <div class="stat-val" style="color:#86efac;">${s.kills}</div>
+            <div class="stat-label">${i18n.t('level')}</div>
+            <div class="stat-val" style="color:#86efac;">Lv.${s.level}</div>
           </div>
         </div>
         ${renderDifficultySelector()}

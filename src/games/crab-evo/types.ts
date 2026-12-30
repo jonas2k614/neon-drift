@@ -395,6 +395,17 @@ export interface UpgradeEvolutionSnapshot {
   unlockedApex: boolean;
 }
 
+export interface RunEcoTelemetry {
+  tamedCount: number;
+  forageCount: number;
+  dodgeCount: number;
+  flightSeconds: number;
+  damageAbsorbed: number;
+  stormsSurvived: number;
+  caveDwells: number;
+  bushEvades: number;
+}
+
 export interface CrabRunSummary {
   difficulty: DifficultyId;
   survivalTime: number;
@@ -470,6 +481,9 @@ export interface CrabRunSummary {
   victoryStyle?: VictoryStyle | null;
   biomeTemperProgress?: number;
   climateMasteryActive?: 'cold' | 'heat' | null;
+  vitalityActive?: boolean;
+  shelterFatigued?: boolean;
+  ecoStats?: RunEcoTelemetry;
   lastUpgrade?: UpgradeEvolutionSnapshot | null;
 }
 
