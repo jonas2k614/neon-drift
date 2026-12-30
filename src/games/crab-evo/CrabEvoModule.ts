@@ -874,10 +874,12 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
                 <span class="evo-card-name">${name}</span>
                 <span class="evo-card-path ${isMilestone ? 'milestone' : ''}" style="--badge-color:${isMilestone ? '#fde047' : color};">${progressBadge}</span>
               </div>
-              <div class="evo-card-art-stage">
-                ${artHtml}
+              <div class="evo-card-content">
+                <div class="evo-card-art-stage ${fullSceneCls}">
+                  ${artHtml}
+                </div>
+                <div class="evo-card-desc">${desc}</div>
               </div>
-              <div class="evo-card-desc">${desc}</div>
             </button>
           `;
         })
