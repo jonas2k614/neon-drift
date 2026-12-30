@@ -2,6 +2,7 @@ import { I18n, SafeStorage } from '../../engine';
 import type { HubLocale, HubMountContext, MiniGameEntry, MiniGameHandle } from '../../hub/types';
 import { CrabEvoGame } from './CrabEvoGame';
 import type { SandboxPresetId } from './CrabEvoGame';
+import { getCardArtUrl, isFullSceneCardArt, preloadAllCardArt } from './cardArt';
 import { DIFFICULTY_ORDER, getDifficultyConfig, isValidDifficulty } from './difficulty';
 import { PATH_COLORS } from './evolution';
 import {
@@ -28,6 +29,7 @@ import type {
   CrabSaveData,
   DifficultyId,
   EvoCard,
+  EvoPath,
 } from './types';
 
 const DEFAULT_SAVE: CrabSaveData = {
@@ -54,6 +56,7 @@ function loadCrabSave(): CrabSaveData {
 }
 
 function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
+  preloadAllCardArt();
   const storage = new SafeStorage<CrabSaveData>('crab-evo-save', 1, DEFAULT_SAVE);
   const saveData = loadCrabSave();
   const i18n = new I18n<HubLocale, CrabTextKey>(ctx.getSharedSettings().locale, CRAB_LOCALES);
@@ -834,37 +837,47 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       const s = lastSummary ?? game.getSummary();
       const locale = ctx.getSharedSettings().locale;
       const isZh = locale === 'zh-TW';
+      const pathShortLabels: Record<EvoPath, string> = isZh
+        ? { offense: '攻 +5', defense: '防 +5', agility: '敏 +5', forest: '森 +5' }
+        : { offense: 'Off +5', defense: 'Def +5', agility: 'Agi +5', forest: 'For +5' };
       const cardsHtml = activeChoices
         .map((card) => {
-          const color = card.path ? PATH_COLORS[card.path] : '#fde047';
+          const color = card.path ? PATH_COLORS[card.path] : '#38bdf8';
           const slotLabel = i18n.t(`slot_${card.slot}` as CrabTextKey);
           const name = i18n.t(`card_${card.id}_name` as CrabTextKey);
           const desc = i18n.t(`card_${card.id}_desc` as CrabTextKey);
+          const artUrl = getCardArtUrl(card.id);
+          const fullSceneCls = isFullSceneCardArt(card.id) ? 'full-scene' : '';
+          const artHtml = artUrl
+            ? `<img class="evo-card-art ${fullSceneCls}" src="${artUrl}" alt="${name}" />`
+            : `<span class="evo-card-art-fallback">${card.icon}</span>`;
+
           let progressBadge = slotLabel;
           let isMilestone = false;
-          if (card.statId) {
+          if (card.statId && card.path) {
             const cur = s.statPoints[card.statId];
             const next = cur + 5;
+            const pathTag = pathShortLabels[card.path];
             if (cur < 15 && next >= 15) {
-              progressBadge = `${cur}→${next} ★${isZh ? '覺醒' : 'TIER 1'}`;
+              progressBadge = `${pathTag} · ${cur}→${next} ★${isZh ? '覺醒' : 'TIER 1'}`;
               isMilestone = true;
             } else if (cur < 30 && next >= 30) {
-              progressBadge = `${cur}→${next} ★${isZh ? '極限' : 'APEX'}`;
+              progressBadge = `${pathTag} · ${cur}→${next} ★${isZh ? '極限' : 'APEX'}`;
               isMilestone = true;
             } else {
-              progressBadge = `${cur}→${next}`;
+              progressBadge = `${pathTag} · ${cur}→${next}`;
             }
           }
           return `
             <button class="evo-card ${isMilestone ? 'milestone' : ''}" data-card-id="${card.id}" style="--path-color:${color};">
-              <div class="evo-card-icon">${card.icon}</div>
-              <div class="evo-card-body">
-                <div class="evo-card-head">
-                  <span class="evo-card-name">${name}</span>
-                  <span class="evo-card-path" style="color:${isMilestone ? '#fde047' : color};">${progressBadge}</span>
-                </div>
-                <div class="evo-card-desc">${desc}</div>
+              <div class="evo-card-head">
+                <span class="evo-card-name">${name}</span>
+                <span class="evo-card-path ${isMilestone ? 'milestone' : ''}" style="--badge-color:${isMilestone ? '#fde047' : color};">${progressBadge}</span>
               </div>
+              <div class="evo-card-art-stage">
+                ${artHtml}
+              </div>
+              <div class="evo-card-desc">${desc}</div>
             </button>
           `;
         })
@@ -892,10 +905,10 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
         : '';
 
       ctx.overlayEl.innerHTML = `
-        <div class="card card-nature">
+        <div class="card card-nature levelup-card">
           <div class="title-block">
-            <h2 class="crab-title" style="font-size:24px;">${i18n.t('levelUpTitle')}</h2>
-            <p class="game-subtitle" style="margin-top:4px;">${i18n.t('levelUpHint')}</p>
+            <h2 class="crab-title" style="font-size:22px;">${i18n.t('levelUpTitle')}</h2>
+            <p class="game-subtitle" style="margin-top:3px;">${i18n.t('levelUpHint')}</p>
             ${affinityPill}
           </div>
           ${playtestBanner}

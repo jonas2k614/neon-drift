@@ -880,10 +880,10 @@ describe('Forest King World & Game Guide', () => {
     expect(statsHtml).toContain('data-lab-stat="moveSpeed"');
 
     const envHtml = renderSkillLabHtml(summary, 'zh-TW', 'env', true);
-    expect(envHtml).toContain('厚實毛皮');
-    expect(envHtml).toContain('發達汗腺');
-    expect(envHtml).toContain('林間視力');
-    expect(envHtml).toContain('嗅覺感知');
+    expect(envHtml).toContain('毛皮');
+    expect(envHtml).toContain('汗腺');
+    expect(envHtml).toContain('夜視雙眼');
+    expect(envHtml).toContain('靈敏鼻子');
     expect(envHtml).toContain('data-lab-env="eco-fur"');
     expect(envHtml).toContain('id="lab-act-wave"');
     expect(envHtml).toContain('無敵：開');
@@ -1440,6 +1440,107 @@ describe('Forest King World & Game Guide', () => {
     const caveRew = computeCaveDwellReward(15, 150);
     expect(caveRew.heal).toBeGreaterThanOrEqual(18);
     expect(caveRew.xp).toBeGreaterThanOrEqual(10);
+  });
+
+  it('provides Q-style card art for all 19 draft cards and unifies evolutionary names across locales, Pause panel, and Skill Lab', async () => {
+    const { ALL_CARDS } = await import('../src/games/crab-evo/evolution');
+    const { getCardArtUrl } = await import('../src/games/crab-evo/cardArt');
+    const { CRAB_LOCALES } = await import('../src/games/crab-evo/locales');
+    const { renderPauseEvolutionPanelHtml, renderSkillLabHtml } = await import(
+      '../src/games/crab-evo/guide'
+    );
+
+    expect(ALL_CARDS).toHaveLength(19);
+    for (const card of ALL_CARDS) {
+      const url = getCardArtUrl(card.id);
+      expect(url, `Missing card art for ${card.id}`).toBeTruthy();
+    }
+
+    // Core requested evolutionary names in zh-TW locales
+    expect(CRAB_LOCALES['zh-TW']['card_stat-attack_name']).toBe('強壯肌肉');
+    expect(CRAB_LOCALES['zh-TW']['card_stat-crit_name']).toBe('利爪');
+    expect(CRAB_LOCALES['zh-TW']['card_stat-stealth_name']).toBe('保護色');
+    expect(CRAB_LOCALES['zh-TW']['card_eco-fur_name']).toBe('毛皮');
+    expect(CRAB_LOCALES['zh-TW']['card_eco-perception_name']).toBe('靈敏鼻子');
+
+    const base = createBaseCrabStats();
+    const summary: Parameters<typeof renderPauseEvolutionPanelHtml>[0] = {
+      difficulty: 'normal',
+      survivalTime: 60,
+      kills: 10,
+      level: 5,
+      levelCap: 12,
+      speciesLeapGenes: 0,
+      dominantPath: 'offense',
+      secondaryPath: null,
+      activeSynergy: null,
+      fusionSkill: null,
+      creatureForm: 'proto',
+      isApexSkill: false,
+      overdriveStacks: 0,
+      bossDefeated: false,
+      endlessMode: false,
+      hp: 100,
+      maxHp: 100,
+      barrierShield: 0,
+      xp: 0,
+      xpNeeded: 50,
+      skillCooldown: 0,
+      skillMaxCooldown: 6.5,
+      primarySkillStat: 'attack',
+      secondarySkillStat: null,
+      secondarySkillCooldown: 0,
+      secondarySkillMaxCooldown: 8,
+      stealthTimer: 0,
+      fortressTimer: 0,
+      frenzyTimer: 0,
+      flightTimer: 0,
+      ambushStacks: 0,
+      hasWings: false,
+      bossHpRatio: null,
+      activeBossTier: null,
+      weather: 'normal',
+      weatherTimer: 0,
+      forecastWeather: null,
+      forecastCountdown: 0,
+      biome: 'forest',
+      nightFactor: 0,
+      heatStunTimer: 0,
+      chillSlowTimer: 0,
+      coldAdapt: 25,
+      heatAdapt: 25,
+      vision: 25,
+      perception: 25,
+      pathPoints: { ...base.pathPoints },
+      statPoints: { ...base.statPoints },
+    };
+
+    const pauseHtml = renderPauseEvolutionPanelHtml(summary, 'zh-TW');
+    const labStatsHtml = renderSkillLabHtml(summary, 'zh-TW', 'stats', false);
+    const labEnvHtml = renderSkillLabHtml(summary, 'zh-TW', 'env', false);
+
+    for (const trait of [
+      '強壯肌肉',
+      '嗜血尖牙',
+      '利爪',
+      '厚實體格',
+      '硬質鱗甲',
+      '琥珀分泌',
+      '疾速反射',
+      '迅捷奔躍',
+      '彈射棘刺',
+      '保護色',
+      '親和氣息',
+      '細胞再生',
+    ]) {
+      expect(pauseHtml).toContain(trait);
+      expect(labStatsHtml).toContain(trait);
+    }
+
+    for (const envName of ['毛皮', '汗腺', '夜視雙眼', '靈敏鼻子']) {
+      expect(pauseHtml).toContain(envName);
+      expect(labEnvHtml).toContain(envName);
+    }
   });
 });
 

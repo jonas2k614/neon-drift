@@ -15,6 +15,7 @@ import {
   SPECIES_CATALOG,
   getSpeciesStage,
 } from './species';
+import { getCardArtUrl, isFullSceneCardArt } from './cardArt';
 import type { CoreStatId, CrabRunSummary, EvoPath } from './types';
 
 interface StatMeta {
@@ -27,18 +28,18 @@ interface StatMeta {
 }
 
 const STAT_META: Record<CoreStatId, StatMeta> = {
-  attack: { zh: '攻擊力', en: 'Attack', t15Zh: '破甲追擊', t30Zh: '震波劍氣', t15En: 'Rending', t30En: 'Shockwave' },
-  lifesteal: { zh: '攻擊吸血', en: 'Lifesteal', t15Zh: '溢流血盾', t30Zh: '高上限血盾', t15En: 'Blood Shield', t30En: 'Apex Shield' },
-  crit: { zh: '爆擊率', en: 'Crit Rate', t15Zh: '210%裂甲', t30Zh: '250%處決', t15En: '210% Crit', t30En: '250% Exec' },
-  hp: { zh: '血量', en: 'Max HP', t15Zh: '厚重背甲', t30Zh: '不滅岩甲', t15En: 'Heavy Shell', t30En: 'Immortal Shell' },
-  defense: { zh: '防禦力', en: 'Defense', t15Zh: '皮甲反傷', t30Zh: '金刺震退', t15En: 'Leather Thorns', t30En: 'Gold Spikes' },
-  shieldRate: { zh: '護盾生成', en: 'Shield Rate', t15Zh: '自動琥珀盾', t30Zh: '破盾回血', t15En: 'Amber Shield', t30En: 'Shatter Heal' },
-  attackSpeed: { zh: '攻速', en: 'Atk Speed', t15Zh: '疾風連擊', t30Zh: '狂嵐雙擊', t15En: 'Gale Cadence', t30En: 'Double Strike' },
-  moveSpeed: { zh: '移動速度', en: 'Move Speed', t15Zh: '翼膜飛空4s', t30Zh: '長尾滑翔6s', t15En: 'Glider 4s', t30En: 'Gale Wings 6s' },
-  attackRange: { zh: '攻擊距離', en: 'Range', t15Zh: '自動毒針', t30Zh: '貫穿分裂刺', t15En: 'Auto Spines', t30En: 'Split Spines' },
-  stealth: { zh: '隱匿值', en: 'Stealth', t15Zh: '0.3s伏擊', t30Zh: '破隱誘餌', t15En: '0.3s Ambush', t30En: 'Moss Decoy' },
-  friendship: { zh: '友好值', en: 'Friendship', t15Zh: '雙甲蟲護衛', t30Zh: '四菁英+免死', t15En: '2 Beetles', t30En: '4 Elites+Save' },
-  regen: { zh: '血量恢復', en: 'Regen', t15Zh: '花冠葉簇', t30Zh: '6s生機脈衝', t15En: 'Blossom Crown', t30En: '6s Heal Pulse' },
+  attack: { zh: '強壯肌肉', en: 'Brawny Muscles', t15Zh: '破甲追擊', t30Zh: '震波劍氣', t15En: 'Rending', t30En: 'Shockwave' },
+  lifesteal: { zh: '嗜血尖牙', en: 'Vampiric Fangs', t15Zh: '溢流血盾', t30Zh: '高上限血盾', t15En: 'Blood Shield', t30En: 'Apex Shield' },
+  crit: { zh: '利爪', en: 'Razor Claws', t15Zh: '210%裂甲', t30Zh: '250%處決', t15En: '210% Crit', t30En: '250% Exec' },
+  hp: { zh: '厚實體格', en: 'Stout Physique', t15Zh: '厚重背甲', t30Zh: '不滅岩甲', t15En: 'Heavy Shell', t30En: 'Immortal Shell' },
+  defense: { zh: '硬質鱗甲', en: 'Hardened Scales', t15Zh: '皮甲反傷', t30Zh: '金刺震退', t15En: 'Leather Thorns', t30En: 'Gold Spikes' },
+  shieldRate: { zh: '琥珀分泌', en: 'Amber Secretion', t15Zh: '自動琥珀盾', t30Zh: '破盾回血', t15En: 'Amber Shield', t30En: 'Shatter Heal' },
+  attackSpeed: { zh: '疾速反射', en: 'Quick Reflexes', t15Zh: '疾風連擊', t30Zh: '狂嵐雙擊', t15En: 'Gale Cadence', t30En: 'Double Strike' },
+  moveSpeed: { zh: '迅捷奔躍', en: 'Swift Stride', t15Zh: '翼膜飛空4s', t30Zh: '長尾滑翔6s', t15En: 'Glider 4s', t30En: 'Gale Wings 6s' },
+  attackRange: { zh: '彈射棘刺', en: 'Launching Quills', t15Zh: '自動毒針', t30Zh: '貫穿分裂刺', t15En: 'Auto Spines', t30En: 'Split Spines' },
+  stealth: { zh: '保護色', en: 'Camouflage', t15Zh: '0.3s伏擊', t30Zh: '破隱誘餌', t15En: '0.3s Ambush', t30En: 'Moss Decoy' },
+  friendship: { zh: '親和氣息', en: 'Soothing Scent', t15Zh: '雙甲蟲護衛', t30Zh: '四菁英+免死', t15En: '2 Beetles', t30En: '4 Elites+Save' },
+  regen: { zh: '細胞再生', en: 'Rapid Healing', t15Zh: '花冠葉簇', t30Zh: '6s生機脈衝', t15En: 'Blossom Crown', t30En: '6s Heal Pulse' },
 };
 
 const PATH_META: Record<EvoPath, { zh: string; en: string; formZh: string; formEn: string; affinityZh: string; affinityEn: string }> = {
@@ -162,6 +163,11 @@ export function renderPauseEvolutionPanelHtml(s: CrabRunSummary, locale: HubLoca
           const val = s.statPoints[statId];
           const meta = STAT_META[statId];
           const label = isZh ? meta.zh : meta.en;
+          const cardId = `stat-${statId}`;
+          const artUrl = getCardArtUrl(cardId);
+          const artThumb = artUrl
+            ? `<img class="evo-mini-thumb ${isFullSceneCardArt(cardId) ? 'full-scene' : ''}" src="${artUrl}" alt="" />`
+            : '';
           let thresholdHtml: string;
           if (val >= 30) {
             thresholdHtml = `<span class="evo-threshold-pill tier2">${isZh ? `★ 30 ${meta.t30Zh}` : `★ 30 ${meta.t30En}`}</span>`;
@@ -172,7 +178,7 @@ export function renderPauseEvolutionPanelHtml(s: CrabRunSummary, locale: HubLoca
           }
           return `
             <div class="evo-stat-row">
-              <span class="evo-stat-name">${label} <strong>${val}</strong></span>
+              <span class="evo-stat-name">${artThumb}${label} <strong>${val}</strong></span>
               ${thresholdHtml}
             </div>
           `;
@@ -220,8 +226,8 @@ export function renderPauseEvolutionPanelHtml(s: CrabRunSummary, locale: HubLoca
     : `Level Cap: Lv.${s.level}/${s.endlessMode ? '∞' : s.levelCap} (Species Leap Genes: ${s.speciesLeapGenes})`;
 
   const envLine = isZh
-    ? `氣候：${weatherText}｜毛皮 ${s.coldAdapt} · 汗腺 ${s.heatAdapt} · 視力 ${s.vision} · 感知 ${s.perception}`
-    : `Weather: ${weatherText} | Fur ${s.coldAdapt} · Sweat ${s.heatAdapt} · Vision ${s.vision} · Sense ${s.perception}`;
+    ? `氣候：${weatherText}｜毛皮 ${s.coldAdapt} · 汗腺 ${s.heatAdapt} · 夜視雙眼 ${s.vision} · 靈敏鼻子 ${s.perception}`
+    : `Weather: ${weatherText} | Fur ${s.coldAdapt} · Sweat ${s.heatAdapt} · Keen Eyes ${s.vision} · Keen Nose ${s.perception}`;
 
   return `
     <div class="pause-status-panel">
@@ -712,6 +718,11 @@ export function renderSkillLabHtml(
             const pts = s.statPoints[statId];
             const m = STAT_META[statId];
             const sk = SKILL_LABEL[statId];
+            const cardId = `stat-${statId}`;
+            const artUrl = getCardArtUrl(cardId);
+            const artThumb = artUrl
+              ? `<img class="lab-mini-thumb ${isFullSceneCardArt(cardId) ? 'full-scene' : ''}" src="${artUrl}" alt="" />`
+              : '';
             const isPreviewed = previewSpec?.id === statId;
             const tierBadge =
               pts >= 30
@@ -722,7 +733,7 @@ export function renderSkillLabHtml(
             return `
               <div class="lab-stat-row">
                 <div class="lab-stat-top">
-                  <span><strong>${isZh ? m.zh : m.en}</strong> (${pts}pt) · <em style="color:#fde68a;font-style:normal;">${isZh ? sk.zh : sk.en}</em></span>
+                  <span class="lab-stat-title">${artThumb}<strong>${isZh ? m.zh : m.en}</strong> (${pts}pt) · <em style="color:#fde68a;font-style:normal;">${isZh ? sk.zh : sk.en}</em></span>
                   ${tierBadge}
                 </div>
                 <div class="lab-stat-sub" style="color:#e2e8f0;">${
@@ -762,11 +773,15 @@ export function renderSkillLabHtml(
       { cardId: 'eco-vision', val: s.vision, org: ENV_ORGAN_VISUALS[2] },
       { cardId: 'eco-perception', val: s.perception, org: ENV_ORGAN_VISUALS[3] },
     ]
-      .map(
-        ({ cardId, val, org }) => `
+      .map(({ cardId, val, org }) => {
+        const artUrl = getCardArtUrl(cardId);
+        const artThumb = artUrl
+          ? `<img class="lab-mini-thumb" src="${artUrl}" alt="" />`
+          : '';
+        return `
           <div class="lab-item">
             <div class="lab-item-head">
-              <span style="color:#a5f3fc;font-weight:900;">${isZh ? org.nameZh : org.nameEn}</span>
+              <span class="lab-stat-title" style="color:#a5f3fc;font-weight:900;">${artThumb}${isZh ? org.nameZh : org.nameEn}</span>
               <span class="lab-item-meta">${val} / 100</span>
             </div>
             <div class="lab-item-desc">${isZh ? org.visualCueZh : org.visualCueEn}</div>
@@ -775,8 +790,8 @@ export function renderSkillLabHtml(
               <button class="lab-btn lab-btn-apex" data-lab-env="${cardId}" data-lab-times="3">${isZh ? '直達滿級 75+' : 'Max 75+'}</button>
             </div>
           </div>
-        `,
-      )
+        `;
+      })
       .join('');
 
     tabContentHtml = `
