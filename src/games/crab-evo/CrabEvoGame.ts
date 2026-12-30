@@ -2019,6 +2019,16 @@ export class CrabEvoGame {
     return this.phase;
   }
 
+  getStatsSnapshot(): CrabStats {
+    return {
+      ...this.stats,
+      statPoints: { ...this.stats.statPoints },
+      pathPoints: { ...this.stats.pathPoints },
+      behaviorAffinity: { ...this.stats.behaviorAffinity },
+      cardStacks: { ...this.stats.cardStacks },
+    };
+  }
+
   getSummary(): CrabRunSummary {
     const boss = this.enemies.find((e) => e.kind === 'boss');
     const primary = getDominantPath(this.stats);

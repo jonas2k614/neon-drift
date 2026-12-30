@@ -9,10 +9,18 @@ import {
   renderPauseEvolutionPanelHtml,
   renderPlaytestHudHtml,
   renderSkillLabHtml,
+  renderSkillPreviewPanelHtml,
 } from './guide';
 import type { SkillLabTab } from './guide';
 import { CRAB_LOCALES } from './locales';
 import type { CrabTextKey } from './locales';
+import {
+  ALL_PREVIEW_SKILL_IDS,
+  SkillPreviewPlayer,
+  buildSkillPreviewSpec,
+  isFusionPreviewId,
+} from './skillPreview';
+import type { SkillPreviewId } from './skillPreview';
 import type {
   CoreStatId,
   CrabPhase,
@@ -56,9 +64,20 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
   let showGuide = false;
   let showSkillLab = false;
   let skillLabTab: SkillLabTab = 'forms';
+  let previewSkillId: SkillPreviewId | null = null;
+  let previewExpanded = true;
+  let previewSimApex: boolean | undefined = undefined;
+  let previewPlayer: SkillPreviewPlayer | null = null;
   let playtestMode = Boolean(saveData.playtestMode);
   let playtestToolsExpanded = false;
   let destroyed = false;
+
+  const stopPreviewPlayer = () => {
+    if (previewPlayer) {
+      previewPlayer.destroy();
+      previewPlayer = null;
+    }
+  };
 
   const game = new CrabEvoGame(
     ctx.canvas,
@@ -453,6 +472,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     if (phase === 'menu' || phase === 'gameover' || phase === 'victory') {
       showSkillLab = false;
     }
+    stopPreviewPlayer();
     if (phase === 'playing') {
       showSkillLab = false;
       ctx.hudEl.classList.remove('hidden');
@@ -480,12 +500,127 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       const s = game.getSummary();
       lastSummary = s;
       const locale = ctx.getSharedSettings().locale;
+      const resolveActivePreviewId = (): SkillPreviewId => {
+        if (previewSkillId) return previewSkillId;
+        if (s.fusionSkill && isFusionPreviewId(s.fusionSkill)) return s.fusionSkill;
+        return s.primarySkillStat;
+      };
+      const activePreviewId = resolveActivePreviewId();
+      previewSkillId = activePreviewId;
+      const initialSpec = buildSkillPreviewSpec(
+        activePreviewId,
+        game.getStatsSnapshot(),
+        s.level,
+        locale,
+        previewSimApex,
+      );
+
       ctx.overlayEl.innerHTML = renderSkillLabHtml(
         s,
         locale,
         skillLabTab,
         game.getDebugOptions().godMode,
+        initialSpec,
+        previewExpanded,
       );
+
+      const bindPreviewViewport = (spec: ReturnType<typeof buildSkillPreviewSpec>) => {
+        stopPreviewPlayer();
+        // Highlight active preview buttons without resetting list scroll
+        ctx.overlayEl.querySelectorAll<HTMLButtonElement>('[data-lab-preview]').forEach((b) => {
+          b.classList.toggle('on', b.dataset.labPreview === spec.id);
+        });
+
+        if (previewExpanded) {
+          const canvas = document.getElementById('skill-preview-canvas') as HTMLCanvasElement | null;
+          if (canvas) {
+            previewPlayer = new SkillPreviewPlayer(canvas, spec);
+          }
+        }
+
+        const refreshPreviewInPlace = () => {
+          const mountEl = document.getElementById('lab-preview-mount');
+          if (!mountEl) return;
+          const nextSummary = game.getSummary();
+          const nextId = previewSkillId ?? resolveActivePreviewId();
+          const nextSpec = buildSkillPreviewSpec(
+            nextId,
+            game.getStatsSnapshot(),
+            nextSummary.level,
+            locale,
+            previewSimApex,
+          );
+          mountEl.innerHTML = renderSkillPreviewPanelHtml(nextSpec, locale, previewExpanded);
+          bindPreviewViewport(nextSpec);
+        };
+
+        document.getElementById('preview-btn-toggle')?.addEventListener('click', () => {
+          ctx.audio.playClick();
+          previewExpanded = !previewExpanded;
+          refreshPreviewInPlace();
+        });
+        document.getElementById('preview-btn-replay')?.addEventListener('click', () => {
+          ctx.audio.playClick();
+          previewPlayer?.replay();
+        });
+        document.getElementById('preview-btn-apex')?.addEventListener('click', () => {
+          ctx.audio.playClick();
+          previewSimApex = !spec.isApexSimulated;
+          refreshPreviewInPlace();
+        });
+        document.getElementById('preview-btn-prev')?.addEventListener('click', () => {
+          ctx.audio.playClick();
+          const idx = ALL_PREVIEW_SKILL_IDS.indexOf(spec.id);
+          const prevIdx = (idx - 1 + ALL_PREVIEW_SKILL_IDS.length) % ALL_PREVIEW_SKILL_IDS.length;
+          previewSkillId = ALL_PREVIEW_SKILL_IDS[prevIdx];
+          previewExpanded = true;
+          refreshPreviewInPlace();
+        });
+        document.getElementById('preview-btn-next')?.addEventListener('click', () => {
+          ctx.audio.playClick();
+          const idx = ALL_PREVIEW_SKILL_IDS.indexOf(spec.id);
+          const nextIdx = (idx + 1) % ALL_PREVIEW_SKILL_IDS.length;
+          previewSkillId = ALL_PREVIEW_SKILL_IDS[nextIdx];
+          previewExpanded = true;
+          refreshPreviewInPlace();
+        });
+        document.getElementById('preview-btn-live-cast')?.addEventListener('click', () => {
+          ctx.audio.playClick();
+          stopPreviewPlayer();
+          if (isFusionPreviewId(spec.id)) {
+            game.debugApplyPresetBuild(`fusion-${spec.id}`);
+            showSkillLab = false;
+            game.debugCastSkillNow();
+          } else {
+            showSkillLab = false;
+            game.debugCastSkillNow(spec.id);
+          }
+        });
+      };
+
+      bindPreviewViewport(initialSpec);
+
+      ctx.overlayEl.querySelectorAll<HTMLButtonElement>('[data-lab-preview]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const targetId = btn.dataset.labPreview as SkillPreviewId | undefined;
+          if (!targetId) return;
+          ctx.audio.playClick();
+          previewSkillId = targetId;
+          previewExpanded = true;
+          const mountEl = document.getElementById('lab-preview-mount');
+          if (!mountEl) return;
+          const curSummary = game.getSummary();
+          const nextSpec = buildSkillPreviewSpec(
+            targetId,
+            game.getStatsSnapshot(),
+            curSummary.level,
+            locale,
+            previewSimApex,
+          );
+          mountEl.innerHTML = renderSkillPreviewPanelHtml(nextSpec, locale, true);
+          bindPreviewViewport(nextSpec);
+        });
+      });
 
       ctx.overlayEl.querySelectorAll<HTMLButtonElement>('[data-lab-tab]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -503,6 +638,12 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
           const preset = btn.dataset.labPreset as SandboxPresetId | undefined;
           if (preset) {
             game.debugApplyPresetBuild(preset);
+            if (preset.startsWith('fusion-')) {
+              const syn = preset.replace('fusion-', '');
+              if (isFusionPreviewId(syn)) previewSkillId = syn;
+            } else {
+              previewSkillId = null;
+            }
             renderUI(phase);
           }
         });
@@ -526,6 +667,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
           const mode = (btn.dataset.labMode === 'target' ? 'target' : 'add') as 'add' | 'target';
           if (statId) {
             game.debugAdjustStat(statId, val, mode);
+            previewSkillId = statId;
             renderUI(phase);
           }
         });
@@ -842,6 +984,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
   return {
     destroy: () => {
       destroyed = true;
+      stopPreviewPlayer();
       game.destroy();
       ctx.hudEl.innerHTML = '';
       ctx.overlayEl.innerHTML = '';

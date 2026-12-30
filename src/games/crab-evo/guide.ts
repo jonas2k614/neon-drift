@@ -8,6 +8,7 @@ import {
   arePathsMutuallyExclusive,
   computePrimaryPathShare,
 } from './evolution';
+import type { SkillPreviewSpec } from './skillPreview';
 import {
   ENV_ORGAN_VISUALS,
   HYBRID_SPECIES_CATALOG,
@@ -490,16 +491,102 @@ export function renderPlaytestHudHtml(
 export type SkillLabTab = 'forms' | 'stats' | 'env';
 
 /**
- * Renders the In-Game Evolution & Skill Overview / Live Testing Sandbox modal.
- * Players can browse all 4 Forest Beast species (10/15/30pt), 4 Fusion Hybrids (40pt),
- * all 12 core stats & organ active skills, and all 4 stackable environmental organs,
- * and morph or cast any skill live during gameplay.
+ * Renders the embedded in-page Skill Preview viewport (live Canvas animation + exact
+ * range geometry + live computed numeric parameters + replay/prev/next/Apex controls).
+ */
+export function renderSkillPreviewPanelHtml(
+  spec: SkillPreviewSpec,
+  locale: HubLocale,
+  expanded: boolean,
+): string {
+  const isZh = locale === 'zh-TW';
+  if (!expanded) {
+    return `
+      <div class="skill-preview-panel collapsed" style="--preview-color:${spec.accentColor};">
+        <div class="skill-preview-head">
+          <div class="skill-preview-titles">
+            <strong style="color:${spec.accentColor};">👁 ${spec.title}</strong>
+            <span class="skill-preview-sub">${spec.rangeSummary}</span>
+          </div>
+          <button class="lab-btn lab-btn-preview" id="preview-btn-toggle" type="button">${isZh ? '▼ 展開預覽' : '▼ Preview'}</button>
+        </div>
+      </div>
+    `;
+  }
+
+  const metricsHtml = spec.metrics
+    .map(
+      (m) => `
+        <div class="preview-metric ${m.accent ? 'accent' : ''}">
+          <span class="preview-metric-label">${m.label}</span>
+          <span class="preview-metric-val">${m.value}</span>
+        </div>
+      `,
+    )
+    .join('');
+
+  const apexToggleHtml = spec.isFusion
+    ? ''
+    : `<button class="lab-btn ${spec.isApexSimulated ? 'lab-btn-apex' : ''}" id="preview-btn-apex" type="button">${
+        isZh
+          ? spec.isApexSimulated
+            ? '★ 終極30pt：開'
+            : '☆ 模擬30pt終極'
+          : spec.isApexSimulated
+            ? '★ 30pt Apex: ON'
+            : '☆ Sim 30pt Apex'
+      }</button>`;
+
+  return `
+    <div class="skill-preview-panel" style="--preview-color:${spec.accentColor};">
+      <div class="skill-preview-head">
+        <div class="skill-preview-titles">
+          <strong style="color:${spec.accentColor};">👁 ${spec.title}</strong>
+          <span class="skill-preview-sub">${spec.subtitle}</span>
+        </div>
+        <button class="lab-btn" id="preview-btn-toggle" type="button">${isZh ? '▲ 收合' : '▲ Hide'}</button>
+      </div>
+
+      <div class="skill-preview-stage">
+        <canvas id="skill-preview-canvas" class="skill-preview-canvas" width="320" height="148"></canvas>
+        <span class="skill-preview-pill-top">${spec.cooldownSummary}</span>
+      </div>
+
+      <div class="skill-preview-range-bar">
+        <span class="preview-range-tag">${isZh ? '施放範圍' : 'Range'}</span>
+        <strong class="preview-range-text">${spec.rangeSummary}</strong>
+      </div>
+
+      <div class="skill-preview-metrics">
+        ${metricsHtml}
+      </div>
+
+      <div class="skill-preview-note">${spec.detailNote}</div>
+
+      <div class="skill-preview-controls">
+        <button class="lab-btn" id="preview-btn-prev" type="button">◀</button>
+        <button class="lab-btn lab-btn-preview" id="preview-btn-replay" type="button">${isZh ? '▶ 重播' : '▶ Replay'}</button>
+        ${apexToggleHtml}
+        <button class="lab-btn lab-btn-cast" id="preview-btn-live-cast" type="button">${isZh ? '⚡ 實戰試放' : '⚡ Cast Live'}</button>
+        <button class="lab-btn" id="preview-btn-next" type="button">▶</button>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * In-Game Skill Overview & Live Testing Lab modal.
+ * Lets players inspect and preview all 4 species + 4 hybrid forms,
+ * all 12 core stats & organ active skills (with in-page visual preview & exact numeric specs),
+ * and all 4 stackable environmental organs during gameplay.
  */
 export function renderSkillLabHtml(
   s: CrabRunSummary,
   locale: HubLocale,
   activeTab: SkillLabTab,
   godMode: boolean,
+  previewSpec?: SkillPreviewSpec | null,
+  previewExpanded = true,
 ): string {
   const isZh = locale === 'zh-TW';
   const primary = s.dominantPath;
@@ -534,6 +621,14 @@ export function renderSkillLabHtml(
     : isZh
       ? '尚未解鎖'
       : 'Locked';
+
+  const currentPrimaryPreviewId =
+    s.fusionSkill === 'heavy-beetle' ||
+    s.fusionSkill === 'mantis-raid' ||
+    s.fusionSkill === 'thorn-symbiosis' ||
+    s.fusionSkill === 'phantom-swarm'
+      ? s.fusionSkill
+      : s.primarySkillStat;
 
   let tabContentHtml = '';
 
@@ -583,6 +678,7 @@ export function renderSkillLabHtml(
         const h = HYBRID_SPECIES_CATALOG[synId];
         const fl = FUSION_LABEL[synId];
         const isCurrent = s.fusionSkill === synId;
+        const isPreviewed = previewSpec?.id === synId;
         return `
           <div class="lab-item ${isCurrent ? 'active' : ''}" style="border-color:${h.palette.primary}77;">
             <div class="lab-item-head">
@@ -591,6 +687,7 @@ export function renderSkillLabHtml(
             </div>
             <div class="lab-item-desc">${isZh ? h.silhouetteZh : h.silhouetteEn}</div>
             <div class="lab-actions">
+              <button class="lab-btn lab-btn-preview ${isPreviewed ? 'on' : ''}" data-lab-preview="${synId}">${isZh ? '👁 預覽專屬技' : '👁 Preview'}</button>
               <button class="lab-btn lab-btn-apex" data-lab-preset="fusion-${synId}">${isZh ? '✦ 變身(40pt)' : '✦ Morph 40pt'}</button>
               <button class="lab-btn lab-btn-cast" data-lab-preset-cast="fusion-${synId}">${isZh ? '⚡ 變身並試放' : '⚡ Morph & Cast'}</button>
             </div>
@@ -615,6 +712,7 @@ export function renderSkillLabHtml(
             const pts = s.statPoints[statId];
             const m = STAT_META[statId];
             const sk = SKILL_LABEL[statId];
+            const isPreviewed = previewSpec?.id === statId;
             const tierBadge =
               pts >= 30
                 ? `<span class="evo-threshold-pill tier2">★30 ${isZh ? m.t30Zh : m.t30En}</span>`
@@ -636,6 +734,7 @@ export function renderSkillLabHtml(
                     : `15: ${m.t15En} | 30: ${m.t30En}`
                 }</div>
                 <div class="lab-actions">
+                  <button class="lab-btn lab-btn-preview ${isPreviewed ? 'on' : ''}" data-lab-preview="${statId}">${isZh ? '👁預覽' : '👁Preview'}</button>
                   <button class="lab-btn" data-lab-stat="${statId}" data-lab-val="5" data-lab-mode="add">+5</button>
                   <button class="lab-btn" data-lab-stat="${statId}" data-lab-val="15" data-lab-mode="target">→15</button>
                   <button class="lab-btn lab-btn-apex" data-lab-stat="${statId}" data-lab-val="30" data-lab-mode="target">→30</button>
@@ -699,6 +798,10 @@ export function renderSkillLabHtml(
     `;
   }
 
+  const previewHtml = previewSpec
+    ? renderSkillPreviewPanelHtml(previewSpec, locale, previewExpanded)
+    : '';
+
   return `
     <div class="card card-nature skill-lab-card">
       <div class="title-block">
@@ -711,10 +814,17 @@ export function renderSkillLabHtml(
           <span>${isZh ? '副招' : 'Secondary'}：<strong>${secondarySkillLabel}</strong></span>
         </div>
         <div class="lab-actions" style="margin-top:5px;">
-          <button class="lab-btn lab-btn-cast" id="lab-cast-current">${isZh ? '⚡ 立刻試放當前主招' : '⚡ Cast Primary Skill'}</button>
-          <button class="lab-btn" data-lab-preset="proto">${isZh ? '🔄 重置回原初幼體' : '🔄 Reset Proto'}</button>
+          <button class="lab-btn lab-btn-preview" data-lab-preview="${currentPrimaryPreviewId}">${isZh ? '👁 預覽主招' : '👁 Preview Primary'}</button>
+          ${
+            s.secondarySkillStat
+              ? `<button class="lab-btn lab-btn-preview" data-lab-preview="${s.secondarySkillStat}">${isZh ? '👁 預覽副招' : '👁 Preview Secondary'}</button>`
+              : ''
+          }
+          <button class="lab-btn lab-btn-cast" id="lab-cast-current">${isZh ? '⚡ 試放主招' : '⚡ Cast Primary'}</button>
+          <button class="lab-btn" data-lab-preset="proto">${isZh ? '🔄 重置幼體' : '🔄 Reset'}</button>
         </div>
       </div>
+      <div id="lab-preview-mount">${previewHtml}</div>
       <div class="lab-tabs">
         <button class="lab-tab ${activeTab === 'forms' ? 'on' : ''}" data-lab-tab="forms">${isZh ? '物種與融合' : 'Species'}</button>
         <button class="lab-tab ${activeTab === 'stats' ? 'on' : ''}" data-lab-tab="stats">${isZh ? '12項升級技' : '12 Skills'}</button>

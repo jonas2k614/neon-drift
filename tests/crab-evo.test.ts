@@ -1253,5 +1253,114 @@ describe('Forest King World & Game Guide', () => {
     expect(resolveEnemySpriteKey('boss', 2)).toBe('boss-2');
     expect(resolveEnemySpriteKey('boss', 3)).toBe('boss-3');
   });
+
+  it('builds exact live-formula range & numeric parameter specs for all 16 skills and renders the same-page preview viewport', async () => {
+    const { ALL_PREVIEW_SKILL_IDS, buildSkillPreviewSpec } = await import(
+      '../src/games/crab-evo/skillPreview'
+    );
+    const { renderSkillLabHtml, renderSkillPreviewPanelHtml } = await import(
+      '../src/games/crab-evo/guide'
+    );
+
+    const stats = createBaseCrabStats();
+    addStatPoints(stats, 'attack', 15);
+    addStatPoints(stats, 'defense', 10);
+
+    // Every one of the 16 skills (12 organ + 4 fusion) yields rich range summary, numeric metrics, and HD sprite
+    expect(ALL_PREVIEW_SKILL_IDS).toHaveLength(16);
+    for (const id of ALL_PREVIEW_SKILL_IDS) {
+      const specZh = buildSkillPreviewSpec(id, stats, 8, 'zh-TW', false);
+      const specEn = buildSkillPreviewSpec(id, stats, 8, 'en', false);
+      expect(specZh.rangeSummary).toContain('px');
+      expect(specEn.rangeSummary).toContain('px');
+      expect(specZh.metrics.length).toBeGreaterThanOrEqual(4);
+      expect(specZh.detailNote.length).toBeGreaterThan(15);
+      expect(specZh.casterSprite).toBeTruthy();
+    }
+
+    // Attack Pincer Slam cone scales with level & Apex simulation
+    const slamLv1 = buildSkillPreviewSpec('attack', stats, 1, 'zh-TW', false);
+    const slamLv10Apex = buildSkillPreviewSpec('attack', stats, 10, 'zh-TW', true);
+    expect(slamLv10Apex.visual.primaryRadius).toBeGreaterThan(slamLv1.visual.primaryRadius);
+    expect(slamLv10Apex.visual.coneHalfAngle ?? 0).toBeGreaterThan(slamLv1.visual.coneHalfAngle ?? 0);
+
+    // Same-page preview panel renders canvas, range bar, numeric metrics, and controls
+    const panelHtml = renderSkillPreviewPanelHtml(slamLv10Apex, 'zh-TW', true);
+    expect(panelHtml).toContain('id="skill-preview-canvas"');
+    expect(panelHtml).toContain('施放範圍');
+    expect(panelHtml).toContain('扇形半徑');
+    expect(panelHtml).toContain('id="preview-btn-replay"');
+    expect(panelHtml).toContain('id="preview-btn-apex"');
+
+    // Collapsed mode stays compact with expand button
+    const collapsedHtml = renderSkillPreviewPanelHtml(slamLv10Apex, 'zh-TW', false);
+    expect(collapsedHtml).toContain('▼ 展開預覽');
+    expect(collapsedHtml).not.toContain('id="skill-preview-canvas"');
+
+    // Embedded directly inside renderSkillLabHtml with [data-lab-preview] buttons
+    const labHtml = renderSkillLabHtml(
+      {
+        difficulty: 'normal',
+        survivalTime: 90,
+        kills: 12,
+        level: 8,
+        levelCap: 12,
+        speciesLeapGenes: 0,
+        dominantPath: 'offense',
+        secondaryPath: 'defense',
+        activeSynergy: 'heavy-beetle',
+        fusionSkill: null,
+        creatureForm: 'stag-crab',
+        isApexSkill: false,
+        overdriveStacks: 0,
+        bossDefeated: false,
+        endlessMode: false,
+        hp: 100,
+        maxHp: 100,
+        barrierShield: 0,
+        xp: 0,
+        xpNeeded: 50,
+        skillCooldown: 0,
+        skillMaxCooldown: 6.5,
+        primarySkillStat: 'attack',
+        secondarySkillStat: 'defense',
+        secondarySkillPath: 'defense',
+        secondarySkillCooldown: 0,
+        secondarySkillMaxCooldown: 8,
+        stealthTimer: 0,
+        fortressTimer: 0,
+        frenzyTimer: 0,
+        flightTimer: 0,
+        ambushStacks: 0,
+        hasWings: false,
+        bossHpRatio: null,
+        activeBossTier: null,
+        weather: 'normal',
+        weatherTimer: 0,
+        forecastWeather: null,
+        forecastCountdown: 0,
+        biome: 'forest',
+        nightFactor: 0,
+        heatStunTimer: 0,
+        chillSlowTimer: 0,
+        coldAdapt: 0,
+        heatAdapt: 0,
+        vision: 0,
+        perception: 0,
+        pathPoints: { ...stats.pathPoints },
+        statPoints: { ...stats.statPoints },
+      },
+      'zh-TW',
+      'stats',
+      false,
+      slamLv10Apex,
+      true,
+    );
+    expect(labHtml).toContain('id="lab-preview-mount"');
+    expect(labHtml).toContain('data-lab-preview="attack"');
+    expect(labHtml).toContain('data-lab-preview="defense"');
+    expect(labHtml).toContain('id="skill-preview-canvas"');
+  });
 });
+
 
