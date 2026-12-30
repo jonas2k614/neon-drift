@@ -1416,3 +1416,72 @@ export function computeHerbivorePredatorHeal(kind: EnemyKind, maxHp: number): nu
   return 0;
 }
 
+export const BIOME_TEMPER_SECONDS = 10;
+
+/**
+ * Full-stack (100pt) Fur / Sweat Mastery turns harsh storms and extreme biomes into a home-turf buff:
+ * - Fur 100 in Cold/Extreme Cold: +14% move speed & +20% shield gain
+ * - Sweat 100 in Heat/Extreme Heat: +18% attack speed & +50% HP regen
+ */
+export function computeClimateMasteryBonus(
+  coldAdapt: number,
+  heatAdapt: number,
+  weather: WeatherKind,
+): {
+  active: 'cold' | 'heat' | null;
+  moveMult: number;
+  attackSpeedMult: number;
+  regenMult: number;
+  shieldMult: number;
+} {
+  const isCold = weather === 'cold' || weather === 'extreme-cold';
+  const isHeat = weather === 'heat' || weather === 'extreme-heat';
+  if (isCold && coldAdapt >= 100) {
+    return { active: 'cold', moveMult: 1.14, attackSpeedMult: 1, regenMult: 1, shieldMult: 1.2 };
+  }
+  if (isHeat && heatAdapt >= 100) {
+    return { active: 'heat', moveMult: 1, attackSpeedMult: 1.18, regenMult: 1.5, shieldMult: 1 };
+  }
+  return { active: null, moveMult: 1, attackSpeedMult: 1, regenMult: 1, shieldMult: 1 };
+}
+
+/**
+ * Lamarckian natural climate acclimation: surviving a full cold or heat storm naturally grants +5
+ * to Cold/Heat adapt (capped at 75 so the 4th card still rewards reaching 100pt Climate Mastery).
+ */
+export function applyNaturalStormAcclimation(
+  stats: CrabStats,
+  finishedWeather: WeatherKind,
+): { kind: 'cold' | 'heat'; amount: number } | null {
+  if (finishedWeather === 'cold' || finishedWeather === 'extreme-cold') {
+    if (stats.coldAdapt >= 75) return null;
+    const before = stats.coldAdapt;
+    stats.coldAdapt = Math.min(75, stats.coldAdapt + 5);
+    return { kind: 'cold', amount: stats.coldAdapt - before };
+  }
+  if (finishedWeather === 'heat' || finishedWeather === 'extreme-heat') {
+    if (stats.heatAdapt >= 75) return null;
+    const before = stats.heatAdapt;
+    stats.heatAdapt = Math.min(75, stats.heatAdapt + 5);
+    return { kind: 'heat', amount: stats.heatAdapt - before };
+  }
+  return null;
+}
+
+/**
+ * Agility breakthrough: high Agility (>= 15 pts) or airborne Flight can snatch a Biome Gene Crystal
+ * directly without defeating the Biome Guardian.
+ */
+export function canSnatchBiomeCrystal(stats: CrabStats, isFlying: boolean): boolean {
+  return isFlying || stats.pathPoints.agility >= 15;
+}
+
+/**
+ * Defense breakthrough: high Defense (>= 15 pts) can endure extreme Icefield/Volcano pressure
+ * outside caves for BIOME_TEMPER_SECONDS to awaken a Species Leap Gene.
+ */
+export function canTemperBiomeGene(stats: CrabStats): boolean {
+  return stats.pathPoints.defense >= 15;
+}
+
+

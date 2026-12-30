@@ -88,6 +88,8 @@ export function generateForestWorld(rng: () => number = Math.random): ForestWorl
       x: -1320,
       y: -880,
       radius: 480,
+      crystalX: -1455,
+      crystalY: -965,
       guardianSpawned: false,
       geneCollected: false,
       respawnTimer: 0,
@@ -98,6 +100,8 @@ export function generateForestWorld(rng: () => number = Math.random): ForestWorl
       x: 1320,
       y: 880,
       radius: 480,
+      crystalX: 1455,
+      crystalY: 965,
       guardianSpawned: false,
       geneCollected: false,
       respawnTimer: 0,
@@ -115,7 +119,7 @@ export function generateForestWorld(rng: () => number = Math.random): ForestWorl
     return { x, y, d: Math.hypot(x, y) };
   };
 
-  // 1. Irregular Mossy Caves (10 total: 2 inner-mid, 6 mid-outer forest, 2 near Icefield/Volcano edges)
+  // 1. Irregular Mossy Caves (2 inner-mid, 6 mid-outer forest, 2 relay caves per extreme biome)
   const caveTargets = [
     { minR: 250, maxR: 460, count: 2 },
     { minR: 470, maxR: 1120, count: 6 },
@@ -137,24 +141,31 @@ export function generateForestWorld(rng: () => number = Math.random): ForestWorl
       added += 1;
     }
   }
-  // 1 shelter cave near the rim of Icefield and Volcano each (tactical refuge for harsh biomes)
+  // 2 shelter relay caves around each extreme biome (1 forest-facing approach rim + 1 flanking rim)
   for (const biome of biomes) {
-    for (let tries = 0; tries < 60; tries++) {
-      const a = rng() * Math.PI * 2;
-      const d = biome.radius * (0.62 + rng() * 0.25);
-      const x = biome.x + Math.cos(a) * d;
-      const y = biome.y + Math.sin(a) * d;
-      if (!canPlaceCircle(x, y, 48, solidLandmarks, 190, 60)) continue;
-      solidLandmarks.push({ x, y, r: 48 });
-      caves.push({
-        id: id++,
-        x: Math.round(x),
-        y: Math.round(y),
-        radius: 44,
-        dwellCooldown: 0,
-        hazardCooldown: 0,
-      });
-      break;
+    const towardOriginAngle = Math.atan2(-biome.y, -biome.x);
+    const candidateAngles = [
+      towardOriginAngle + (rng() - 0.5) * 0.45,
+      towardOriginAngle + (rng() < 0.5 ? 1.25 : -1.25) + (rng() - 0.5) * 0.4,
+    ];
+    for (const baseAngle of candidateAngles) {
+      for (let tries = 0; tries < 40; tries++) {
+        const a = baseAngle + (tries > 0 ? (rng() - 0.5) * 0.7 : 0);
+        const d = biome.radius * (0.64 + rng() * 0.22);
+        const x = biome.x + Math.cos(a) * d;
+        const y = biome.y + Math.sin(a) * d;
+        if (!canPlaceCircle(x, y, 48, solidLandmarks, 190, 60)) continue;
+        solidLandmarks.push({ x, y, r: 48 });
+        caves.push({
+          id: id++,
+          x: Math.round(x),
+          y: Math.round(y),
+          radius: 44,
+          dwellCooldown: 0,
+          hazardCooldown: 0,
+        });
+        break;
+      }
     }
   }
 

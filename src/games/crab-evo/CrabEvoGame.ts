@@ -1,6 +1,7 @@
 import { GameLoop, ParticleSystem, SynthAudio, VirtualJoystick } from '../../engine';
 import { getDifficultyConfig } from './difficulty';
 import {
+  BIOME_TEMPER_SECONDS,
   BOSS_ENDURE_SECONDS,
   BOSS_PEACE_SECONDS,
   BUSH_FORAGE_DWELL_SECONDS,
@@ -11,7 +12,10 @@ import {
   TERRAIN_DEBUFF_RATIO,
   addStatPoints,
   applyEvolutionCard,
+  applyNaturalStormAcclimation,
   canPeacefullyCalmBoss,
+  canSnatchBiomeCrystal,
+  canTemperBiomeGene,
   canTriggerTreeFlight,
   computeActiveSkillCooldown,
   computeAgilityDodgeChance,
@@ -20,6 +24,7 @@ import {
   computeBearTrapSnareDuration,
   computeBushHideDuration,
   computeCaveDwellReward,
+  computeClimateMasteryBonus,
   computeDeaggroDuration,
   computeDefenseTakenXp,
   computeEnemyClimateEffects,
@@ -220,6 +225,7 @@ export class CrabEvoGame {
   private bossDefeated = false;
   private victoryStyle: VictoryStyle | null = null;
   private herbivoreComfortCooldown = 0;
+  private biomeTemperTimer = 0;
   private endlessMode = false;
   private nextEndlessBossTime = 720;
   private bossSkillTimer = 3.0;
@@ -420,6 +426,7 @@ export class CrabEvoGame {
     this.bossDefeated = false;
     this.victoryStyle = null;
     this.herbivoreComfortCooldown = 0;
+    this.biomeTemperTimer = 0;
     this.endlessMode = false;
     this.nextEndlessBossTime = 720;
     this.bossSkillTimer = 3.0;
@@ -614,6 +621,13 @@ export class CrabEvoGame {
           g.magnetized = true;
         }
       }
+    }
+
+    // Environmental adaptation cards also grant gentle evolution momentum XP so picking survival cards feels rewarding
+    if (cardId.startsWith('eco-')) {
+      const momentumXp = Math.max(4, Math.round(xpForNextLevel(this.level) * 0.15));
+      this.xp += momentumXp;
+      this.spawnFloat(this.playerX, this.playerY - 46, `✨ 環境適應回饋 +${momentumXp} XP`, '#7dd3fc');
     }
 
     // Check 15 / 30 threshold crossings for celebratory popup & playtest diff
@@ -2175,6 +2189,12 @@ export class CrabEvoGame {
         ? canPeacefullyCalmBoss(this.stats, this.allies.length, boss.bossTier ?? 1)
         : false,
       victoryStyle: this.victoryStyle,
+      biomeTemperProgress: Math.min(1, this.biomeTemperTimer / BIOME_TEMPER_SECONDS),
+      climateMasteryActive: computeClimateMasteryBonus(
+        this.stats.coldAdapt,
+        this.stats.heatAdapt,
+        effectiveWeather,
+      ).active,
       lastUpgrade: this.lastUpgrade,
     };
   }
@@ -2606,13 +2626,18 @@ export class CrabEvoGame {
     }
 
     // Shield Rate Tier 1 (15pt) / Tier 2 (30pt): Auto Amber Shell Barrier
+    const preWeatherMastery = computeClimateMasteryBonus(
+      this.stats.coldAdapt,
+      this.stats.heatAdapt,
+      this.getEffectiveWeather(),
+    );
     const shieldTier = getStatTier(this.stats, 'shieldRate');
     if (shieldTier >= 1) {
       if (this.barrierShield <= 0) {
         this.barrierCooldown -= dt * this.getDebuffMult('shieldRate');
         if (this.barrierCooldown <= 0) {
           const ratio = shieldTier >= 2 ? 0.24 : 0.16;
-          this.barrierShield = Math.round(this.stats.maxHp * ratio);
+          this.barrierShield = Math.round(this.stats.maxHp * ratio * preWeatherMastery.shieldMult);
           this.barrierCooldown = this.stats.shieldCooldownBase;
           this.particles.emitBurst(this.playerX, this.playerY, '#fbbf24', 10, 40, 120, 2, 4, 0.35);
           this.spawnFloat(this.playerX, this.playerY - 26, `琥珀護盾 +${this.barrierShield}`, '#fbbf24');
@@ -2680,15 +2705,32 @@ export class CrabEvoGame {
     } else {
       this.weatherTimer -= dt;
       if (this.weatherTimer <= 0) {
+        const finishedWeather = this.weather;
         this.weather = 'normal';
         this.weatherTimer = 0;
-        if (this.currentBiome === 'forest') {
+        const acclimated = applyNaturalStormAcclimation(this.stats, finishedWeather);
+        if (acclimated && acclimated.amount > 0) {
+          this.spawnFloat(
+            this.playerX,
+            this.playerY - 44,
+            acclimated.kind === 'cold'
+              ? `🧬 撐過寒流！毛皮自然適應 +${acclimated.amount}`
+              : `🧬 撐過熱浪！汗腺自然適應 +${acclimated.amount}`,
+            acclimated.kind === 'cold' ? '#7dd3fc' : '#fdba74',
+            true,
+          );
+        } else if (this.currentBiome === 'forest') {
           this.spawnFloat(this.playerX, this.playerY - 36, '氣候恢復平穩', '#86efac');
         }
       }
     }
 
     const effectiveWeather = this.getEffectiveWeather();
+    const climateMastery = computeClimateMasteryBonus(
+      this.stats.coldAdapt,
+      this.stats.heatAdapt,
+      effectiveWeather,
+    );
     const isCold = effectiveWeather === 'cold' || effectiveWeather === 'extreme-cold';
     const isHeat = effectiveWeather === 'heat' || effectiveWeather === 'extreme-heat';
     const isExtremeCold = effectiveWeather === 'extreme-cold';
@@ -2724,7 +2766,10 @@ export class CrabEvoGame {
     // HP Regen & Extreme Climate % MaxHP Drain (Caves shelter player from extreme climate drain!)
     const effMaxHp = Math.max(20, Math.round(this.stats.maxHp * this.getDebuffMult('hp')));
     const heatRegenMult = isHeat && !this.inCave ? 1 - 0.55 * heatPenalty : 1;
-    const totalRegen = (this.stats.hpRegen + (this.stealthTimer > 0 ? 2.5 : 0)) * heatRegenMult;
+    const totalRegen =
+      (this.stats.hpRegen + (this.stealthTimer > 0 ? 2.5 : 0)) *
+      heatRegenMult *
+      climateMastery.regenMult;
     if (totalRegen > 0 && this.stats.hp < effMaxHp) {
       this.stats.hp = Math.min(effMaxHp, this.stats.hp + totalRegen * dt);
     }
@@ -2875,7 +2920,8 @@ export class CrabEvoGame {
           kineticSpeedBoost *
           baseColdSlow *
           chillMult *
-          hazardMult;
+          hazardMult *
+          climateMastery.moveMult;
         this.playerX += vec.x * effSpd * dt;
         this.playerY += vec.y * effSpd * dt;
         this.facingAngle = vec.angle;
@@ -2984,7 +3030,8 @@ export class CrabEvoGame {
       (this.frenzyTimer > 0 ? 1.3 : 1) *
       (this.huntBuffTimer > 0 ? 1.12 : 1) *
       (this.mirageFrenzyTimer > 0 ? 1.45 : 1) *
-      this.getDebuffMult('attackSpeed');
+      this.getDebuffMult('attackSpeed') *
+      climateMastery.attackSpeedMult;
 
     const pacifist = isPacifistStance(this.stats);
     const nearestHostile = this.findNearestEnemy(
@@ -4912,6 +4959,31 @@ export class CrabEvoGame {
         biome.guardianSpawned = true;
         this.spawnBiomeGuardian(biome);
       }
+
+      // Agility breakthrough: snatch Biome Gene Crystal directly via high Agility or Flight!
+      if (canSnatchBiomeCrystal(this.stats, this.flightTimer > 0)) {
+        const crystalDist = Math.hypot(this.playerX - biome.crystalX, this.playerY - biome.crystalY);
+        if (crystalDist <= 42) {
+          this.grantSpeciesLeapGene(biome.id, biome.crystalX, biome.crystalY, 'snatch');
+          continue;
+        }
+      }
+
+      // Defense breakthrough: endure harsh Icefield/Volcano outside caves to temper a Species Leap Gene!
+      if (!this.inCave && canTemperBiomeGene(this.stats) && distToCenter <= biome.radius) {
+        this.biomeTemperTimer += dt;
+        if (Math.random() < dt * 3.5) {
+          this.particles.emitBurst(this.playerX, this.playerY, '#fde047', 4, 25, 95, 2, 3.8, 0.3);
+        }
+        if (this.biomeTemperTimer >= BIOME_TEMPER_SECONDS) {
+          this.biomeTemperTimer = 0;
+          this.grantSpeciesLeapGene(biome.id, this.playerX, this.playerY, 'temper');
+          continue;
+        }
+      }
+    }
+    if (this.currentBiome === 'forest' || this.inCave) {
+      this.biomeTemperTimer = Math.max(0, this.biomeTemperTimer - dt * 0.6);
     }
 
     // Forest Friend recruitment check for Biome Guardians
@@ -5555,7 +5627,7 @@ export class CrabEvoGame {
     biomeId: string | undefined,
     x: number,
     y: number,
-    recruited: boolean,
+    source: boolean | 'combat' | 'recruit' | 'snatch' | 'temper',
   ): void {
     const biome = this.biomes.find((b) => b.id === biomeId);
     if (biome && biome.geneCollected) return;
@@ -5577,15 +5649,17 @@ export class CrabEvoGame {
     addStatPoints(this.stats, boostStat, 5);
     this.syncPermanentAllies();
 
-    this.spawnFloat(
-      x,
-      y - 38,
-      recruited
+    const mode = source === true ? 'recruit' : source === false ? 'combat' : source;
+    const msg =
+      mode === 'recruit'
         ? `🧬 收編霸主！物種躍進基因（上限 Lv.${newCap}）`
-        : `🧬 獲得物種躍進基因！（上限 Lv.${newCap}）`,
-      '#f472b6',
-      true,
-    );
+        : mode === 'snatch'
+          ? `⚡ 疾風掠奪極境結晶！（上限 Lv.${newCap}）`
+          : mode === 'temper'
+            ? `🛡️ 極境抗壓領悟基因！（上限 Lv.${newCap}）`
+            : `🧬 獲得物種躍進基因！（上限 Lv.${newCap}）`;
+
+    this.spawnFloat(x, y - 38, msg, '#f472b6', true);
     this.checkLevelUp();
   }
 

@@ -1592,6 +1592,66 @@ describe('Forest King World & Game Guide', () => {
     expect(resolveBossEndureVictoryStyle('agility')).toBe('sky-ghost');
     expect(resolveBossEndureVictoryStyle('defense')).toBe('endurance');
   });
+
+  it('Batch 2: rewards 100pt Climate Mastery, Lamarckian storm acclimation, biome gene crystals, and Agility/Defense biome breakthroughs', async () => {
+    const {
+      BIOME_TEMPER_SECONDS,
+      applyNaturalStormAcclimation,
+      canSnatchBiomeCrystal,
+      canTemperBiomeGene,
+      computeClimateMasteryBonus,
+    } = await import('../src/games/crab-evo/evolution');
+
+    expect(BIOME_TEMPER_SECONDS).toBe(10);
+
+    // 100pt Cold & Heat Mastery bonuses
+    const coldMaster = computeClimateMasteryBonus(100, 0, 'extreme-cold');
+    expect(coldMaster.active).toBe('cold');
+    expect(coldMaster.moveMult).toBeGreaterThan(1.1);
+    expect(coldMaster.shieldMult).toBeGreaterThan(1.1);
+
+    const heatMaster = computeClimateMasteryBonus(0, 100, 'heat');
+    expect(heatMaster.active).toBe('heat');
+    expect(heatMaster.attackSpeedMult).toBeGreaterThan(1.1);
+    expect(heatMaster.regenMult).toBeGreaterThan(1.3);
+
+    expect(computeClimateMasteryBonus(75, 75, 'extreme-cold').active).toBeNull();
+    expect(computeClimateMasteryBonus(100, 100, 'normal').active).toBeNull();
+
+    // Natural storm acclimation caps at 75
+    const s = createBaseCrabStats();
+    const res1 = applyNaturalStormAcclimation(s, 'cold');
+    expect(res1).toEqual({ kind: 'cold', amount: 5 });
+    expect(s.coldAdapt).toBe(5);
+    s.heatAdapt = 75;
+    expect(applyNaturalStormAcclimation(s, 'extreme-heat')).toBeNull();
+
+    // Agility crystal snatch & Defense biome temper eligibility
+    const agi = createBaseCrabStats();
+    expect(canSnatchBiomeCrystal(agi, false)).toBe(false);
+    expect(canSnatchBiomeCrystal(agi, true)).toBe(true);
+    addStatPoints(agi, 'moveSpeed', 15);
+    expect(canSnatchBiomeCrystal(agi, false)).toBe(true);
+
+    const def = createBaseCrabStats();
+    expect(canTemperBiomeGene(def)).toBe(false);
+    addStatPoints(def, 'defense', 15);
+    expect(canTemperBiomeGene(def)).toBe(true);
+
+    // World includes gene crystal coordinates & 2 rim relay caves per extreme biome
+    const world = generateForestWorld(() => 0.42);
+    for (const biome of world.biomes) {
+      expect(typeof biome.crystalX).toBe('number');
+      expect(typeof biome.crystalY).toBe('number');
+      const crystalDist = Math.hypot(biome.crystalX - biome.x, biome.crystalY - biome.y);
+      expect(crystalDist).toBeGreaterThan(80);
+      expect(crystalDist).toBeLessThan(biome.radius);
+      const nearCaves = world.caves.filter(
+        (c) => Math.hypot(c.x - biome.x, c.y - biome.y) <= biome.radius + 40,
+      );
+      expect(nearCaves.length).toBeGreaterThanOrEqual(2);
+    }
+  });
 });
 
 

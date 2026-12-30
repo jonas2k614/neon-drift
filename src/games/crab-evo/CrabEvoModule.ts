@@ -295,6 +295,14 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       s.frenzyTimer > 0 ? `<span class="badge badge-nature" style="color:#fed7aa;border-color:#fb923c;">飽食+30%</span>` : '',
       s.flightTimer > 0 ? `<span class="badge badge-nature" style="color:#bae6fd;border-color:#38bdf8;">飛空 ${s.flightTimer.toFixed(1)}s</span>` : '',
       s.ambushStacks > 0 ? `<span class="badge badge-nature" style="color:#d9f99d;border-color:#84cc16;">伏擊</span>` : '',
+      s.climateMasteryActive === 'cold'
+        ? `<span class="badge badge-nature" style="color:#7dd3fc;border-color:#38bdf8;">❄️ 極寒主宰</span>`
+        : s.climateMasteryActive === 'heat'
+          ? `<span class="badge badge-nature" style="color:#fdba74;border-color:#f97316;">🔥 炎域主宰</span>`
+          : '',
+      (s.biomeTemperProgress ?? 0) > 0.04
+        ? `<span class="badge badge-nature" style="color:#fde047;border-color:#eab308;">🛡️ 極境鍛體 ${Math.round((s.biomeTemperProgress ?? 0) * 100)}%</span>`
+        : '',
     ].join('');
 
     const locale = ctx.getSharedSettings().locale;

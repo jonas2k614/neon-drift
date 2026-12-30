@@ -325,6 +325,8 @@ export interface MapBiomeZone {
   x: number;
   y: number;
   radius: number;
+  crystalX: number;
+  crystalY: number;
   guardianSpawned: boolean;
   geneCollected: boolean;
   respawnTimer: number;
@@ -466,6 +468,8 @@ export interface CrabRunSummary {
   bossPeaceProgress?: number | null;
   bossPeaceEligible?: boolean;
   victoryStyle?: VictoryStyle | null;
+  biomeTemperProgress?: number;
+  climateMasteryActive?: 'cold' | 'heat' | null;
   lastUpgrade?: UpgradeEvolutionSnapshot | null;
 }
 

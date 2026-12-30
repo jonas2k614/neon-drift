@@ -256,6 +256,44 @@ export class EnvironmentRenderer {
       ctx.stroke();
       ctx.setLineDash([]);
 
+      // Glowing Biome Gene Crystal (Agility flight/dash snatch objective!)
+      if (!b.geneCollected) {
+        const cx = b.crystalX - b.x;
+        const cy = b.crystalY - b.y + Math.sin(survivalTime * 4) * 3.5;
+        ctx.save();
+        ctx.translate(cx, cy);
+        const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, 34);
+        halo.addColorStop(0, isIce ? 'rgba(186, 230, 253, 0.85)' : 'rgba(254, 240, 138, 0.85)');
+        halo.addColorStop(0.55, isIce ? 'rgba(56, 189, 248, 0.35)' : 'rgba(251, 146, 60, 0.35)');
+        halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(0, 0, 34, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = isIce ? '#e0f2fe' : '#fef08a';
+        ctx.strokeStyle = isIce ? '#0284c7' : '#ea580c';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(0, -18);
+        ctx.lineTo(12, 0);
+        ctx.lineTo(0, 18);
+        ctx.lineTo(-12, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(0, -10);
+        ctx.lineTo(5, 0);
+        ctx.lineTo(0, 7);
+        ctx.lineTo(-5, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
       // Biome terrain accents (ice crystals / magma cracks)
       for (let i = 0; i < 8; i++) {
         const a = (i * Math.PI * 2) / 8 + 0.3;
