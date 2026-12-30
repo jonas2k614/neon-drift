@@ -6,6 +6,7 @@ import {
   BOSS_PEACE_SECONDS,
   BUSH_FORAGE_DWELL_SECONDS,
   CAVE_DWELL_SECONDS,
+  ELITE_PEACE_SECONDS,
   GREAT_TREE_XP_COOLDOWN,
   PATH_COLORS,
   TERRAIN_DEBUFF_DURATION,
@@ -38,6 +39,7 @@ import {
   computeHerbivoreFleeRadius,
   computeHerbivorePredatorHeal,
   computeHunterOmenLead,
+  computeKillCharmChance,
   computeLevelCap,
   computeLightningDamage,
   computeLightningIntervalRange,
@@ -77,7 +79,7 @@ import {
   pickGeneLeapStat,
   pickTerrainDebuffStat,
   recordBehaviorAffinity,
-  resolveBossEndureVictoryStyle,
+  resolveBossVictoryStyle,
   resolveSecondarySkillSlot,
   rollEvolutionChoices,
   shouldSkipAutoTarget,
@@ -1455,19 +1457,21 @@ export class CrabEvoGame {
         const heal = Math.round(this.stats.maxHp * (isApex ? 0.12 : 0.08));
         this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
         const lullRadius = isApex ? 165 : 140;
+        const mistRadius = Math.round(lullRadius * 1.45);
         const sleepDur = isApex ? 3.2 : 2.5;
         let sleptCount = 0;
         for (const e of this.enemies) {
-          if (
-            e.kind !== 'boss' &&
-            Math.hypot(e.x - this.playerX, e.y - this.playerY) <= lullRadius + e.radius
-          ) {
+          if (e.kind === 'boss') continue;
+          const dist = Math.hypot(e.x - this.playerX, e.y - this.playerY);
+          if (dist <= lullRadius + e.radius) {
             e.sleepTimer = Math.max(e.sleepTimer ?? 0, sleepDur);
-            e.aggroLostTimer = Math.max(e.aggroLostTimer, sleepDur + 1.5);
+            e.aggroLostTimer = Math.max(e.aggroLostTimer, sleepDur + 2.5);
             sleptCount += 1;
             if (sleptCount <= 4) {
               this.spawnFloat(e.x, e.y - 16, '💤 催眠！', '#c4b5fd');
             }
+          } else if (dist <= mistRadius + e.radius) {
+            e.aggroLostTimer = Math.max(e.aggroLostTimer, sleepDur + 2.0);
           }
         }
         this.particles.emitRing(this.playerX, this.playerY, '#c4b5fd', lullRadius, 0.35);
@@ -3084,7 +3088,7 @@ export class CrabEvoGame {
       260,
       this.playerX,
       this.playerY,
-      (e) => !shouldSkipAutoTarget(e, pacifist),
+      (e) => !this.shouldSkipTarget(e, pacifist),
     );
     const nearestHostileDist = nearestHostile
       ? Math.hypot(nearestHostile.x - this.playerX, nearestHostile.y - this.playerY)
@@ -3171,6 +3175,15 @@ export class CrabEvoGame {
     }
   }
 
+  private shouldSkipTarget(e: Enemy, pacifist: boolean): boolean {
+    const calmBoss =
+      e.kind === 'boss' &&
+      canPeacefullyCalmBoss(this.stats, this.allies.length, e.bossTier ?? 1);
+    const calmElite =
+      e.kind === 'elite-venom' && pacifist && this.stats.pathPoints.forest >= 10;
+    return shouldSkipAutoTarget(e, pacifist, calmBoss) || calmElite;
+  }
+
   private performMeleeAttack(): void {
     const pacifist = isPacifistStance(this.stats);
     const ambushBonusRange = this.ambushStacks > 0 ? 1.3 : 1;
@@ -3179,7 +3192,7 @@ export class CrabEvoGame {
       range + 45,
       this.playerX,
       this.playerY,
-      (e) => !shouldSkipAutoTarget(e, pacifist),
+      (e) => !this.shouldSkipTarget(e, pacifist),
     );
     const angle = nearest
       ? Math.atan2(nearest.y - this.playerY, nearest.x - this.playerX)
@@ -3235,7 +3248,7 @@ export class CrabEvoGame {
 
     let hitAny = false;
     for (const e of this.enemies) {
-      if (shouldSkipAutoTarget(e, pacifist)) continue;
+      if (this.shouldSkipTarget(e, pacifist)) continue;
       const dx = e.x - this.playerX;
       const dy = e.y - this.playerY;
       const dist = Math.hypot(dx, dy);
@@ -3289,7 +3302,7 @@ export class CrabEvoGame {
 
   private performRangedAttack(): void {
     const pacifist = isPacifistStance(this.stats);
-    const validTargets = this.enemies.filter((e) => !shouldSkipAutoTarget(e, pacifist));
+    const validTargets = this.enemies.filter((e) => !this.shouldSkipTarget(e, pacifist));
     if (validTargets.length === 0) return;
     const rangeTier = getStatTier(this.stats, 'attackRange');
     const count = rangeTier >= 2 ? 3 : 2;
@@ -3331,7 +3344,6 @@ export class CrabEvoGame {
     const hasPhantomSwarm = hasSynergy(this.stats, 'phantom-swarm');
     const od = computeOverdriveDamageMult(this.stats);
     const frenzyActive = this.allyFrenzyTimer > 0;
-    const frenzyDmgMult = frenzyActive ? 1.38 : 1;
     const frenzyCdMult = frenzyActive ? 0.72 : 1;
     const gatherRadius = computeForestAllyGatherRadius(this.stats.pathPoints.forest, frenzyActive);
     const claimedGemIds = new Set<number>();
@@ -3363,20 +3375,10 @@ export class CrabEvoGame {
       }
 
       let target: Enemy | null = null;
-      if (frenzyActive) {
-        target =
-          this.enemies.find(
-            (e) =>
-              e.kind === 'boss' ||
-              e.kind === 'elite-venom' ||
-              e.kind === 'ice-guardian' ||
-              e.kind === 'fire-guardian',
-          ) ?? null;
-      }
 
       // Forest spirits & tamed beasts actively seek out nearby uncollected XP gems
       let targetGem: XpGem | null = null;
-      if (!target && this.gems.length > 0) {
+      if (this.gems.length > 0) {
         let bestGemDist = Infinity;
         for (const g of this.gems) {
           if (claimedGemIds.has(g.id)) continue;
@@ -3389,14 +3391,14 @@ export class CrabEvoGame {
         }
       }
 
-      // Only override gem gathering if an enemy is right next to the ally or marked during frenzy
+      // Only override gem gathering if an enemy is right next to the ally or marked
       const allyPacifist = isPacifistStance(this.stats);
-      const allyFilter = (e: Enemy) => !shouldSkipAutoTarget(e, allyPacifist);
+      const allyFilter = (e: Enemy) => !this.shouldSkipTarget(e, allyPacifist);
       if (!target && hasPhantomSwarm) {
         target = this.enemies.find((e) => e.markedTimer > 0 && allyFilter(e)) ?? null;
       }
       if (!target && !targetGem) {
-        target = this.findNearestEnemy(frenzyActive ? 320 : 210, ally.x, ally.y, allyFilter);
+        target = this.findNearestEnemy(frenzyActive ? 240 : 185, ally.x, ally.y, allyFilter);
       } else if (!target && targetGem) {
         const closeThreat = this.findNearestEnemy(68, ally.x, ally.y, allyFilter);
         if (closeThreat && !(closeThreat.sleepTimer && closeThreat.sleepTimer > 0)) {
@@ -3427,8 +3429,8 @@ export class CrabEvoGame {
           : 295
         : target
           ? frenzyActive
-            ? 320
-            : 260
+            ? 300
+            : 250
           : 210;
       ally.x += (dx / dist) * Math.min(dist, speed * dt);
       ally.y += (dy / dist) * Math.min(dist, speed * dt);
@@ -3448,14 +3450,23 @@ export class CrabEvoGame {
       }
 
       if (target && dist <= target.radius + ally.radius + 5 && ally.attackCooldown <= 0) {
-        const thornBonus = hasThornSymbiosis ? Math.round(this.stats.defense * 0.9) : 0;
-        const ratio = ally.elite ? 0.55 : 0.44;
+        const thornBonus = hasThornSymbiosis ? Math.round(this.stats.defense * 0.45) : 0;
+        const ratio = ally.elite ? 0.24 : 0.18;
         this.damageEnemy(
           target,
-          Math.max(10, Math.round(this.stats.attack * ratio * od * frenzyDmgMult) + thornBonus),
+          Math.max(4, Math.round(this.stats.attack * ratio * od) + thornBonus),
           false,
         );
-        ally.attackCooldown = 0.68 * frenzyCdMult;
+        // Non-combat Forest deterrence: lull & obscure vision of approaching wildlife instead of bursting them down
+        if (target.kind !== 'boss') {
+          target.sleepTimer = Math.max(target.sleepTimer ?? 0, ally.elite ? 2.6 : 1.8);
+          target.aggroLostTimer = Math.max(target.aggroLostTimer, ally.elite ? 3.5 : 2.6);
+          const pushAng = Math.atan2(target.y - this.playerY, target.x - this.playerX);
+          target.x += Math.cos(pushAng) * 22;
+          target.y += Math.sin(pushAng) * 22;
+          this.particles.emitBurst(target.x, target.y, '#c4b5fd', 4, 20, 75, 1.8, 3.2, 0.28, 'leaf');
+        }
+        ally.attackCooldown = 0.85 * frenzyCdMult;
       }
     }
   }
@@ -3747,6 +3758,31 @@ export class CrabEvoGame {
         if (e.aliveTimer >= BOSS_ENDURE_SECONDS) {
           this.resolveBossNonCombat(e, i, 'endure');
           continue;
+        }
+      }
+
+      // Forest peaceful 1:30 Elite Venom Beetle soothing -> drops Gene Leap Chest without combat
+      if (
+        e.kind === 'elite-venom' &&
+        isPacifistStance(this.stats) &&
+        this.stats.pathPoints.forest >= 10
+      ) {
+        if (playerDist <= 135) {
+          e.peaceProgress = (e.peaceProgress ?? 0) + dt;
+          if (Math.random() < dt * 4.0) {
+            this.particles.emitBurst(e.x, e.y, '#86efac', 3, 20, 80, 2, 3.5, 0.32, 'leaf');
+          }
+          if (e.peaceProgress >= ELITE_PEACE_SECONDS) {
+            this.enemies.splice(i, 1);
+            this.pathChests.push({ id: this.nextId++, x: e.x, y: e.y, pulse: 0 });
+            this.ecoStats.tamedCount += 1;
+            const gained = this.awardBehaviorXp('forest', 24, 1.3);
+            this.particles.emitRing(e.x, e.y, '#86efac', 72, 0.42);
+            this.spawnFloat(e.x, e.y - 24, `🌿 和平安撫菁英！掉落基因躍遷箱 (+${gained} XP)`, '#86efac');
+            continue;
+          }
+        } else if ((e.peaceProgress ?? 0) > 0) {
+          e.peaceProgress = Math.max(0, (e.peaceProgress ?? 0) - dt * 0.35);
         }
       }
 
@@ -4062,6 +4098,7 @@ export class CrabEvoGame {
 
   private triggerNearMissGraze(): void {
     this.grazeCooldown = 0.9;
+    this.ecoStats.dodgeCount += 1;
     const baseXp = computeAgilityGrazeXp(this.stats.pathPoints.agility, false);
     const gained = this.awardBehaviorXp('agility', baseXp, 1.25);
     this.kineticCharge = Math.min(100, this.kineticCharge + 28);
@@ -4216,7 +4253,7 @@ export class CrabEvoGame {
     }
 
     // Friendship charm chance: convert player-defeated small foes into temporary forest allies!
-    const charmChance = Math.min(0.42, this.stats.friendship * 0.004);
+    const charmChance = computeKillCharmChance(this.stats);
     if (
       !byEnvironment &&
       !isSpecial &&
@@ -4310,7 +4347,7 @@ export class CrabEvoGame {
 
       if (tier === 3 && !this.bossDefeated) {
         this.bossDefeated = true;
-        this.victoryStyle = 'predator';
+        this.victoryStyle = resolveBossVictoryStyle(getDominantPath(this.stats), 'kill');
         this.phase = 'victory';
         this.loop.setPaused(true);
         const summary = this.getSummary();
@@ -4381,10 +4418,7 @@ export class CrabEvoGame {
 
     if (tier === 3 && !this.bossDefeated) {
       this.bossDefeated = true;
-      this.victoryStyle =
-        mode === 'harmony'
-          ? 'harmony'
-          : resolveBossEndureVictoryStyle(getDominantPath(this.stats));
+      this.victoryStyle = resolveBossVictoryStyle(getDominantPath(this.stats), mode);
       this.phase = 'victory';
       this.loop.setPaused(true);
       const summary = this.getSummary();
@@ -4527,7 +4561,16 @@ export class CrabEvoGame {
   }
 
   private handlePlayerHit(attacker: Enemy): void {
-    if (this.flightTimer > 0) return;
+    if (this.flightTimer > 0) {
+      if (!attacker.pacified && this.grazeCooldown <= 0) {
+        this.grazeCooldown = 0.9;
+        this.ecoStats.dodgeCount += 1;
+        const baseXp = computeAgilityGrazeXp(this.stats.pathPoints.agility, false);
+        const gained = this.awardBehaviorXp('agility', baseXp, 1.2);
+        this.spawnFloat(this.playerX, this.playerY - 26, `🪽 飛空閃避 +${gained} XP`, '#5eead4');
+      }
+      return;
+    }
     if (this.hitInvuln > 0) return;
     if (attacker.pacified) return;
 

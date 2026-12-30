@@ -1013,15 +1013,15 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
         endurance: {
           titleZh: '👑 不滅磐石之王誕生！',
           titleEn: '👑 IMMORTAL BASTION CROWNED!',
-          descZh: '你在 9:00 蒼穹古樹暴君與高壓荒野下巍然屹立撐過考驗！要繼續無盡超限嗎？',
-          descEn: 'You outlasted the 9:00 Elder Canopy Tyrant through sheer resilience! Enter Endless Overdrive?',
+          descZh: '你以堅不可摧的玄岩防禦征服 9:00 蒼穹古樹暴君考驗！要繼續無盡超限嗎？',
+          descEn: 'You conquered the 9:00 Elder Canopy Tyrant trial through sheer resilience! Enter Endless Overdrive?',
           color: '#d99b26',
         },
         'sky-ghost': {
           titleZh: '👑 天際疾影之王誕生！',
           titleEn: '👑 SKY PHANTOM CROWNED!',
-          descZh: '你憑極致機動與滑翔閃避在 9:00 暴君追擊下全身而退！要繼續無盡超限嗎？',
-          descEn: 'You outmaneuvered the 9:00 Tyrant across the canopy! Enter Endless Overdrive?',
+          descZh: '你憑極致機動與疾影飛空制霸 9:00 蒼穹古樹暴君考驗！要繼續無盡超限嗎？',
+          descEn: 'You dominated the 9:00 Tyrant trial across the canopy! Enter Endless Overdrive?',
           color: '#2aa198',
         },
         harmony: {

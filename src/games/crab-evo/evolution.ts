@@ -907,6 +907,19 @@ export function computeWildlifeHostility(friendship: number): {
 }
 
 /**
+ * Computes on-kill Friendship charm chance (converting a defeated regular foe into a temporary ally).
+ * Requires meaningful Friendship (>= 25, i.e. 10+ stat pts) or Forest commitment (>= 15 path pts)
+ * so a single 5pt splash card on an Offense build does not spawn Forest spirit guards.
+ */
+export function computeKillCharmChance(
+  stats: Pick<CrabStats, 'friendship' | 'pathPoints'>,
+): number {
+  if (stats.friendship <= 0) return 0;
+  if (stats.friendship < 25 && stats.pathPoints.forest < 15) return 0;
+  return Math.min(0.42, Number((stats.friendship * 0.004).toFixed(4)));
+}
+
+/**
  * Defense composite score (pathPoints.defense) reduces thorn/rock terrain hazard damage & slow;
  * becomes completely immune at defensePts >= 20.
  */
@@ -1300,12 +1313,11 @@ export function estimateBuildBalance(stats: CrabStats): { dps: number; ehp: numb
       ? (3 * stats.attack * 0.65 * od) / 3.4
       : 0;
 
-  // Forest Grove Abundance empowers allies during foraging loops
+  // Forest allies prioritize XP harvesting & non-combat control (hypnosis/vision-obscuring) with low direct DPS
   const allies = computePermanentAllyCap(stats);
-  const abundanceMult = stats.pathPoints.forest >= 15 ? 1.32 : 1;
   const allyHit =
-    stats.attack * (getStatTier(stats, 'friendship') >= 2 ? 0.68 : 0.52) * abundanceMult * od;
-  const allyDps = allies * (allyHit / 0.68);
+    stats.attack * (getStatTier(stats, 'friendship') >= 2 ? 0.24 : 0.18) * od;
+  const allyDps = allies * (allyHit / 0.85);
 
   // Defense Thorns + Tempered Carapace shockwave
   const thornsDps =
@@ -1344,6 +1356,7 @@ export function canSpotBearTrap(vision: number, perception: number): boolean {
 
 export const BOSS_ENDURE_SECONDS = 60;
 export const BOSS_PEACE_SECONDS = 4.5;
+export const ELITE_PEACE_SECONDS = 3.0;
 
 /**
  * Returns true when the player is playing a peaceful Forest / high-Friendship stance
@@ -1370,14 +1383,16 @@ export function shouldSuppressAutoAttack(
 
 /**
  * Determines whether an enemy should be skipped by automatic targeting (melee, ranged, allies):
+ * - Skips Boss when `calmBoss` is true (Forest pacifist calming active).
  * - Always skips pacified non-boss wildlife.
  * - In pacifist Forest/Friendship stance, also spares herbivores and sleeping non-boss wildlife.
  */
 export function shouldSkipAutoTarget(
   enemy: { kind: EnemyKind; diet?: 'carnivore' | 'herbivore'; pacified?: boolean; sleepTimer?: number },
   pacifist: boolean,
+  calmBoss = false,
 ): boolean {
-  if (enemy.kind === 'boss') return false;
+  if (enemy.kind === 'boss') return calmBoss;
   if (enemy.pacified) return true;
   if (!pacifist) return false;
   if (enemy.diet === 'herbivore' || isHerbivoreKind(enemy.kind)) return true;
@@ -1387,7 +1402,8 @@ export function shouldSkipAutoTarget(
 
 /**
  * Non-combat Forest peaceful boss calming eligibility:
- * Requires Forest >= 20 pts, Friendship >= 40, and active forest allies (>= 2 for 3:00/6:00, >= 3 for 9:00).
+ * - Friendship/Ally route: Forest >= 20 pts, Friendship >= 40, and active forest allies (>= 2 for 3:00/6:00, >= 3 for 9:00).
+ * - Pure Stealth/Regen Forest route: primaryPath === 'forest', Forest >= 25 pts, and Stealth >= 40 or Regen >= 15 stat pts.
  */
 export function canPeacefullyCalmBoss(
   stats: CrabStats,
@@ -1395,7 +1411,33 @@ export function canPeacefullyCalmBoss(
   bossTier: 1 | 2 | 3,
 ): boolean {
   const neededAllies = bossTier === 3 ? 3 : 2;
-  return stats.pathPoints.forest >= 20 && stats.friendship >= 40 && activeAllies >= neededAllies;
+  const allyHarmony =
+    stats.pathPoints.forest >= 20 && stats.friendship >= 40 && activeAllies >= neededAllies;
+  const stealthRegenHarmony =
+    stats.primaryPath === 'forest' &&
+    stats.pathPoints.forest >= 25 &&
+    (stats.stealth >= 40 || stats.statPoints.regen >= 15);
+  return allyHarmony || stealthRegenHarmony;
+}
+
+/**
+ * Resolves the 9:00 Final Boss VictoryStyle based on both how the boss was cleared
+ * and the player's dominant evolutionary path, preventing Forest/Agility/Defense runs
+ * from being mislabeled as 'predator'.
+ */
+export function resolveBossVictoryStyle(
+  dominantPath: EvoPath,
+  mode: 'kill' | 'endure' | 'harmony',
+): 'predator' | 'endurance' | 'sky-ghost' | 'harmony' {
+  if (mode === 'harmony') return 'harmony';
+  if (mode === 'endure') {
+    if (dominantPath === 'forest') return 'harmony';
+    return dominantPath === 'agility' ? 'sky-ghost' : 'endurance';
+  }
+  if (dominantPath === 'forest') return 'harmony';
+  if (dominantPath === 'agility') return 'sky-ghost';
+  if (dominantPath === 'defense') return 'endurance';
+  return 'predator';
 }
 
 /**
@@ -1404,7 +1446,7 @@ export function canPeacefullyCalmBoss(
 export function resolveBossEndureVictoryStyle(
   dominantPath: EvoPath,
 ): 'predator' | 'endurance' | 'sky-ghost' | 'harmony' {
-  return dominantPath === 'agility' ? 'sky-ghost' : 'endurance';
+  return resolveBossVictoryStyle(dominantPath, 'endure');
 }
 
 /**

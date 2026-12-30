@@ -123,12 +123,14 @@ describe('Forest King: 12-Stat Organic Evolution (15/30/45+ Tiers)', () => {
       }),
     );
 
-    const dpsVals = Object.values(results).map((r) => r.dps);
-    expect(Math.max(...dpsVals) / Math.min(...dpsVals)).toBeLessThanOrEqual(1.9);
-    for (const r of Object.values(results)) {
-      expect(r.dps).toBeGreaterThanOrEqual(50);
-      expect(r.dps).toBeLessThanOrEqual(190);
+    const combatDps = [results.offense.dps, results.defense.dps, results.agility.dps];
+    expect(Math.max(...combatDps) / Math.min(...combatDps)).toBeLessThanOrEqual(1.9);
+    for (const dps of combatDps) {
+      expect(dps).toBeGreaterThanOrEqual(50);
+      expect(dps).toBeLessThanOrEqual(190);
     }
+    // Forest is intentionally a low-DPS pacifist/control path (relies on hypnosis, taming, decoys & calming)
+    expect(results.forest.dps).toBeLessThan(results.offense.dps);
     expect(results.defense.ehp).toBeGreaterThan(results.offense.ehp * 1.45);
   });
 });
@@ -1774,6 +1776,63 @@ describe('Forest King World & Game Guide', () => {
     expect(enGuide).toContain('100pt Mastery');
     expect(enGuide).toContain('Forest Food Chain');
     expect(enGuide).toContain('Multi-Path');
+  });
+
+  it('requires Friendship >= 25 or Forest >= 15 before on-kill charm can spawn spirit guards', async () => {
+    const { computeKillCharmChance } = await import('../src/games/crab-evo/evolution');
+
+    // Offense build with only 1 splash card of Friendship (+5 Forest pts -> friendship 14): must be 0
+    const offenseSplash = createBaseCrabStats();
+    addStatPoints(offenseSplash, 'attack', 20);
+    addStatPoints(offenseSplash, 'friendship', 5);
+    expect(offenseSplash.pathPoints.forest).toBe(5);
+    expect(offenseSplash.friendship).toBe(14);
+    expect(computeKillCharmChance(offenseSplash)).toBe(0);
+
+    // 15 Forest pts without any Friendship stat still gives 0
+    const stealthOnly = createBaseCrabStats();
+    addStatPoints(stealthOnly, 'stealth', 15);
+    expect(computeKillCharmChance(stealthOnly)).toBe(0);
+
+    // 15 Forest pts including 1 Friendship card unlocks kill-charm
+    const forestCombo = createBaseCrabStats();
+    addStatPoints(forestCombo, 'stealth', 10);
+    addStatPoints(forestCombo, 'friendship', 5);
+    expect(computeKillCharmChance(forestCombo)).toBeGreaterThan(0);
+
+    // 2 Friendship cards (10 pts -> friendship 28 >= 25) unlocks kill-charm
+    const friendshipTwo = createBaseCrabStats();
+    addStatPoints(friendshipTwo, 'friendship', 10);
+    expect(friendshipTwo.friendship).toBe(28);
+    expect(computeKillCharmChance(friendshipTwo)).toBeCloseTo(0.112, 3);
+  });
+
+  it('resolves 9:00 boss victory titles by dominant path and supports pacifist boss restraint & stealth/regen calming', async () => {
+    const {
+      canPeacefullyCalmBoss,
+      resolveBossVictoryStyle,
+      shouldSkipAutoTarget,
+    } = await import('../src/games/crab-evo/evolution');
+
+    // Boss kill victory style must follow dominant path, never mislabeling Forest/Agility/Defense as predator
+    expect(resolveBossVictoryStyle('forest', 'kill')).toBe('harmony');
+    expect(resolveBossVictoryStyle('agility', 'kill')).toBe('sky-ghost');
+    expect(resolveBossVictoryStyle('defense', 'kill')).toBe('endurance');
+    expect(resolveBossVictoryStyle('offense', 'kill')).toBe('predator');
+    expect(resolveBossVictoryStyle('forest', 'endure')).toBe('harmony');
+    expect(resolveBossVictoryStyle('offense', 'harmony')).toBe('harmony');
+
+    // Pacifist boss restraint skips auto-targeting the Boss when calmBoss is true
+    expect(shouldSkipAutoTarget({ kind: 'boss' }, true, true)).toBe(true);
+    expect(shouldSkipAutoTarget({ kind: 'boss' }, true, false)).toBe(false);
+
+    // Pure Stealth/Regen Forest build can peacefully calm Bosses even without Friendship allies
+    const stealthForest = createBaseCrabStats();
+    addStatPoints(stealthForest, 'stealth', 15);
+    addStatPoints(stealthForest, 'regen', 10);
+    expect(stealthForest.primaryPath).toBe('forest');
+    expect(stealthForest.pathPoints.forest).toBe(25);
+    expect(canPeacefullyCalmBoss(stealthForest, 0, 3)).toBe(true);
   });
 });
 
