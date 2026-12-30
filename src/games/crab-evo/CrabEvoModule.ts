@@ -335,8 +335,25 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       ${
         s.bossHpRatio !== null
           ? `<div class="boss-banner">
-              <div class="boss-label">👑 ${i18n.t(`bossName_${s.activeBossTier ?? 1}` as CrabTextKey)}</div>
+              <div class="boss-label">👑 ${i18n.t(`bossName_${s.activeBossTier ?? 1}` as CrabTextKey)}${
+                s.bossEndureRemaining != null
+                  ? ` · <span style="color:#fde68a;">${
+                      locale === 'zh-TW'
+                        ? `撐過 ${Math.ceil(s.bossEndureRemaining)}s 即可過關`
+                        : `Endure ${Math.ceil(s.bossEndureRemaining)}s`
+                    }</span>`
+                  : ''
+              }</div>
               <div class="bar-track bar-track-nature"><div class="bar-fill-boss" style="width:${Math.round(s.bossHpRatio * 100)}%"></div></div>
+              ${
+                s.bossPeaceEligible
+                  ? `<div style="margin-top:3px;font-size:10px;font-weight:800;color:#86efac;">🌿 ${
+                      locale === 'zh-TW'
+                        ? `森林共鳴就緒：靠近安撫首領 ${Math.round((s.bossPeaceProgress ?? 0) * 100)}%`
+                        : `Forest Harmony Ready: Approach to Calm ${Math.round((s.bossPeaceProgress ?? 0) * 100)}%`
+                    }</div>`
+                  : ''
+              }
             </div>`
           : ''
       }
@@ -963,11 +980,45 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
 
     const s = lastSummary ?? game.getSummary();
     if (phase === 'victory') {
+      const isZh = ctx.getSharedSettings().locale === 'zh-TW';
+      const styleMeta: Record<string, { titleZh: string; titleEn: string; descZh: string; descEn: string; color: string }> = {
+        predator: {
+          titleZh: '👑 荒野掠食之王誕生！',
+          titleEn: '👑 APEX PREDATOR CROWNED!',
+          descZh: '你以壓倒性狩獵實力擊敗 9:00 蒼穹古樹暴君！要進入無盡超限模式嗎？',
+          descEn: 'You hunted down the 9:00 Elder Canopy Tyrant! Enter Endless Overdrive?',
+          color: '#e05a47',
+        },
+        endurance: {
+          titleZh: '👑 不滅磐石之王誕生！',
+          titleEn: '👑 IMMORTAL BASTION CROWNED!',
+          descZh: '你在 9:00 蒼穹古樹暴君與高壓荒野下巍然屹立撐過考驗！要繼續無盡超限嗎？',
+          descEn: 'You outlasted the 9:00 Elder Canopy Tyrant through sheer resilience! Enter Endless Overdrive?',
+          color: '#d99b26',
+        },
+        'sky-ghost': {
+          titleZh: '👑 天際疾影之王誕生！',
+          titleEn: '👑 SKY PHANTOM CROWNED!',
+          descZh: '你憑極致機動與滑翔閃避在 9:00 暴君追擊下全身而退！要繼續無盡超限嗎？',
+          descEn: 'You outmaneuvered the 9:00 Tyrant across the canopy! Enter Endless Overdrive?',
+          color: '#2aa198',
+        },
+        harmony: {
+          titleZh: '👑 萬物共生之王誕生！',
+          titleEn: '👑 HARMONY SOVEREIGN CROWNED!',
+          descZh: '你以森林共鳴與夥伴之力和平安撫了 9:00 蒼穹古樹暴君！要繼續無盡超限嗎？',
+          descEn: 'You calmed the 9:00 Elder Canopy Tyrant through forest harmony! Enter Endless Overdrive?',
+          color: '#5da649',
+        },
+      };
+      const vm = s.victoryStyle ? styleMeta[s.victoryStyle] : null;
+      const vTitle = vm ? (isZh ? vm.titleZh : vm.titleEn) : `👑 ${i18n.t('victoryTitle')}`;
+      const vDesc = vm ? (isZh ? vm.descZh : vm.descEn) : i18n.t('victoryDesc');
       ctx.overlayEl.innerHTML = `
         <div class="card card-nature">
           <div class="title-block">
-            <h2 class="crab-title" style="font-size:26px;">👑 ${i18n.t('victoryTitle')}</h2>
-            <p class="game-subtitle">${i18n.t('victoryDesc')}</p>
+            <h2 class="crab-title" style="font-size:24px;${vm ? `color:${vm.color};` : ''}">${vTitle}</h2>
+            <p class="game-subtitle">${vDesc}</p>
           </div>
           <div class="stat-strip">
             <div class="stat-box stat-box-nature">

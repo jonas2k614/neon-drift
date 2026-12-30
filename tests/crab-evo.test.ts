@@ -1542,6 +1542,56 @@ describe('Forest King World & Game Guide', () => {
       expect(labEnvHtml).toContain(envName);
     }
   });
+
+  it('Batch 1: enforces stealth auto-attack restraint, pacifist herbivore/sleep sparing, predator meat heal, and multi-path boss victory rules', async () => {
+    const {
+      BOSS_ENDURE_SECONDS,
+      BOSS_PEACE_SECONDS,
+      canPeacefullyCalmBoss,
+      computeHerbivorePredatorHeal,
+      isPacifistStance,
+      resolveBossEndureVictoryStyle,
+      shouldSkipAutoTarget,
+      shouldSuppressAutoAttack,
+    } = await import('../src/games/crab-evo/evolution');
+
+    expect(BOSS_ENDURE_SECONDS).toBe(60);
+    expect(BOSS_PEACE_SECONDS).toBeGreaterThanOrEqual(4);
+
+    // Stealth & bush concealment suppress auto-attacks cleanly
+    expect(shouldSuppressAutoAttack(true, 0, 120, false)).toBe(true);
+    expect(shouldSuppressAutoAttack(false, 2.5, 90, false)).toBe(true);
+    expect(shouldSuppressAutoAttack(true, 0, 30, false)).toBe(false); // predator touching non-pacifist breaks ambush
+    expect(shouldSuppressAutoAttack(true, 0, 30, true)).toBe(true); // pacifist stays peaceful in bush
+    expect(shouldSuppressAutoAttack(false, 0, 80, false)).toBe(false);
+
+    // Pacifist Forest stance spares herbivores & sleeping beasts; always spares pacified non-bosses
+    const forestBuild = createBaseCrabStats();
+    addStatPoints(forestBuild, 'friendship', 15);
+    addStatPoints(forestBuild, 'stealth', 5);
+    expect(isPacifistStance(forestBuild)).toBe(true);
+
+    expect(shouldSkipAutoTarget({ kind: 'forest-rabbit', diet: 'herbivore' }, true)).toBe(true);
+    expect(shouldSkipAutoTarget({ kind: 'forest-rabbit', diet: 'herbivore' }, false)).toBe(false);
+    expect(shouldSkipAutoTarget({ kind: 'mite', sleepTimer: 3 }, true)).toBe(true);
+    expect(shouldSkipAutoTarget({ kind: 'mite', sleepTimer: 3 }, false)).toBe(false);
+    expect(shouldSkipAutoTarget({ kind: 'hornet', pacified: true }, false)).toBe(true);
+    expect(shouldSkipAutoTarget({ kind: 'boss', sleepTimer: 2 }, true)).toBe(false);
+
+    // Predator meat-hunt heal on herbivores
+    expect(computeHerbivorePredatorHeal('forest-rabbit', 120)).toBeGreaterThanOrEqual(10);
+    expect(computeHerbivorePredatorHeal('moss-tortoise', 120)).toBeGreaterThan(
+      computeHerbivorePredatorHeal('forest-rabbit', 120),
+    );
+    expect(computeHerbivorePredatorHeal('mite', 120)).toBe(0);
+
+    // Forest peaceful boss calming & endurance victory style mapping
+    expect(canPeacefullyCalmBoss(forestBuild, 2, 1)).toBe(true);
+    expect(canPeacefullyCalmBoss(forestBuild, 2, 3)).toBe(false);
+    expect(canPeacefullyCalmBoss(forestBuild, 3, 3)).toBe(true);
+    expect(resolveBossEndureVictoryStyle('agility')).toBe('sky-ghost');
+    expect(resolveBossEndureVictoryStyle('defense')).toBe('endurance');
+  });
 });
 
 

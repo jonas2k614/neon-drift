@@ -1341,3 +1341,78 @@ export function computeBearTrapSnareDuration(defensePts: number): number {
 export function canSpotBearTrap(vision: number, perception: number): boolean {
   return vision >= 25 || perception >= 25;
 }
+
+export const BOSS_ENDURE_SECONDS = 60;
+export const BOSS_PEACE_SECONDS = 4.5;
+
+/**
+ * Returns true when the player is playing a peaceful Forest / high-Friendship stance
+ * that should avoid accidentally attacking herbivores, sleeping beasts, or pacified wildlife.
+ */
+export function isPacifistStance(stats: CrabStats): boolean {
+  return stats.primaryPath === 'forest' || stats.friendship >= 25;
+}
+
+/**
+ * Suppresses automatic melee/ranged attacks while concealed in a bush or stealthed,
+ * unless a hostile predator is right on top of a non-pacifist player.
+ */
+export function shouldSuppressAutoAttack(
+  inBush: boolean,
+  stealthTimer: number,
+  nearestHostileDist: number,
+  pacifist: boolean,
+): boolean {
+  if (!inBush && stealthTimer <= 0) return false;
+  if (pacifist) return true;
+  return nearestHostileDist > 44;
+}
+
+/**
+ * Determines whether an enemy should be skipped by automatic targeting (melee, ranged, allies):
+ * - Always skips pacified non-boss wildlife.
+ * - In pacifist Forest/Friendship stance, also spares herbivores and sleeping non-boss wildlife.
+ */
+export function shouldSkipAutoTarget(
+  enemy: { kind: EnemyKind; diet?: 'carnivore' | 'herbivore'; pacified?: boolean; sleepTimer?: number },
+  pacifist: boolean,
+): boolean {
+  if (enemy.kind === 'boss') return false;
+  if (enemy.pacified) return true;
+  if (!pacifist) return false;
+  if (enemy.diet === 'herbivore' || isHerbivoreKind(enemy.kind)) return true;
+  if ((enemy.sleepTimer ?? 0) > 0) return true;
+  return false;
+}
+
+/**
+ * Non-combat Forest peaceful boss calming eligibility:
+ * Requires Forest >= 20 pts, Friendship >= 40, and active forest allies (>= 2 for 3:00/6:00, >= 3 for 9:00).
+ */
+export function canPeacefullyCalmBoss(
+  stats: CrabStats,
+  activeAllies: number,
+  bossTier: 1 | 2 | 3,
+): boolean {
+  const neededAllies = bossTier === 3 ? 3 : 2;
+  return stats.pathPoints.forest >= 20 && stats.friendship >= 40 && activeAllies >= neededAllies;
+}
+
+/**
+ * Maps an endurance-based 9:00 boss survival clear to its path-authentic VictoryStyle.
+ */
+export function resolveBossEndureVictoryStyle(
+  dominantPath: EvoPath,
+): 'predator' | 'endurance' | 'sky-ghost' | 'harmony' {
+  return dominantPath === 'agility' ? 'sky-ghost' : 'endurance';
+}
+
+/**
+ * Predator meat-hunt heal when hunting forest herbivores (forest-rabbit / moss-tortoise).
+ */
+export function computeHerbivorePredatorHeal(kind: EnemyKind, maxHp: number): number {
+  if (kind === 'forest-rabbit') return Math.max(8, Math.round(maxHp * 0.1));
+  if (kind === 'moss-tortoise') return Math.max(12, Math.round(maxHp * 0.14));
+  return 0;
+}
+

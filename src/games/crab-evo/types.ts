@@ -62,6 +62,7 @@ export type EnemyKind =
   | 'moss-tortoise'
   | 'boss';
 export type BossTier = 1 | 2 | 3;
+export type VictoryStyle = 'predator' | 'endurance' | 'sky-ghost' | 'harmony';
 
 export type TerrainDebuffSource = 'bee-sting' | 'falcon-dive' | 'cave-beast';
 
@@ -160,6 +161,8 @@ export interface Enemy {
   chillTimer?: number;
   snareTimer?: number;
   climateCheckTimer?: number;
+  aliveTimer?: number;
+  peaceProgress?: number;
 }
 
 export interface ForestAlly {
@@ -459,6 +462,10 @@ export interface CrabRunSummary {
   crimsonMawLifestealBonus?: number;
   activeDebuffs?: TerrainDebuff[];
   inCave?: boolean;
+  bossEndureRemaining?: number | null;
+  bossPeaceProgress?: number | null;
+  bossPeaceEligible?: boolean;
+  victoryStyle?: VictoryStyle | null;
   lastUpgrade?: UpgradeEvolutionSnapshot | null;
 }
 
