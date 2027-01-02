@@ -4,7 +4,13 @@ import { CrabEvoGame } from './CrabEvoGame';
 import type { SandboxPresetId } from './CrabEvoGame';
 import { getCardArtUrl, isFullSceneCardArt, preloadAllCardArt } from './cardArt';
 import { DIFFICULTY_ORDER, getDifficultyConfig, isValidDifficulty } from './difficulty';
-import { PATH_COLORS, computeSurvivalTitle } from './evolution';
+import {
+  CODEX_SPECIES_IDS,
+  CODEX_TITLE_IDS,
+  PATH_COLORS,
+  computeSurvivalTitle,
+  mergeCrabCodex,
+} from './evolution';
 import {
   renderForestKingGuideHtml,
   renderPauseEvolutionPanelHtml,
@@ -40,6 +46,8 @@ const DEFAULT_SAVE: CrabSaveData = {
   difficulty: 'normal',
   clearedDifficulties: [],
   playtestMode: false,
+  unlockedSpecies: [],
+  unlockedTitles: [],
 };
 
 function formatTime(sec: number): string {
@@ -52,6 +60,8 @@ function loadCrabSave(): CrabSaveData {
   const loaded = new SafeStorage<CrabSaveData>('crab-evo-save', 1, DEFAULT_SAVE).load();
   if (!isValidDifficulty(loaded.difficulty)) loaded.difficulty = 'normal';
   if (!Array.isArray(loaded.clearedDifficulties)) loaded.clearedDifficulties = [];
+  if (!Array.isArray(loaded.unlockedSpecies)) loaded.unlockedSpecies = [];
+  if (!Array.isArray(loaded.unlockedTitles)) loaded.unlockedTitles = [];
   return loaded;
 }
 
@@ -73,6 +83,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
   let previewPlayer: SkillPreviewPlayer | null = null;
   let playtestMode = Boolean(saveData.playtestMode);
   let playtestToolsExpanded = false;
+  let debugExpanded = false;
   let destroyed = false;
 
   const stopPreviewPlayer = () => {
@@ -109,14 +120,17 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
         }
         if (summary.bossDefeated) {
           saveData.clears += 1;
+          ctx.haptics.pulse('victory');
           if (!saveData.clearedDifficulties.includes(summary.difficulty)) {
             saveData.clearedDifficulties.push(summary.difficulty);
           }
         }
+        mergeCrabCodex(saveData, summary);
         storage.save(saveData);
       },
     },
     saveData.difficulty,
+    ctx.haptics,
   );
 
   const selectDifficulty = (diffId: DifficultyId, phase: CrabPhase) => {
@@ -167,9 +181,116 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     });
   };
 
+  // Persistent HUD DOM references (created once; 80ms ticks only diff text/width/classes to prevent dropped taps!)
+  let hudMounted = false;
+  let lastSubHtml = '';
+  let lastStatusHtml = '';
+  let lastPlaytestHtml = '';
+
+  const openSkillLab = () => {
+    ctx.audio.playClick();
+    ctx.haptics.pulse('tap');
+    showSkillLab = true;
+    showGuide = false;
+    if (game.getPhase() === 'playing') {
+      game.pause();
+    } else {
+      renderUI(game.getPhase());
+    }
+  };
+
+  const ensureHudSkeleton = () => {
+    if (hudMounted && ctx.hudEl.querySelector('#btn-active-skill')) return;
+    hudMounted = true;
+    lastSubHtml = '';
+    lastStatusHtml = '';
+    lastPlaytestHtml = '';
+
+    ctx.hudEl.innerHTML = `
+      <div class="crab-hud-panel crab-hud-compact">
+        <div class="hud-row">
+          <div class="hud-score-box">
+            <div class="crab-timer" id="hud-timer">⏱ 0:00 / 9:00</div>
+            <div class="crab-hud-sub" id="hud-sub"></div>
+          </div>
+          <div class="hud-badges">
+            <span class="badge badge-nature" id="hud-form-badge"></span>
+            <button class="hud-playtest-btn hidden" id="btn-skill-lab-hud" aria-label="Skill Overview & Test" title="升級技能總覽與實測">📚</button>
+            <button class="hud-playtest-btn hidden" id="btn-playtest-hud" aria-label="Playtest Mode" title="實測模式">🧪</button>
+            <button class="hud-pause-btn hud-pause-nature" id="btn-pause" aria-label="Pause">II</button>
+          </div>
+        </div>
+
+        <div class="crab-bars">
+          <div class="bar-track bar-track-nature" style="position:relative;">
+            <div class="bar-fill-hp" id="hud-hp-fill" style="width:100%"></div>
+            <div class="bar-fill-shield" id="hud-shield-fill" style="width:0%"></div>
+            <span class="bar-label-inline" id="hud-hp-label">HP 100 / 100</span>
+          </div>
+          <div class="bar-track bar-track-sm bar-track-nature">
+            <div class="bar-fill-xp" id="hud-xp-fill" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-status-strip hidden" id="hud-status-strip"></div>
+      <div id="hud-playtest-slot"></div>
+
+      <div class="boss-banner boss-banner-slim hidden" id="hud-boss-banner">
+        <div class="boss-label" id="hud-boss-label"></div>
+        <div class="bar-track bar-track-sm bar-track-nature"><div class="bar-fill-boss" id="hud-boss-fill" style="width:100%"></div></div>
+        <div id="hud-boss-peace" class="hidden" style="margin-top:2px;font-size:10px;font-weight:800;color:#86efac;"></div>
+      </div>
+
+      <button class="skill-fab skill-fab-secondary hidden" id="btn-secondary-skill">
+        <span class="skill-fab-label" id="hud-sec-label"></span>
+        <span class="skill-fab-cd" id="hud-sec-cd"></span>
+      </button>
+
+      <button class="skill-fab ready" id="btn-active-skill">
+        <span class="skill-fab-label" id="hud-pri-label"></span>
+        <span class="skill-fab-cd" id="hud-pri-cd"></span>
+      </button>
+    `;
+
+    ctx.hudEl.querySelector('#btn-pause')?.addEventListener('click', () => {
+      showSkillLab = false;
+      game.pause();
+    });
+    ctx.hudEl.querySelector('#btn-skill-lab-hud')?.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      openSkillLab();
+    });
+    ctx.hudEl.querySelector('#btn-playtest-hud')?.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      ctx.audio.playClick();
+      playtestMode = !playtestMode;
+      saveData.playtestMode = playtestMode;
+      storage.save(saveData);
+      renderHud(game.getSummary());
+    });
+    ctx.hudEl.querySelector('#btn-active-skill')?.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      game.triggerActiveSkill();
+    });
+    ctx.hudEl.querySelector('#btn-secondary-skill')?.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      game.triggerSecondarySkill();
+    });
+  };
+
   const renderHud = (s: CrabRunSummary) => {
+    ensureHudSkeleton();
+
+    const locale = ctx.getSharedSettings().locale;
+    const isZh = locale === 'zh-TW';
     const xpPct = Math.min(100, Math.round((s.xp / Math.max(1, s.xpNeeded)) * 100));
     const hpPct = Math.min(100, Math.round((s.hp / Math.max(1, s.maxHp)) * 100));
+    const shieldPct = Math.min(60, Math.round((s.barrierShield / Math.max(1, s.maxHp)) * 100));
     const skillReady = s.skillCooldown <= 0.05;
     const isFusion = s.fusionSkill !== null;
     const skillName = isFusion
@@ -178,74 +299,81 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     const pathColor = s.creatureForm === 'proto' ? '#94d2bd' : PATH_COLORS[s.dominantPath];
     const primaryPts = s.pathPoints[s.dominantPath];
     const formName = s.pureMasteryPath
-      ? i18n.t(`pure_${s.pureMasteryPath}` as CrabTextKey)
+      ? `✨ ${i18n.t(`pure_${s.pureMasteryPath}` as CrabTextKey)}`
       : i18n.t(`form_${s.creatureForm}` as CrabTextKey);
     const diffCfg = getDifficultyConfig(s.difficulty);
 
-    const secReady = s.secondarySkillCooldown <= 0.05;
-    const secPath = s.secondarySkillPath ?? s.secondaryPath;
-    const secColor = secPath ? PATH_COLORS[secPath] : '#fde047';
-    const secReadyTag = isFusion ? '副招' : '共鳴';
-    const secSkillHtml = s.secondarySkillStat
-      ? `<button
-          class="skill-fab skill-fab-secondary ${secReady ? 'ready' : 'cooling'}"
-          id="btn-secondary-skill"
-          style="--skill-color: ${secColor};"
-        >
-          <span class="skill-fab-label">${i18n.t(`skill_${s.secondarySkillStat}` as CrabTextKey)}</span>
-          <span class="skill-fab-cd">${secReady ? secReadyTag : `${s.secondarySkillCooldown.toFixed(1)}s`}</span>
-        </button>`
-      : '';
-
-    const synBadge = s.pureMasteryPath
-      ? `<span class="badge badge-nature" style="color:#fef08a;border-color:${pathColor};">✨ 專精・${i18n.t(`pure_${s.pureMasteryPath}` as CrabTextKey)}</span>`
-      : s.fusionSkill
-        ? `<span class="badge badge-nature" style="color:#f472b6;border-color:#f472b6;">✦ ${i18n.t(`fusion_${s.fusionSkill}` as CrabTextKey)}</span>`
-        : s.activeSynergy
-          ? `<span class="badge badge-nature" style="color:#fde047;border-color:#fde047;">★ ${i18n.t(`syn_${s.activeSynergy}` as CrabTextKey)}</span>`
-          : '';
-
-    const weatherBadge =
-      s.weather === 'extreme-cold'
-        ? `<span class="badge badge-nature" style="color:#7dd3fc;border-color:#38bdf8;">🥶 極寒${s.weatherTimer > 0 ? ` ${Math.ceil(s.weatherTimer)}s` : ''}</span>`
-        : s.weather === 'cold'
-          ? `<span class="badge badge-nature" style="color:#38bdf8;border-color:#38bdf8;">❄️ 寒流 ${Math.ceil(s.weatherTimer)}s</span>`
-          : s.weather === 'extreme-heat'
-            ? `<span class="badge badge-nature" style="color:#fb923c;border-color:#f97316;">🔥 酷熱${s.weatherTimer > 0 ? ` ${Math.ceil(s.weatherTimer)}s` : ''}</span>`
-            : s.weather === 'heat'
-              ? `<span class="badge badge-nature" style="color:#fdba74;border-color:#fb923c;">☀️ 熱浪 ${Math.ceil(s.weatherTimer)}s</span>`
-              : s.forecastWeather
-                ? `<span class="badge badge-nature" style="color:#fef08a;border-color:#eab308;">${
-                    s.forecastWeather === 'cold' || s.forecastWeather === 'extreme-cold' ? '❄️' : '🔥'
-                  } 預兆 ${Math.ceil(s.forecastCountdown)}s</span>`
-                : '';
-
-    const nightBadge =
-      s.nightFactor >= 0.45
-        ? `<span class="badge badge-nature" style="color:#c7d2fe;border-color:#818cf8;">🌙 黑夜</span>`
-        : '';
-
-    const biomeBadge =
-      s.biome === 'icefield'
-        ? `<span class="badge badge-nature" style="color:#bae6fd;border-color:#38bdf8;">❄️ 冰原</span>`
-        : s.biome === 'volcano'
-          ? `<span class="badge badge-nature" style="color:#fed7aa;border-color:#f97316;">🌋 火山</span>`
-          : '';
+    // 1. Timer & Subline (folds cap lock directly into Lv.X/Y!)
+    const timerEl = ctx.hudEl.querySelector('#hud-timer');
+    if (timerEl) {
+      timerEl.textContent = `⏱ ${formatTime(s.survivalTime)}${s.endlessMode ? ' ∞' : ' / 9:00'}`;
+    }
 
     const capLocked = !s.endlessMode && s.level >= s.levelCap;
-    const capBadge = capLocked
-      ? `<span class="badge badge-nature" style="color:#f472b6;border-color:#f472b6;">🔒 上限 Lv.${s.levelCap} · 擊破冰原/火山霸主或首領突破</span>`
-      : '';
+    const lvText = capLocked
+      ? `<span style="color:#f472b6;font-weight:900;">🔒 Lv.${s.level}/${s.levelCap}</span>`
+      : `Lv.${s.level}${s.endlessMode ? '' : `/${s.levelCap}`}`;
+    const nextSubHtml = `${lvText} · ${i18n.t('kills')} ${s.kills} · <span style="color:${diffCfg.color};">${i18n.t(`diff_${s.difficulty}` as CrabTextKey)}</span>`;
+    if (nextSubHtml !== lastSubHtml) {
+      lastSubHtml = nextSubHtml;
+      const subEl = ctx.hudEl.querySelector('#hud-sub');
+      if (subEl) subEl.innerHTML = nextSubHtml;
+    }
 
-    const hunterBadge = s.hunterActive
-      ? `<span class="badge badge-nature" style="color:#fecaca;border-color:#ef4444;">${
-          s.hunterState === 'aim'
-            ? '🎯 獵人鎖定！快閃避'
-            : `🎯 獵人巡邏 ${Math.ceil(s.hunterTimer ?? 0)}s`
-        }</span>`
-      : (s.hunterOmenCountdown ?? 0) > 0
-        ? `<span class="badge badge-nature" style="color:#fca5a5;border-color:#f87171;">⚠️ 獵人逼近 ${Math.ceil(s.hunterOmenCountdown ?? 0)}s</span>`
-        : '';
+    // 2. Species Form badge (pure mastery glows gold without a duplicate second badge!)
+    const formEl = ctx.hudEl.querySelector<HTMLElement>('#hud-form-badge');
+    if (formEl) {
+      formEl.textContent = `${formName}${primaryPts > 0 ? ` ${primaryPts}` : ''}`;
+      formEl.style.color = pathColor;
+      formEl.style.borderColor = s.pureMasteryPath ? '#fde047' : pathColor;
+      formEl.classList.toggle('badge-pure-glow', Boolean(s.pureMasteryPath));
+    }
+
+    // Show 📚 / 🧪 quick buttons only when playtestMode is ON (always accessible in Pause menu)
+    ctx.hudEl.querySelector('#btn-skill-lab-hud')?.classList.toggle('hidden', !playtestMode);
+    const ptBtn = ctx.hudEl.querySelector('#btn-playtest-hud');
+    if (ptBtn) {
+      ptBtn.classList.toggle('hidden', !playtestMode);
+      ptBtn.classList.toggle('on', playtestMode);
+    }
+
+    // 3. HP + inline Shield bar + XP bar
+    const hpFill = ctx.hudEl.querySelector<HTMLElement>('#hud-hp-fill');
+    if (hpFill) hpFill.style.width = `${hpPct}%`;
+    const shieldFill = ctx.hudEl.querySelector<HTMLElement>('#hud-shield-fill');
+    if (shieldFill) shieldFill.style.width = `${shieldPct}%`;
+    const hpLabel = ctx.hudEl.querySelector('#hud-hp-label');
+    if (hpLabel) {
+      hpLabel.textContent =
+        s.barrierShield > 0
+          ? `HP ${s.hp}/${s.maxHp} (+${s.barrierShield})`
+          : `HP ${s.hp}/${s.maxHp}`;
+    }
+    const xpFill = ctx.hudEl.querySelector<HTMLElement>('#hud-xp-fill');
+    if (xpFill) xpFill.style.width = `${xpPct}%`;
+
+    // 4. Compact 1-line actionable status strip (biome+weather merged, only urgent alerts/progress!)
+    const biomePrefix = s.biome === 'icefield' ? '❄️冰原' : s.biome === 'volcano' ? '🌋火山' : '';
+    const weatherPart =
+      s.weather === 'extreme-cold'
+        ? `🥶極寒${s.weatherTimer > 0 ? ` ${Math.ceil(s.weatherTimer)}s` : ''}`
+        : s.weather === 'cold'
+          ? `❄️寒流 ${Math.ceil(s.weatherTimer)}s`
+          : s.weather === 'extreme-heat'
+            ? `🔥酷熱${s.weatherTimer > 0 ? ` ${Math.ceil(s.weatherTimer)}s` : ''}`
+            : s.weather === 'heat'
+              ? `☀️熱浪 ${Math.ceil(s.weatherTimer)}s`
+              : s.forecastWeather
+                ? `${s.forecastWeather === 'cold' || s.forecastWeather === 'extreme-cold' ? '❄️' : '🔥'}預兆 ${Math.ceil(s.forecastCountdown)}s`
+                : '';
+    const envMerged =
+      biomePrefix && weatherPart
+        ? `<span class="badge badge-nature" style="color:#bae6fd;border-color:#38bdf8;">${biomePrefix}·${weatherPart}</span>`
+        : biomePrefix
+          ? `<span class="badge badge-nature" style="color:${s.biome === 'icefield' ? '#bae6fd' : '#fed7aa'};border-color:${s.biome === 'icefield' ? '#38bdf8' : '#f97316'};">${biomePrefix}</span>`
+          : weatherPart
+            ? `<span class="badge badge-nature" style="color:#fef08a;border-color:#eab308;">${weatherPart}</span>`
+            : '';
 
     const debuffStatShort: Partial<Record<CoreStatId, string>> = {
       attack: '攻',
@@ -262,196 +390,179 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       .map((d) => {
         const ico = d.source === 'bee-sting' ? '🐝' : d.source === 'falcon-dive' ? '🦅' : '🐾';
         const nm = debuffStatShort[d.stat] ?? d.stat;
-        return `<span class="badge badge-nature" style="color:#fecaca;border-color:#ef4444;">${ico} ${nm}-${Math.round(d.ratio * 100)}% ${Math.ceil(d.timer)}s</span>`;
+        return `<span class="badge badge-nature" style="color:#fecaca;border-color:#ef4444;">${ico}${nm}-${Math.round(d.ratio * 100)}% ${Math.ceil(d.timer)}s</span>`;
       })
       .join('');
 
-    const statusBadges = [
-      biomeBadge,
-      weatherBadge,
-      nightBadge,
-      s.inCave
-        ? `<span class="badge badge-nature" style="color:#fde68a;border-color:#d97706;">🪨 岩洞庇護</span>`
-        : '',
-      debuffBadges,
+    const hunterBadge = s.hunterActive
+      ? `<span class="badge badge-nature" style="color:#fecaca;border-color:#ef4444;">${
+          s.hunterState === 'aim' ? '🎯鎖定!' : `🎯獵人 ${Math.ceil(s.hunterTimer ?? 0)}s`
+        }</span>`
+      : (s.hunterOmenCountdown ?? 0) > 0
+        ? `<span class="badge badge-nature" style="color:#fca5a5;border-color:#f87171;">⚠️獵人 ${Math.ceil(s.hunterOmenCountdown ?? 0)}s</span>`
+        : '';
+
+    const synBadge = s.fusionSkill
+      ? `<span class="badge badge-nature" style="color:#f472b6;border-color:#f472b6;">✦${i18n.t(`fusion_${s.fusionSkill}` as CrabTextKey)}</span>`
+      : !s.pureMasteryPath && s.activeSynergy
+        ? `<span class="badge badge-nature" style="color:#fde047;border-color:#fde047;">★${i18n.t(`syn_${s.activeSynergy}` as CrabTextKey)}</span>`
+        : '';
+
+    const nextStatusHtml = [
+      synBadge,
+      envMerged,
+      s.nightFactor >= 0.45 ? `<span class="badge badge-nature" style="color:#c7d2fe;border-color:#818cf8;">🌙夜</span>` : '',
       hunterBadge,
-      capBadge,
-      (s.trapSnareTimer ?? 0) > 0
-        ? `<span class="badge badge-nature" style="color:#fca5a5;border-color:#ef4444;">🪤 定身 ${(s.trapSnareTimer ?? 0).toFixed(1)}s</span>`
-        : '',
       (s.lightningActiveCount ?? 0) > 0
-        ? `<span class="badge badge-nature" style="color:#fef08a;border-color:#38bdf8;">⚡ 雷擊預警×${s.lightningActiveCount}</span>`
+        ? `<span class="badge badge-nature" style="color:#fef08a;border-color:#38bdf8;">⚡雷×${s.lightningActiveCount}</span>`
         : '',
-      (s.bloomRegenTimer ?? 0) > 0
-        ? `<span class="badge badge-nature" style="color:#86efac;border-color:#4ade80;">🌿 綻放回血 ${(s.bloomRegenTimer ?? 0).toFixed(1)}s</span>`
+      (s.trapSnareTimer ?? 0) > 0
+        ? `<span class="badge badge-nature" style="color:#fca5a5;border-color:#ef4444;">🪤定身 ${(s.trapSnareTimer ?? 0).toFixed(1)}s</span>`
         : '',
-      s.heatStunTimer > 0 ? `<span class="badge badge-nature" style="color:#fb923c;border-color:#f97316;">💫 昏迷</span>` : '',
-      s.chillSlowTimer > 0 ? `<span class="badge badge-nature" style="color:#7dd3fc;border-color:#38bdf8;">🥶 緩速</span>` : '',
-      s.overdriveStacks > 0 ? `<span class="badge badge-nature" style="color:#fda4af;border-color:#f43f5e;">超限 x${s.overdriveStacks}</span>` : '',
-      s.barrierShield > 0 ? `<span class="badge badge-nature" style="color:#fde68a;border-color:#fbbf24;">🛡️ ${s.barrierShield}</span>` : '',
-      (s.crimsonMawTimer ?? 0) > 0
-        ? `<span class="badge badge-nature" style="color:#fda4af;border-color:#e11d48;">🩸 吸血+${Math.round((s.crimsonMawLifestealBonus ?? 0) * 100)}% ${(s.crimsonMawTimer ?? 0).toFixed(1)}s</span>`
-        : '',
-      s.frenzyTimer > 0 ? `<span class="badge badge-nature" style="color:#fed7aa;border-color:#fb923c;">飽食+30%</span>` : '',
-      s.flightTimer > 0 ? `<span class="badge badge-nature" style="color:#bae6fd;border-color:#38bdf8;">飛空 ${s.flightTimer.toFixed(1)}s</span>` : '',
-      s.ambushStacks > 0 ? `<span class="badge badge-nature" style="color:#d9f99d;border-color:#84cc16;">伏擊</span>` : '',
-      s.climateMasteryActive === 'cold'
-        ? `<span class="badge badge-nature" style="color:#7dd3fc;border-color:#38bdf8;">❄️ 極寒主宰</span>`
-        : s.climateMasteryActive === 'heat'
-          ? `<span class="badge badge-nature" style="color:#fdba74;border-color:#f97316;">🔥 炎域主宰</span>`
-          : '',
+      s.heatStunTimer > 0 ? `<span class="badge badge-nature" style="color:#fb923c;border-color:#f97316;">💫昏迷</span>` : '',
+      s.chillSlowTimer > 0 ? `<span class="badge badge-nature" style="color:#7dd3fc;border-color:#38bdf8;">🥶緩速</span>` : '',
+      debuffBadges,
+      s.overdriveStacks > 0 ? `<span class="badge badge-nature" style="color:#fda4af;border-color:#f43f5e;">超限×${s.overdriveStacks}</span>` : '',
       (s.biomeTemperProgress ?? 0) > 0.04
-        ? `<span class="badge badge-nature" style="color:#fde047;border-color:#eab308;">🛡️ 極境鍛體 ${Math.round((s.biomeTemperProgress ?? 0) * 100)}%</span>`
+        ? `<span class="badge badge-nature" style="color:#fde047;border-color:#eab308;">🛡️鍛體 ${Math.round((s.biomeTemperProgress ?? 0) * 100)}%</span>`
         : '',
-      s.shelterFatigued
-        ? `<span class="badge badge-nature" style="color:#fca5a5;border-color:#f87171;">💤 該出門探索</span>`
-        : s.vitalityActive
-          ? `<span class="badge badge-nature" style="color:#bbf7d0;border-color:#4ade80;">✨ 精力充沛</span>`
-          : '',
+      s.shelterFatigued ? `<span class="badge badge-nature" style="color:#fca5a5;border-color:#f87171;">💤倦怠</span>` : '',
     ].join('');
 
-    const locale = ctx.getSharedSettings().locale;
-    const playtestHtml = playtestMode
+    const statusStripEl = ctx.hudEl.querySelector('#hud-status-strip');
+    if (statusStripEl && nextStatusHtml !== lastStatusHtml) {
+      lastStatusHtml = nextStatusHtml;
+      statusStripEl.innerHTML = nextStatusHtml;
+      statusStripEl.classList.toggle('hidden', !nextStatusHtml);
+    }
+
+    // 5. Optional Playtest Strip (only rebuilt when HTML changes)
+    const nextPlaytestHtml = playtestMode
       ? renderPlaytestHudHtml(s, locale, playtestToolsExpanded, game.getDebugOptions().godMode)
       : '';
-
-    ctx.hudEl.innerHTML = `
-      <div class="crab-hud-panel">
-        <div class="hud-row">
-          <div class="hud-score-box">
-            <div class="crab-timer">⏱ ${formatTime(s.survivalTime)}${s.endlessMode ? ' ∞' : ' / 9:00'}</div>
-            <div class="crab-hud-sub">Lv.${s.level}${s.endlessMode ? '' : `/${s.levelCap}`} · ${i18n.t('kills')} ${s.kills} · <span style="color:${diffCfg.color};">${i18n.t(`diff_${s.difficulty}` as CrabTextKey)}</span></div>
-          </div>
-          <div class="hud-badges">
-            <span class="badge badge-nature" style="color:${pathColor};border-color:${pathColor};">${formName}${primaryPts > 0 ? ` ${primaryPts}` : ''}</span>
-            <button class="hud-playtest-btn" id="btn-skill-lab-hud" aria-label="Skill Overview & Test" title="升級技能總覽與實測">📚</button>
-            <button class="hud-playtest-btn ${playtestMode ? 'on' : ''}" id="btn-playtest-hud" aria-label="Playtest Mode" title="實測模式">🧪</button>
-            <button class="hud-pause-btn hud-pause-nature" id="btn-pause" aria-label="Pause">II</button>
-          </div>
-        </div>
-
-        <div class="crab-bars">
-          <div class="bar-track bar-track-nature">
-            <div class="bar-fill-hp" style="width:${hpPct}%"></div>
-            <span class="bar-label-inline">HP ${s.hp} / ${s.maxHp}</span>
-          </div>
-          <div class="bar-track bar-track-sm bar-track-nature">
-            <div class="bar-fill-xp" style="width:${xpPct}%"></div>
-          </div>
-        </div>
-      </div>
-
-      ${synBadge || statusBadges ? `<div class="hud-badges" style="flex-wrap:wrap;">${synBadge}${statusBadges}</div>` : ''}
-
-      ${playtestHtml}
-
-      ${
-        s.bossHpRatio !== null
-          ? `<div class="boss-banner">
-              <div class="boss-label">👑 ${i18n.t(`bossName_${s.activeBossTier ?? 1}` as CrabTextKey)}${
-                s.bossEndureRemaining != null
-                  ? ` · <span style="color:#fde68a;">${
-                      locale === 'zh-TW'
-                        ? `撐過 ${Math.ceil(s.bossEndureRemaining)}s 即可過關`
-                        : `Endure ${Math.ceil(s.bossEndureRemaining)}s`
-                    }</span>`
-                  : ''
-              }</div>
-              <div class="bar-track bar-track-nature"><div class="bar-fill-boss" style="width:${Math.round(s.bossHpRatio * 100)}%"></div></div>
-              ${
-                s.bossPeaceEligible
-                  ? `<div style="margin-top:3px;font-size:10px;font-weight:800;color:#86efac;">🌿 ${
-                      locale === 'zh-TW'
-                        ? `森林共鳴就緒：靠近安撫首領 ${Math.round((s.bossPeaceProgress ?? 0) * 100)}%`
-                        : `Forest Harmony Ready: Approach to Calm ${Math.round((s.bossPeaceProgress ?? 0) * 100)}%`
-                    }</div>`
-                  : ''
-              }
-            </div>`
-          : ''
+    if (nextPlaytestHtml !== lastPlaytestHtml) {
+      lastPlaytestHtml = nextPlaytestHtml;
+      const slotEl = ctx.hudEl.querySelector('#hud-playtest-slot');
+      if (slotEl) {
+        slotEl.innerHTML = nextPlaytestHtml;
+        if (playtestMode) {
+          const bindPt = (id: string, fn: () => void) => {
+            slotEl.querySelector(`#${id}`)?.addEventListener('pointerdown', (e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              fn();
+              renderHud(game.getSummary());
+            });
+          };
+          bindPt('pt-toggle-tools', () => {
+            playtestToolsExpanded = !playtestToolsExpanded;
+          });
+          slotEl.querySelector('#pt-lab')?.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            openSkillLab();
+          });
+          bindPt('pt-lvl', () => game.debugForceLevelUp());
+          bindPt('pt-gene', () => game.debugGrantSpeciesLeapGene());
+          bindPt('pt-ice', () => game.debugTeleportBiome('icefield'));
+          bindPt('pt-fire', () => game.debugTeleportBiome('volcano'));
+          bindPt('pt-forest', () => game.debugTeleportBiome('forest'));
+          bindPt('pt-wth', () => game.debugCycleWeather());
+          bindPt('pt-night', () => game.debugToggleDayNight());
+          bindPt('pt-hunter', () => game.debugSpawnHunterNow());
+          bindPt('pt-lightning', () => game.debugSpawnLightningStorm());
+          bindPt('pt-god', () => {
+            const cur = game.getDebugOptions();
+            game.setDebugOptions({ godMode: !cur.godMode });
+            renderDebugPanel();
+          });
+        }
       }
+    }
 
-      ${secSkillHtml}
-
-      <button
-        class="skill-fab ${skillReady ? 'ready' : 'cooling'} ${s.isApexSkill ? 'apex' : ''}"
-        id="btn-active-skill"
-        style="--skill-color: ${isFusion ? '#f472b6' : s.isApexSkill ? '#fbbf24' : pathColor};"
-      >
-        <span class="skill-fab-label">${isFusion ? `✦ ${skillName}` : s.isApexSkill ? `★ ${skillName}` : skillName}</span>
-        <span class="skill-fab-cd">${skillReady ? (isFusion ? '融合' : s.isApexSkill ? 'APEX' : 'READY') : `${s.skillCooldown.toFixed(1)}s`}</span>
-      </button>
-    `;
-
-    const openSkillLab = () => {
-      ctx.audio.playClick();
-      showSkillLab = true;
-      showGuide = false;
-      if (game.getPhase() === 'playing') {
-        game.pause();
+    // 6. Slim Boss Banner
+    const bossBannerEl = ctx.hudEl.querySelector('#hud-boss-banner');
+    if (bossBannerEl) {
+      if (s.bossHpRatio !== null) {
+        bossBannerEl.classList.remove('hidden');
+        const bossLabelEl = ctx.hudEl.querySelector('#hud-boss-label');
+        if (bossLabelEl) {
+          const endureText =
+            s.bossEndureRemaining != null
+              ? ` · <span style="color:#fde68a;">${isZh ? `撐過 ${Math.ceil(s.bossEndureRemaining)}s` : `Endure ${Math.ceil(s.bossEndureRemaining)}s`}</span>`
+              : '';
+          bossLabelEl.innerHTML = `👑 ${i18n.t(`bossName_${s.activeBossTier ?? 1}` as CrabTextKey)}${endureText}`;
+        }
+        const bossFillEl = ctx.hudEl.querySelector<HTMLElement>('#hud-boss-fill');
+        if (bossFillEl) bossFillEl.style.width = `${Math.round(s.bossHpRatio * 100)}%`;
+        const bossPeaceEl = ctx.hudEl.querySelector('#hud-boss-peace');
+        if (bossPeaceEl) {
+          bossPeaceEl.classList.toggle('hidden', !s.bossPeaceEligible);
+          if (s.bossPeaceEligible) {
+            bossPeaceEl.textContent = isZh
+              ? `🌿 森林共鳴就緒：靠近安撫 ${Math.round((s.bossPeaceProgress ?? 0) * 100)}%`
+              : `🌿 Harmony Ready: Calm ${Math.round((s.bossPeaceProgress ?? 0) * 100)}%`;
+          }
+        }
       } else {
-        renderUI(game.getPhase());
+        bossBannerEl.classList.add('hidden');
       }
-    };
+    }
 
-    document.getElementById('btn-pause')?.addEventListener('click', () => {
-      showSkillLab = false;
-      game.pause();
-    });
-    document.getElementById('btn-skill-lab-hud')?.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-      openSkillLab();
-    });
-    document.getElementById('btn-playtest-hud')?.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-      ctx.audio.playClick();
-      playtestMode = !playtestMode;
-      saveData.playtestMode = playtestMode;
-      storage.save(saveData);
-      renderHud(game.getSummary());
-    });
-    const bindPt = (id: string, fn: () => void) => {
-      document.getElementById(id)?.addEventListener('pointerdown', (e) => {
-        e.stopPropagation();
-        e.preventDefault();
-        fn();
-        renderHud(game.getSummary());
-      });
-    };
-    bindPt('pt-toggle-tools', () => {
-      playtestToolsExpanded = !playtestToolsExpanded;
-    });
-    document.getElementById('pt-lab')?.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-      openSkillLab();
-    });
-    bindPt('pt-lvl', () => game.debugForceLevelUp());
-    bindPt('pt-gene', () => game.debugGrantSpeciesLeapGene());
-    bindPt('pt-ice', () => game.debugTeleportBiome('icefield'));
-    bindPt('pt-fire', () => game.debugTeleportBiome('volcano'));
-    bindPt('pt-forest', () => game.debugTeleportBiome('forest'));
-    bindPt('pt-wth', () => game.debugCycleWeather());
-    bindPt('pt-night', () => game.debugToggleDayNight());
-    bindPt('pt-hunter', () => game.debugSpawnHunterNow());
-    bindPt('pt-lightning', () => game.debugSpawnLightningStorm());
-    bindPt('pt-god', () => {
-      const cur = game.getDebugOptions();
-      game.setDebugOptions({ godMode: !cur.godMode });
-      renderDebugPanel();
-    });
-    document.getElementById('btn-active-skill')?.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-      game.triggerActiveSkill();
-    });
-    document.getElementById('btn-secondary-skill')?.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-      game.triggerSecondarySkill();
-    });
+    // 7. Persistent Primary & Secondary Skill Buttons (including 40pt Pure Mastery Ultimate!)
+    const priBtn = ctx.hudEl.querySelector<HTMLElement>('#btn-active-skill');
+    if (priBtn) {
+      priBtn.classList.toggle('ready', skillReady);
+      priBtn.classList.toggle('cooling', !skillReady);
+      priBtn.classList.toggle('apex', s.isApexSkill);
+      priBtn.style.setProperty('--skill-color', isFusion ? '#f472b6' : s.isApexSkill ? '#fbbf24' : pathColor);
+      const priLabel = ctx.hudEl.querySelector('#hud-pri-label');
+      if (priLabel) {
+        priLabel.textContent = isFusion
+          ? `✦ ${skillName}`
+          : s.isApexSkill
+            ? `★ ${skillName}`
+            : skillName;
+      }
+      const priCd = ctx.hudEl.querySelector('#hud-pri-cd');
+      if (priCd) {
+        priCd.textContent = skillReady
+          ? isFusion
+            ? '融合'
+            : s.isApexSkill
+              ? 'APEX'
+              : 'READY'
+          : `${s.skillCooldown.toFixed(1)}s`;
+      }
+    }
+
+    const secBtn = ctx.hudEl.querySelector<HTMLElement>('#btn-secondary-skill');
+    if (secBtn) {
+      const hasSec = Boolean(s.secondarySkillStat);
+      secBtn.classList.toggle('hidden', !hasSec);
+      if (hasSec && s.secondarySkillStat) {
+        const isPureUlt = s.secondarySkillKind === 'pure-mastery' && s.pureMasteryPath !== null;
+        const secReady = s.secondarySkillCooldown <= 0.05;
+        const secPath = s.secondarySkillPath ?? s.secondaryPath;
+        const secColor = secPath ? PATH_COLORS[secPath] : '#fde047';
+        const secLabelText =
+          isPureUlt && s.pureMasteryPath
+            ? `✨ ${i18n.t(`pureSkill_${s.pureMasteryPath}` as CrabTextKey)}`
+            : i18n.t(`skill_${s.secondarySkillStat}` as CrabTextKey);
+        const secReadyTag = isPureUlt ? (isZh ? '專精' : 'PURE') : isFusion ? (isZh ? '副招' : 'SUB') : (isZh ? '共鳴' : 'SYNC');
+
+        secBtn.classList.toggle('ready', secReady);
+        secBtn.classList.toggle('cooling', !secReady);
+        secBtn.style.setProperty('--skill-color', secColor);
+        const secLabel = ctx.hudEl.querySelector('#hud-sec-label');
+        if (secLabel) secLabel.textContent = secLabelText;
+        const secCd = ctx.hudEl.querySelector('#hud-sec-cd');
+        if (secCd) {
+          secCd.textContent = secReady ? secReadyTag : `${s.secondarySkillCooldown.toFixed(1)}s`;
+        }
+      }
+    }
+
     syncDebugPanelPosition();
   };
 
@@ -473,10 +584,10 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     const dbg = game.getDebugOptions();
     ctx.debugEl.classList.remove('hidden');
 
-    if (!ctx.debugEl.querySelector('#crab-dbg-fps')) {
+    if (!ctx.debugEl.querySelector('#crab-dbg-toggle')) {
       ctx.debugEl.innerHTML = `
-        <span id="crab-dbg-fps"></span>
-        <div class="debug-actions">
+        <button class="debug-collapse-btn" id="crab-dbg-toggle">DBG</button>
+        <div class="debug-actions hidden" id="crab-dbg-actions">
           <button class="debug-chip" id="dbg-hit">BOX</button>
           <button class="debug-chip" id="dbg-god">GOD</button>
           <button class="debug-chip" id="dbg-lvl">LVL+</button>
@@ -484,6 +595,12 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
           <button class="debug-chip" id="dbg-wth">WTH</button>
         </div>
       `;
+      ctx.debugEl.querySelector('#crab-dbg-toggle')?.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        debugExpanded = !debugExpanded;
+        renderDebugPanel();
+      });
       ctx.debugEl.querySelector('#dbg-hit')?.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
         e.preventDefault();
@@ -515,10 +632,13 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       });
     }
 
-    const fpsEl = ctx.debugEl.querySelector('#crab-dbg-fps');
-    if (fpsEl) {
-      fpsEl.textContent = `FPS:${currentFps} · #${__APP_COMMIT__}`;
+    const toggleEl = ctx.debugEl.querySelector('#crab-dbg-toggle');
+    if (toggleEl) {
+      toggleEl.textContent = debugExpanded
+        ? `DBG ${currentFps} · #${__APP_COMMIT__} ▴`
+        : `DBG ${currentFps} ▾`;
     }
+    ctx.debugEl.querySelector('#crab-dbg-actions')?.classList.toggle('hidden', !debugExpanded);
     ctx.debugEl.querySelector('#dbg-hit')?.classList.toggle('on', dbg.showHitboxes);
     ctx.debugEl.querySelector('#dbg-god')?.classList.toggle('on', dbg.godMode);
     syncDebugPanelPosition();
@@ -828,6 +948,10 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
               <div class="stat-label">${i18n.t('clears')}</div>
               <div class="stat-val" style="color:#86efac;">${saveData.clears}</div>
             </div>
+          </div>
+          <div class="codex-strip">
+            <span>📖 ${isZh ? `演化圖鑑 ${(saveData.unlockedSpecies ?? []).length}/${CODEX_SPECIES_IDS.length}` : `Codex ${(saveData.unlockedSpecies ?? []).length}/${CODEX_SPECIES_IDS.length}`}</span>
+            <span>👑 ${isZh ? `王者稱號 ${(saveData.unlockedTitles ?? []).length}/${CODEX_TITLE_IDS.length}` : `King Titles ${(saveData.unlockedTitles ?? []).length}/${CODEX_TITLE_IDS.length}`}</span>
           </div>
           ${renderDifficultySelector()}
           <div class="path-pills">

@@ -326,16 +326,26 @@ export function computeFusionSkill(
  * - Otherwise (when a Resonance Synergy is active): Secondary slot uses the secondary path's organ skill.
  */
 export function resolveSecondarySkillSlot(stats: CrabStats): {
+  kind: 'pure-mastery' | 'organ';
   path: EvoPath;
   statId: CoreStatId;
   isApex: boolean;
 } | null {
+  if (stats.pureMasteryPath) {
+    return {
+      kind: 'pure-mastery',
+      path: stats.pureMasteryPath,
+      statId: getDominantStatInPath(stats, stats.pureMasteryPath),
+      isApex: true,
+    };
+  }
   if (stats.fusionSkill) {
     const primary = getDominantPath(stats);
     const secondary = stats.secondaryPath;
     const bestPath =
       secondary && stats.pathPoints[secondary] > stats.pathPoints[primary] ? secondary : primary;
     return {
+      kind: 'organ',
       path: bestPath,
       statId: getDominantStatInPath(stats, bestPath),
       isApex: stats.pathPoints[bestPath] >= 30,
@@ -343,6 +353,7 @@ export function resolveSecondarySkillSlot(stats: CrabStats): {
   }
   if (stats.activeSynergy && stats.secondaryPath) {
     return {
+      kind: 'organ',
       path: stats.secondaryPath,
       statId: getDominantStatInPath(stats, stats.secondaryPath),
       isApex: false,
@@ -1447,6 +1458,80 @@ export function resolveBossEndureVictoryStyle(
   dominantPath: EvoPath,
 ): 'predator' | 'endurance' | 'sky-ghost' | 'harmony' {
   return resolveBossVictoryStyle(dominantPath, 'endure');
+}
+
+/**
+ * Computes Boss Max HP across 3:00 (tier 1), 6:00 (tier 2), and 9:00 (tier 3).
+ * Tier 3 uses a 16,500 baseline plus gentle scaling (+3% per level above Lv.35, capped at +45%)
+ * so high-level Agility/Offense runs have an engaging ~15–25s final battle instead of a 2s melt,
+ * while Forest 4.5s peaceful calming and 60s endurance clears remain unchanged.
+ */
+export function computeBossMaxHp(
+  tier: 1 | 2 | 3,
+  playerLevel: number,
+  diffBossHpMult = 1,
+  endlessScale = 1,
+): number {
+  const baseHp = tier === 1 ? 1350 : tier === 2 ? 4500 : 16500;
+  const levelScale =
+    tier === 3 ? 1 + Math.min(0.45, Math.max(0, playerLevel - 35) * 0.03) : 1;
+  return Math.round(baseHp * levelScale * endlessScale * diffBossHpMult);
+}
+
+export const CODEX_SPECIES_IDS = [
+  'pure:offense',
+  'pure:defense',
+  'pure:agility',
+  'pure:forest',
+  'fusion:heavy-beetle',
+  'fusion:mantis-raid',
+  'fusion:thorn-symbiosis',
+  'fusion:phantom-swarm',
+] as const;
+
+export const CODEX_TITLE_IDS: readonly ('predator' | 'endurance' | 'sky-ghost' | 'harmony')[] = [
+  'predator',
+  'endurance',
+  'sky-ghost',
+  'harmony',
+] as const;
+
+/**
+ * Records newly unlocked terminal species forms (4 Pure Mastery + 4 Dual-Path Hybrids)
+ * and 9:00 King Victory Titles into persistent save data without duplicates.
+ */
+export function mergeCrabCodex(
+  save: { unlockedSpecies?: string[]; unlockedTitles?: ('predator' | 'endurance' | 'sky-ghost' | 'harmony')[] },
+  summary: {
+    pureMasteryPath?: EvoPath | null;
+    fusionSkill?: string | null;
+    bossDefeated?: boolean;
+    victoryStyle?: 'predator' | 'endurance' | 'sky-ghost' | 'harmony' | null;
+  },
+): { newSpecies: string | null; newTitle: ('predator' | 'endurance' | 'sky-ghost' | 'harmony') | null } {
+  const species = Array.isArray(save.unlockedSpecies) ? save.unlockedSpecies : [];
+  const titles = Array.isArray(save.unlockedTitles) ? save.unlockedTitles : [];
+  let newSpecies: string | null = null;
+  let newTitle: ('predator' | 'endurance' | 'sky-ghost' | 'harmony') | null = null;
+
+  const speciesKey = summary.pureMasteryPath
+    ? `pure:${summary.pureMasteryPath}`
+    : summary.fusionSkill
+      ? `fusion:${summary.fusionSkill}`
+      : null;
+  if (speciesKey && !species.includes(speciesKey)) {
+    species.push(speciesKey);
+    newSpecies = speciesKey;
+  }
+
+  if (summary.bossDefeated && summary.victoryStyle && !titles.includes(summary.victoryStyle)) {
+    titles.push(summary.victoryStyle);
+    newTitle = summary.victoryStyle;
+  }
+
+  save.unlockedSpecies = species;
+  save.unlockedTitles = titles;
+  return { newSpecies, newTitle };
 }
 
 /**

@@ -434,6 +434,7 @@ export interface CrabRunSummary {
   primarySkillStat: CoreStatId;
   secondarySkillStat: CoreStatId | null;
   secondarySkillPath?: EvoPath | null;
+  secondarySkillKind?: 'pure-mastery' | 'organ' | null;
   secondarySkillCooldown: number;
   secondarySkillMaxCooldown: number;
   stealthTimer: number;
@@ -500,4 +501,6 @@ export interface CrabSaveData extends Record<string, unknown> {
   difficulty: DifficultyId;
   clearedDifficulties: DifficultyId[];
   playtestMode?: boolean;
+  unlockedSpecies?: string[];
+  unlockedTitles?: VictoryStyle[];
 }

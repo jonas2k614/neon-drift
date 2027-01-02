@@ -1,4 +1,4 @@
-import type { SynthAudio } from '../engine';
+import type { HapticFeedback, SynthAudio } from '../engine';
 
 export type HubLocale = 'zh-TW' | 'en';
 
@@ -6,6 +6,7 @@ export interface HubSharedSettings extends Record<string, unknown> {
   locale: HubLocale;
   muted: boolean;
   debugEnabled: boolean;
+  hapticsEnabled: boolean;
 }
 
 export interface HubMountContext {
@@ -14,6 +15,7 @@ export interface HubMountContext {
   overlayEl: HTMLDivElement;
   debugEl: HTMLDivElement;
   audio: SynthAudio;
+  haptics: HapticFeedback;
   getSharedSettings: () => HubSharedSettings;
   updateSharedSettings: (patch: Partial<HubSharedSettings>) => void;
   exitToHub: () => void;
@@ -33,5 +35,5 @@ export interface MiniGameEntry {
   title: Record<HubLocale, string>;
   subtitle: Record<HubLocale, string>;
   getRecordSummary: (locale: HubLocale) => string;
-  mount: (ctx: HubMountContext) => MiniGameHandle;
+  mount: (ctx: HubMountContext) => MiniGameHandle | Promise<MiniGameHandle>;
 }

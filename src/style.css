@@ -1219,6 +1219,89 @@ body {
   margin-top: 2px;
 }
 
+/* Compact HUD & Persistent Controls */
+.crab-hud-compact {
+  padding: 6px 9px !important;
+  gap: 4px !important;
+}
+
+.crab-hud-compact .crab-timer {
+  font-size: 14px;
+}
+
+.crab-hud-compact .crab-hud-sub {
+  font-size: 10.5px;
+}
+
+.crab-hud-compact .badge-pure-glow {
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.45);
+}
+
+.bar-fill-shield {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, rgba(251, 191, 36, 0.72), rgba(253, 224, 71, 0.9));
+  border-radius: 999px;
+  pointer-events: none;
+  transition: width 0.12s linear;
+}
+
+.hud-status-strip {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 4px;
+  scrollbar-width: none;
+  padding: 1px 0;
+}
+
+.hud-status-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.hud-status-strip .badge {
+  flex-shrink: 0;
+  font-size: 10px;
+  padding: 2px 7px;
+}
+
+.boss-banner-slim {
+  padding: 5px 10px !important;
+  gap: 3px !important;
+}
+
+.boss-banner-slim .boss-label {
+  font-size: 11px;
+  margin-bottom: 2px;
+}
+
+.debug-collapse-btn {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: rgba(10, 18, 13, 0.88);
+  color: #fde68a;
+  cursor: pointer;
+}
+
+.codex-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 12px;
+  background: rgba(12, 24, 16, 0.72);
+  border: 1px solid rgba(250, 204, 21, 0.28);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #fef08a;
+}
+
 /* Secondary Resonance Active Skill FAB (comfortably reachable above-left of primary FAB) */
 .skill-fab-secondary {
   right: max(104px, calc((100vw - 520px) / 2 + 104px));

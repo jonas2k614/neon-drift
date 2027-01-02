@@ -55,6 +55,10 @@ export type CrabTextKey =
   | 'pure_defense'
   | 'pure_agility'
   | 'pure_forest'
+  | 'pureSkill_offense'
+  | 'pureSkill_defense'
+  | 'pureSkill_agility'
+  | 'pureSkill_forest'
   | 'form_proto'
   | 'form_stag-crab'
   | 'form_armored-beetle'
@@ -164,6 +168,10 @@ export const CRAB_LOCALES: Record<HubLocale, Record<CrabTextKey, string>> = {
     pure_defense: '玄岩巨穿山甲',
     pure_agility: '四翼冠飛鼯',
     pure_forest: '共生古樹鹿',
+    pureSkill_offense: '獵皇血獄斬',
+    pureSkill_defense: '玄岩山崩震',
+    pureSkill_agility: '蒼穹疾影風暴',
+    pureSkill_forest: '古樹共生領域',
     form_proto: '林間原初幼體',
     'form_stag-crab': '劍齒山貓',
     'form_armored-beetle': '岩甲穿山甲',
@@ -272,6 +280,10 @@ export const CRAB_LOCALES: Record<HubLocale, Record<CrabTextKey, string>> = {
     pure_defense: 'Obsidian Giant Pangolin',
     pure_agility: 'Four-Wing Canopy Glider',
     pure_forest: 'Living-Canopy Stag',
+    pureSkill_offense: 'Crimson Sovereign',
+    pureSkill_defense: 'Obsidian Quake',
+    pureSkill_agility: 'Canopy Tempest',
+    pureSkill_forest: 'Living Sanctuary',
     form_proto: 'Proto-Sprout',
     'form_stag-crab': 'Saber-Lynx',
     'form_armored-beetle': 'Crag Pangolin',

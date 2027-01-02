@@ -21,3 +21,6 @@ export type {
   JoystickVisualState,
   VirtualJoystickOptions,
 } from './joystick';
+
+export { HapticFeedback } from './haptics';
+export type { HapticPattern } from './haptics';

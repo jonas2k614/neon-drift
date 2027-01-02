@@ -1171,8 +1171,8 @@ function renderGuideSkillsCatalogHtml(isZh: boolean): string {
   return `
     <p>${
       isZh
-        ? '<strong>招式裝備規則</strong>：主主動技由<strong>主路線中點數最高的單項屬性</strong>決定（該路線達 30 點自動升格為 <strong>★ APEX</strong>）；開啟雙系共鳴後可獲得<strong>副主動技</strong>；進化為 <strong>40pt 雙路線融合亞種</strong>時，主招改為融合專屬必殺技，副招保留數值較高路線的器官技！'
-        : '<strong>Skill Slot Rules</strong>: Your Primary Active is determined by the <strong>highest-point stat in your primary path</strong> (upgrades to <strong>★ APEX</strong> at 30 path pts). Unlocking Synergy adds a <strong>Secondary Active</strong>; evolving into a <strong>40pt Dual-Path Hybrid</strong> replaces Primary with the Fusion Exclusive Skill while keeping the higher-point path’s organ skill as Secondary!'
+        ? '<strong>招式裝備規則</strong>：主主動技由<strong>主路線中點數最高的單項屬性</strong>決定（該路線達 30 點自動升格為 <strong>★ APEX</strong>）；開啟雙系共鳴可獲副主動技；進化為 <strong>40pt 純血專精（≥70%）</strong>時，副招獨立解鎖<strong>本系專精奧義</strong>（雙本系主動技）；進化為 <strong>40pt 雙路線融合亞種（&lt;70%）</strong>時，主招改為融合專屬必殺技、副招保留數值較高路線的器官技！'
+        : '<strong>Skill Slot Rules</strong>: Your Primary Active is determined by the <strong>highest-point stat in your primary path</strong> (upgrades to <strong>★ APEX</strong> at 30 path pts). Unlocking Synergy adds a Secondary Active; evolving into <strong>40pt Pure Mastery (≥70%)</strong> unlocks your path’s independent <strong>Pure Mastery Ultimate</strong> as Secondary; evolving into a <strong>40pt Dual-Path Hybrid (&lt;70%)</strong> replaces Primary with the Fusion Exclusive Skill while keeping the higher-point path’s organ skill as Secondary!'
     }</p>
     <div class="guide-path-grid">${coreSkillBlocks}</div>
     <p style="margin-top:8px;"><strong>${isZh ? '40pt 雙路線融合專屬必殺技（4 種）' : '40pt Dual-Path Fusion Exclusive Skills (4)'}</strong>：</p>

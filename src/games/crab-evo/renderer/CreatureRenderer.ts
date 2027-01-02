@@ -211,6 +211,27 @@ export class CreatureRenderer {
       }
     }
 
+    // On-field Forest peaceful calming progress ring (3/6/9m Boss & 1:30 Elite)
+    if ((e.kind === 'boss' || e.kind === 'elite-venom') && (e.peaceProgress ?? 0) > 0.01) {
+      const targetSec = e.kind === 'boss' ? 4.5 : 3.0;
+      const pct = Math.max(0, Math.min(1, (e.peaceProgress ?? 0) / targetSec));
+      const ringR = e.radius + 10;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(134, 239, 172, 0.28)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#86efac';
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 

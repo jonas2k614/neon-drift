@@ -1,4 +1,5 @@
 import { GameLoop, ParticleSystem, SynthAudio, VirtualJoystick } from '../../engine';
+import type { HapticFeedback } from '../../engine';
 import { getDifficultyConfig } from './difficulty';
 import {
   BIOME_TEMPER_SECONDS,
@@ -23,6 +24,7 @@ import {
   computeAgilityGrazeXp,
   computeAgilityMoveXp,
   computeBearTrapSnareDuration,
+  computeBossMaxHp,
   computeBushHideDuration,
   computeCaveDwellReward,
   computeClimateMasteryBonus,
@@ -132,28 +134,10 @@ import type {
 import { HYBRID_SPECIES_CATALOG, SPECIES_CATALOG, getSpeciesStage } from './species';
 import { generateForestWorld, getBiomeAt } from './world';
 
-export type SandboxPresetId =
-  | 'proto'
-  | 'offense-10'
-  | 'offense-15'
-  | 'offense-30'
-  | 'offense-40'
-  | 'defense-10'
-  | 'defense-15'
-  | 'defense-30'
-  | 'defense-40'
-  | 'agility-10'
-  | 'agility-15'
-  | 'agility-30'
-  | 'agility-40'
-  | 'forest-10'
-  | 'forest-15'
-  | 'forest-30'
-  | 'forest-40'
-  | 'fusion-heavy-beetle'
-  | 'fusion-mantis-raid'
-  | 'fusion-thorn-symbiosis'
-  | 'fusion-phantom-swarm';
+import { buildSandboxPresetStats, type SandboxPresetId } from './systems/sandboxPresets';
+import { executePureMasteryUltimate } from './systems/pureMasterySkill';
+
+export type { SandboxPresetId };
 
 export interface CrabGameCallbacks {
   onPhaseChange: (phase: CrabPhase, summary: CrabRunSummary, choices?: EvoCard[]) => void;
@@ -175,6 +159,7 @@ export class CrabEvoGame {
   private joystick: VirtualJoystick;
   private particles: ParticleSystem;
   private audio: SynthAudio;
+  private haptics?: HapticFeedback;
   private callbacks: CrabGameCallbacks;
   private renderer = new ForestRenderer();
 
@@ -364,12 +349,14 @@ export class CrabEvoGame {
     audio: SynthAudio,
     callbacks: CrabGameCallbacks,
     initialDifficulty: DifficultyId = 'normal',
+    haptics?: HapticFeedback,
   ) {
     this.canvas = canvas;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Could not initialize 2D canvas');
     this.ctx = ctx;
     this.audio = audio;
+    this.haptics = haptics;
     this.callbacks = callbacks;
     this.difficulty = initialDifficulty;
     this.particles = new ParticleSystem(260, 12);
@@ -772,115 +759,13 @@ export class CrabEvoGame {
     const primary = getDominantPath(this.stats);
     const statId = getDominantStatInPath(this.stats, primary);
     this.skillCooldown = computeActiveSkillCooldown(this.stats, 6.5);
+    this.haptics?.pulse('skill');
     if (this.stats.fusionSkill) {
       const power = computeOrganSkillPower(this.stats, statId, this.stats.isApexSkill);
       this.executeFusionSkill(this.stats.fusionSkill, power);
       return;
     }
     this.executeOrganSkill(statId, this.stats.isApexSkill);
-    if (this.stats.pureMasteryPath) {
-      const power = computeOrganSkillPower(this.stats, statId, this.stats.isApexSkill);
-      this.triggerPureMasteryBonus(this.stats.pureMasteryPath, power);
-    }
-  }
-
-  /**
-   * 40pt Pure Specialization Mastery (>=70% primary path share) signature active bonus.
-   * Keeps pure specialists growing along their own species identity instead of forcing hybrid fusion.
-   */
-  private triggerPureMasteryBonus(path: EvoPath, power: number): void {
-    if (path === 'offense') {
-      this.huntBuffTimer = Math.max(this.huntBuffTimer, 5.0);
-      const radius = 155;
-      const dmg = Math.round(this.stats.attack * 1.15 * power);
-      this.particles.emitRing(this.playerX, this.playerY, '#f97316', radius, 0.35);
-      for (const e of this.enemies) {
-        if (Math.hypot(e.x - this.playerX, e.y - this.playerY) <= radius + e.radius) {
-          this.damageEnemy(e, dmg, true);
-        }
-      }
-      this.spawnFloat(this.playerX, this.playerY - 52, '✨ 專精猛攻追擊！', '#fed7aa');
-    } else if (path === 'defense') {
-      const bonusShield = Math.round(this.stats.maxHp * 0.25);
-      this.barrierShield = Math.min(
-        Math.round(this.stats.maxHp * 0.75),
-        this.barrierShield + bonusShield,
-      );
-      const radius = 190;
-      const dmg = Math.round((this.stats.defense * 3.2 + this.stats.attack * 0.9) * power);
-      this.particles.emitRing(this.playerX, this.playerY, '#fde047', radius, 0.42);
-      for (const e of this.enemies) {
-        const dx = e.x - this.playerX;
-        const dy = e.y - this.playerY;
-        const d = Math.hypot(dx, dy);
-        if (d <= radius + e.radius) {
-          this.damageEnemy(e, dmg, false);
-          const ang = Math.atan2(dy, dx);
-          const push = e.kind === 'boss' ? 18 : 72;
-          e.x += Math.cos(ang) * push;
-          e.y += Math.sin(ang) * push;
-        }
-      }
-      this.spawnFloat(this.playerX, this.playerY - 52, `✨ 玄岩護盾 +${bonusShield}`, '#fde047');
-    } else if (path === 'agility') {
-      this.flightTimer = Math.max(this.flightTimer, 3.0);
-      this.kineticSurgeTimer = Math.max(this.kineticSurgeTimer, 4.0);
-      const blades = 4;
-      for (let i = 0; i < blades; i++) {
-        const a = this.facingAngle + ((i - 1.5) * Math.PI) / 4;
-        this.projectiles.push({
-          id: this.nextId++,
-          x: this.playerX,
-          y: this.playerY,
-          vx: Math.cos(a) * 470,
-          vy: Math.sin(a) * 470,
-          radius: 5.5,
-          damage: Math.round(this.stats.attack * 1.05 * power),
-          life: 1.5,
-          pierce: 2,
-          color: '#5eead4',
-          homing: true,
-        });
-      }
-      this.spawnFloat(this.playerX, this.playerY - 52, '✨ 四翼升空・追蹤風刃！', '#99f6e4');
-    } else {
-      const heal = Math.round(this.stats.maxHp * 0.16);
-      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + heal);
-      this.particles.emitRing(this.playerX, this.playerY, '#86efac', 190, 0.45);
-      let slept = 0;
-      for (const e of this.enemies) {
-        if (
-          e.kind !== 'boss' &&
-          Math.hypot(e.x - this.playerX, e.y - this.playerY) <= 190 + e.radius
-        ) {
-          e.sleepTimer = Math.max(e.sleepTimer ?? 0, 3.5);
-          e.aggroLostTimer = Math.max(e.aggroLostTimer, 4.0);
-          slept += 1;
-        }
-      }
-      for (let i = 0; i < 2; i++) {
-        const a = i * Math.PI + this.survivalTime;
-        this.allies.push({
-          id: this.nextId++,
-          x: this.playerX + Math.cos(a) * 34,
-          y: this.playerY + Math.sin(a) * 34,
-          radius: 10,
-          damage: Math.round(this.stats.attack * 0.72 * power),
-          orbitAngle: a,
-          attackCooldown: 0,
-          life: 12,
-          tint: '#86efac',
-          elite: true,
-        });
-      }
-      this.sweepForestXpGems(240, 380);
-      this.spawnFloat(
-        this.playerX,
-        this.playerY - 52,
-        slept > 0 ? `✨ 古樹共生 +${heal}・催眠×${slept}` : `✨ 古樹共生 +${heal} & 盟友×2`,
-        '#bbf7d0',
-      );
-    }
   }
 
   /**
@@ -1116,8 +1001,8 @@ export class CrabEvoGame {
 
   /**
    * Secondary Active Skill:
-   * - For 40pt Dual-Path Hybrid Subspecies: casts the higher-point path's organ skill
-   *   (while Primary casts the Fusion Subspecies Exclusive Skill).
+   * - For 40pt Pure Specialization Mastery (Scheme A): casts the path's independent Pure Mastery Ultimate.
+   * - For 40pt Dual-Path Hybrid Subspecies: casts the higher-point path's organ skill.
    * - For non-fusion Resonance builds: casts the secondary resonance path's organ skill.
    */
   triggerSecondarySkill(): void {
@@ -1126,6 +1011,47 @@ export class CrabEvoGame {
     }
     const slot = resolveSecondarySkillSlot(this.stats);
     if (!slot) return;
+    this.haptics?.pulse('skill');
+    if (slot.kind === 'pure-mastery') {
+      this.secondarySkillCooldown = computeActiveSkillCooldown(this.stats, 7.5);
+      this.audio.playSkill();
+      const power = computeOrganSkillPower(this.stats, slot.statId, true);
+      executePureMasteryUltimate(
+        {
+          stats: this.stats,
+          playerX: this.playerX,
+          playerY: this.playerY,
+          facingAngle: this.facingAngle,
+          survivalTime: this.survivalTime,
+          enemies: this.enemies,
+          allies: this.allies,
+          projectiles: this.projectiles,
+          particles: this.particles,
+          nextId: () => this.nextId++,
+          damageEnemy: (enemy, amount, isCrit) => this.damageEnemy(enemy, amount, isCrit),
+          sweepForestXpGems: (collectR, magnetR) => this.sweepForestXpGems(collectR, magnetR),
+          spawnFloat: (x, y, text, color, big) => this.spawnFloat(x, y, text, color, big),
+          setHuntBuff: (sec) => {
+            this.huntBuffTimer = Math.max(this.huntBuffTimer, sec);
+          },
+          addBarrierShield: (amount, capRatio) => {
+            this.barrierShield = Math.min(
+              Math.round(this.stats.maxHp * capRatio),
+              this.barrierShield + amount,
+            );
+          },
+          setFlight: (sec) => {
+            this.flightTimer = Math.max(this.flightTimer, sec);
+          },
+          setKineticSurge: (sec) => {
+            this.kineticSurgeTimer = Math.max(this.kineticSurgeTimer, sec);
+          },
+        },
+        slot.path,
+        power,
+      );
+      return;
+    }
     this.secondarySkillCooldown = computeActiveSkillCooldown(this.stats, 8.0);
     this.executeOrganSkill(slot.statId, slot.isApex);
   }
@@ -1898,113 +1824,12 @@ export class CrabEvoGame {
    */
   debugApplyPresetBuild(preset: SandboxPresetId): void {
     if (this.phase !== 'playing' && this.phase !== 'paused') return;
-    const prevEnv = {
+    const next = buildSandboxPresetStats(preset, {
       coldAdapt: this.stats.coldAdapt,
       heatAdapt: this.stats.heatAdapt,
       vision: this.stats.vision,
       perception: this.stats.perception,
-    };
-    const next = createBaseCrabStats();
-    next.coldAdapt = prevEnv.coldAdapt;
-    next.heatAdapt = prevEnv.heatAdapt;
-    next.vision = prevEnv.vision;
-    next.perception = prevEnv.perception;
-
-    const grants: Array<[CoreStatId, number]> = (() => {
-      switch (preset) {
-        case 'proto':
-          return [];
-        case 'offense-10':
-          return [['attack', 10]];
-        case 'offense-15':
-          return [['attack', 15]];
-        case 'offense-30':
-          return [
-            ['attack', 15],
-            ['crit', 10],
-            ['lifesteal', 5],
-          ];
-        case 'offense-40':
-          return [
-            ['attack', 20],
-            ['crit', 10],
-            ['lifesteal', 10],
-          ];
-        case 'defense-10':
-          return [['defense', 10]];
-        case 'defense-15':
-          return [['defense', 15]];
-        case 'defense-30':
-          return [
-            ['defense', 15],
-            ['hp', 10],
-            ['shieldRate', 5],
-          ];
-        case 'defense-40':
-          return [
-            ['defense', 20],
-            ['hp', 10],
-            ['shieldRate', 10],
-          ];
-        case 'agility-10':
-          return [['moveSpeed', 10]];
-        case 'agility-15':
-          return [['moveSpeed', 15]];
-        case 'agility-30':
-          return [
-            ['moveSpeed', 15],
-            ['attackRange', 10],
-            ['attackSpeed', 5],
-          ];
-        case 'agility-40':
-          return [
-            ['moveSpeed', 20],
-            ['attackRange', 10],
-            ['attackSpeed', 10],
-          ];
-        case 'forest-10':
-          return [['friendship', 10]];
-        case 'forest-15':
-          return [['friendship', 15]];
-        case 'forest-30':
-          return [
-            ['friendship', 15],
-            ['regen', 10],
-            ['stealth', 5],
-          ];
-        case 'forest-40':
-          return [
-            ['friendship', 20],
-            ['regen', 10],
-            ['stealth', 10],
-          ];
-        case 'fusion-heavy-beetle':
-          return [
-            ['attack', 25],
-            ['defense', 15],
-          ];
-        case 'fusion-mantis-raid':
-          return [
-            ['attack', 25],
-            ['moveSpeed', 15],
-          ];
-        case 'fusion-thorn-symbiosis':
-          return [
-            ['defense', 25],
-            ['friendship', 15],
-          ];
-        case 'fusion-phantom-swarm':
-          return [
-            ['moveSpeed', 25],
-            ['friendship', 15],
-          ];
-      }
-    })();
-
-    for (const [statId, pts] of grants) {
-      addStatPoints(next, statId, pts);
-    }
-    next.hp = next.maxHp;
+    });
     this.stats = next;
     this.allies = [];
     this.skillCooldown = 0;
@@ -2168,8 +1993,12 @@ export class CrabEvoGame {
       primarySkillStat: getDominantStatInPath(this.stats, primary),
       secondarySkillStat: resolveSecondarySkillSlot(this.stats)?.statId ?? null,
       secondarySkillPath: resolveSecondarySkillSlot(this.stats)?.path ?? null,
+      secondarySkillKind: resolveSecondarySkillSlot(this.stats)?.kind ?? null,
       secondarySkillCooldown: this.secondarySkillCooldown,
-      secondarySkillMaxCooldown: computeActiveSkillCooldown(this.stats, 8.0),
+      secondarySkillMaxCooldown: computeActiveSkillCooldown(
+        this.stats,
+        resolveSecondarySkillSlot(this.stats)?.kind === 'pure-mastery' ? 7.5 : 8.0,
+      ),
       stealthTimer: this.stealthTimer,
       fortressTimer: this.fortressTimer,
       frenzyTimer: this.frenzyTimer,
@@ -4465,6 +4294,7 @@ export class CrabEvoGame {
 
       // Defense behavior progression: absorbing raw incoming damage (even through armor/shield!) grants Temper XP
       this.ecoStats.damageAbsorbed += rawDamage;
+      this.haptics?.pulse('hit');
       const temperBaseXp = computeDefenseTakenXp(rawDamage, this.stats.pathPoints.defense);
       const temperXpGained = this.awardBehaviorXp('defense', temperBaseXp, 1.3);
       this.temperCharge = Math.min(
@@ -6020,13 +5850,13 @@ export class CrabEvoGame {
   private spawnBoss(tier: BossTier): void {
     const diff = getDifficultyConfig(this.difficulty);
     this.audio.playBossSpawn();
+    this.haptics?.pulse('boss');
     const ang = -Math.PI / 2;
     const spawnDist = this.height * 0.42;
     const endlessScale = this.endlessMode
       ? 1 + Math.max(0, this.survivalTime - FINAL_BOSS_TIME_SECONDS) / 150
       : 1;
-    const baseHp = tier === 1 ? 1350 : tier === 2 ? 4500 : 9500;
-    const maxHp = Math.round(baseHp * endlessScale * diff.bossHpMult);
+    const maxHp = computeBossMaxHp(tier, this.level, diff.bossHpMult, endlessScale);
     const radius = tier === 1 ? 38 : tier === 2 ? 40 : 46;
     const speed = (tier === 1 ? 78 : tier === 2 ? 88 : 74) * diff.enemySpeedMult;
     const damage = tier === 1 ? 24 : tier === 2 ? 30 : 38;

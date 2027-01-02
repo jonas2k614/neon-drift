@@ -1,6 +1,6 @@
 import './style.css';
 import { registerSW } from 'virtual:pwa-register';
-import { SafeStorage, SynthAudio } from './engine';
+import { HapticFeedback, SafeStorage, SynthAudio } from './engine';
 import { MINI_GAMES } from './hub/registry';
 import type { HubLocale, HubSharedSettings, MiniGameEntry, MiniGameHandle } from './hub/types';
 
@@ -41,11 +41,16 @@ const DEFAULT_HUB_SETTINGS: HubSharedSettings = {
   locale: detectInitialLocale(),
   muted: false,
   debugEnabled: false,
+  hapticsEnabled: true,
 };
 
 const hubStorage = new SafeStorage<HubSharedSettings>('pocket-arcade-settings', 1, DEFAULT_HUB_SETTINGS);
-let sharedSettings: HubSharedSettings = hubStorage.load();
+let sharedSettings: HubSharedSettings = {
+  ...DEFAULT_HUB_SETTINGS,
+  ...hubStorage.load(),
+};
 const audio = new SynthAudio(sharedSettings.muted);
+const haptics = new HapticFeedback(sharedSettings.hapticsEnabled);
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const hudEl = document.getElementById('hud') as HTMLDivElement;
@@ -53,6 +58,7 @@ const overlayEl = document.getElementById('overlay') as HTMLDivElement;
 const debugEl = document.getElementById('debug-panel') as HTMLDivElement;
 
 let activeHandle: MiniGameHandle | null = null;
+let launchSeq = 0;
 
 function clearCanvas(): void {
   const ctx = canvas.getContext('2d');
@@ -65,6 +71,7 @@ function updateSharedSettings(patch: Partial<HubSharedSettings>): void {
   sharedSettings = { ...sharedSettings, ...patch };
   hubStorage.save(sharedSettings);
   audio.setMuted(sharedSettings.muted);
+  haptics.setEnabled(sharedSettings.hapticsEnabled);
   if (activeHandle) {
     activeHandle.onSharedSettingsChanged();
   } else {
@@ -73,7 +80,9 @@ function updateSharedSettings(patch: Partial<HubSharedSettings>): void {
 }
 
 function exitToHub(): void {
+  launchSeq += 1;
   audio.playClick();
+  haptics.pulse('tap');
   if (activeHandle) {
     activeHandle.destroy();
     activeHandle = null;
@@ -82,23 +91,42 @@ function exitToHub(): void {
   renderHub();
 }
 
-function launchGame(entry: MiniGameEntry): void {
+async function launchGame(entry: MiniGameEntry): Promise<void> {
+  const seq = ++launchSeq;
   audio.unlock();
   audio.playClick();
+  haptics.pulse('tap');
   if (activeHandle) {
     activeHandle.destroy();
     activeHandle = null;
   }
-  activeHandle = entry.mount({
-    canvas,
-    hudEl,
-    overlayEl,
-    debugEl,
-    audio,
-    getSharedSettings: () => ({ ...sharedSettings }),
-    updateSharedSettings,
-    exitToHub,
-  });
+  const isZh = sharedSettings.locale === 'zh-TW';
+  overlayEl.innerHTML = `
+    <div class="hub-shell" style="text-align:center;padding:36px 20px;">
+      <div style="font-size:16px;font-weight:900;color:#fde68a;">${isZh ? `正在載入 ${entry.title['zh-TW']}...` : `Loading ${entry.title.en}...`}</div>
+    </div>
+  `;
+  try {
+    const handle = await entry.mount({
+      canvas,
+      hudEl,
+      overlayEl,
+      debugEl,
+      audio,
+      haptics,
+      getSharedSettings: () => ({ ...sharedSettings }),
+      updateSharedSettings,
+      exitToHub,
+    });
+    if (seq !== launchSeq) {
+      handle.destroy();
+      return;
+    }
+    activeHandle = handle;
+  } catch (err) {
+    console.error('Failed to launch mini-game:', err);
+    if (seq === launchSeq) renderHub();
+  }
 }
 
 function renderHub(): void {
@@ -137,6 +165,7 @@ function renderHub(): void {
         <div class="hub-toggles">
           <button class="hub-pill" id="hub-lang">${isZh ? '繁中' : 'EN'}</button>
           <button class="hub-pill" id="hub-sound">${sharedSettings.muted ? '🔇' : '🔊'}</button>
+          <button class="hub-pill ${sharedSettings.hapticsEnabled ? 'on' : ''}" id="hub-haptics" title="${isZh ? '震動回饋' : 'Haptics'}">${sharedSettings.hapticsEnabled ? '📳' : '📴'}</button>
           <button class="hub-pill ${sharedSettings.debugEnabled ? 'on' : ''}" id="hub-debug">DBG</button>
         </div>
       </div>
@@ -153,7 +182,7 @@ function renderHub(): void {
   overlayEl.querySelectorAll<HTMLButtonElement>('[data-game-id]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const entry = MINI_GAMES.find((g) => g.id === btn.dataset.gameId);
-      if (entry) launchGame(entry);
+      if (entry) void launchGame(entry);
     });
   });
 
@@ -175,14 +204,22 @@ function renderHub(): void {
   });
   document.getElementById('hub-lang')?.addEventListener('click', () => {
     audio.playClick();
+    haptics.pulse('tap');
     updateSharedSettings({ locale: isZh ? 'en' : 'zh-TW' });
   });
   document.getElementById('hub-sound')?.addEventListener('click', () => {
     updateSharedSettings({ muted: !sharedSettings.muted });
     if (!sharedSettings.muted) audio.playClick();
   });
+  document.getElementById('hub-haptics')?.addEventListener('click', () => {
+    audio.playClick();
+    const next = !sharedSettings.hapticsEnabled;
+    updateSharedSettings({ hapticsEnabled: next });
+    if (next) haptics.pulse('tap');
+  });
   document.getElementById('hub-debug')?.addEventListener('click', () => {
     audio.playClick();
+    haptics.pulse('tap');
     updateSharedSettings({ debugEnabled: !sharedSettings.debugEnabled });
   });
 }

@@ -997,6 +997,7 @@ describe('Forest King World & Game Guide', () => {
     expect(preFusion.fusionSkill).toBeNull();
     // Before 40pt fusion: Resonance secondary uses the secondary path (defense)
     expect(resolveSecondarySkillSlot(preFusion)).toEqual({
+      kind: 'organ',
       path: 'defense',
       statId: 'defense',
       isApex: false,
@@ -1009,6 +1010,7 @@ describe('Forest King World & Game Guide', () => {
     addStatPoints(scaleLynxOff, 'defense', 15);
     expect(scaleLynxOff.fusionSkill).toBe('heavy-beetle');
     expect(resolveSecondarySkillSlot(scaleLynxOff)).toEqual({
+      kind: 'organ',
       path: 'offense',
       statId: 'lifesteal',
       isApex: false,
@@ -1021,6 +1023,7 @@ describe('Forest King World & Game Guide', () => {
     addStatPoints(scaleLynxDef, 'attack', 15);
     expect(scaleLynxDef.fusionSkill).toBe('heavy-beetle');
     expect(resolveSecondarySkillSlot(scaleLynxDef)).toEqual({
+      kind: 'organ',
       path: 'defense',
       statId: 'defense',
       isApex: true,
@@ -1880,6 +1883,73 @@ describe('Forest King World & Game Guide', () => {
     expect(en).toContain('Complete Skills Encyclopedia (12 Core · 4 Pure · 4 Fusion)');
     expect(en).toContain('Scale-Shell Slam');
     expect(en).toContain('Leaf-Wing Pollen Gale');
+  });
+
+  it('Phase 1-3: supports Pure Mastery dual active skills (Scheme A), 9:00 Boss HP scaling, Codex unlocking, Haptics, and Sandbox presets', async () => {
+    const {
+      computeBossMaxHp,
+      mergeCrabCodex,
+      resolveSecondarySkillSlot,
+    } = await import('../src/games/crab-evo/evolution');
+    const { buildSandboxPresetStats } = await import(
+      '../src/games/crab-evo/systems/sandboxPresets'
+    );
+    const { HapticFeedback } = await import('../src/engine');
+
+    // 1. Pure Mastery (40pt >=70%) unlocks independent pure-mastery secondary skill & overrides off-path resonance
+    const pureDef = createBaseCrabStats();
+    addStatPoints(pureDef, 'defense', 25);
+    addStatPoints(pureDef, 'hp', 15);
+    addStatPoints(pureDef, 'attack', 10); // 40/50 = 80% defense -> Pure Mastery overrides offense resonance!
+    expect(pureDef.pureMasteryPath).toBe('defense');
+    const pureSec = resolveSecondarySkillSlot(pureDef);
+    expect(pureSec?.kind).toBe('pure-mastery');
+    expect(pureSec?.path).toBe('defense');
+
+    // 2. 9:00 Boss HP scaling: 16,500 base + gentle Lv>35 scaling capped at +45%
+    expect(computeBossMaxHp(1, 20, 1, 1)).toBe(1350);
+    expect(computeBossMaxHp(2, 30, 1, 1)).toBe(4500);
+    expect(computeBossMaxHp(3, 35, 1, 1)).toBe(16500);
+    expect(computeBossMaxHp(3, 50, 1, 1)).toBe(Math.round(16500 * 1.45));
+    expect(computeBossMaxHp(3, 80, 1, 1)).toBe(Math.round(16500 * 1.45));
+
+    // 3. Codex unlocking deduplicates species & King titles
+    const save: { unlockedSpecies?: string[]; unlockedTitles?: ('predator' | 'endurance' | 'sky-ghost' | 'harmony')[] } = {};
+    const r1 = mergeCrabCodex(save, {
+      pureMasteryPath: 'forest',
+      fusionSkill: null,
+      bossDefeated: true,
+      victoryStyle: 'harmony',
+    });
+    expect(r1.newSpecies).toBe('pure:forest');
+    expect(r1.newTitle).toBe('harmony');
+    const r2 = mergeCrabCodex(save, {
+      pureMasteryPath: 'forest',
+      fusionSkill: null,
+      bossDefeated: true,
+      victoryStyle: 'harmony',
+    });
+    expect(r2.newSpecies).toBeNull();
+    expect(r2.newTitle).toBeNull();
+    expect(save.unlockedSpecies).toEqual(['pure:forest']);
+    expect(save.unlockedTitles).toEqual(['harmony']);
+
+    // 4. Sandbox preset builder preserves environmental organs
+    const presetStats = buildSandboxPresetStats('forest-40', {
+      coldAdapt: 50,
+      heatAdapt: 25,
+      vision: 75,
+      perception: 50,
+    });
+    expect(presetStats.pureMasteryPath).toBe('forest');
+    expect(presetStats.coldAdapt).toBe(50);
+    expect(presetStats.vision).toBe(75);
+
+    // 5. HapticFeedback safely no-ops in headless test environments
+    const haptics = new HapticFeedback(true);
+    expect(() => haptics.pulse('skill')).not.toThrow();
+    haptics.setEnabled(false);
+    expect(haptics.isEnabled()).toBe(false);
   });
 });
 
