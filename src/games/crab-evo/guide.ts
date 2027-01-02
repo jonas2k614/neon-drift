@@ -16,6 +16,7 @@ import {
   getSpeciesStage,
 } from './species';
 import { getCardArtUrl, isFullSceneCardArt } from './cardArt';
+import { SPRITE_MANIFEST, type SpriteKey } from './renderer/SpriteBank';
 import type { CoreStatId, CrabRunSummary, EvoPath } from './types';
 
 interface StatMeta {
@@ -853,39 +854,344 @@ export function renderSkillLabHtml(
   `;
 }
 
-export function renderForestKingGuideHtml(locale: HubLocale): string {
-  const isZh = locale === 'zh-TW';
-  const speciesItemsHtml = (['stag-crab', 'armored-beetle', 'swift-mantis', 'forest-spirit'] as const)
-    .map((form) => {
-      const sp = SPECIES_CATALOG[form];
-      const stageChain = sp.stages
-        .map((st) =>
-          st.requiresPureMastery
-            ? `${isZh ? '40pt專精' : '40pt Pure'} ${isZh ? st.nameZh : st.nameEn}`
-            : `${st.minPoints}pt ${isZh ? st.nameZh : st.nameEn}`,
-        )
-        .join(' → ');
-      return `<li><strong style="color:${sp.palette.primary};">${isZh ? sp.speciesZh : sp.speciesEn}</strong>（${stageChain}）：${isZh ? sp.silhouetteZh : sp.silhouetteEn}</li>`;
+const PURE_MASTERY_GUIDE: Record<
+  EvoPath,
+  {
+    nameZh: string;
+    nameEn: string;
+    speciesZh: string;
+    speciesEn: string;
+    passiveZh: string;
+    passiveEn: string;
+    activeZh: string;
+    activeEn: string;
+  }
+> = {
+  offense: {
+    nameZh: '✨ 專精猛攻追擊',
+    nameEn: '✨ Pure Predator Follow-Up',
+    speciesZh: '長鬃劍齒豹',
+    speciesEn: 'Long-Mane Saber Cat',
+    passiveZh: '攻系主動技威力 +25%、冷卻縮短 12%',
+    passiveEn: '+25% Offense active power & -12% cooldown',
+    activeZh: '施放主招時額外觸發 5 秒狩獵亢奮，並對半徑 155px 敵人追加必暴猛攻追擊',
+    activeEn: 'Adds 5s Hunt Buff + guaranteed-crit 155px predator follow-up blast on cast',
+  },
+  defense: {
+    nameZh: '✨ 玄岩護盾震波',
+    nameEn: '✨ Obsidian Shield Quake',
+    speciesZh: '玄岩巨穿山甲',
+    speciesEn: 'Obsidian Giant Pangolin',
+    passiveZh: '防系主動技威力 +25%、冷卻縮短 12%',
+    passiveEn: '+25% Defense active power & -12% cooldown',
+    activeZh: '施放主招時額外獲得 25% 最大血量護盾，並釋放半徑 190px 巨額防禦震波擊退敵人',
+    activeEn: 'Grants bonus 25% MaxHP shield + 190px defense-scaled shockwave knockback on cast',
+  },
+  agility: {
+    nameZh: '✨ 四翼升空・追蹤風刃',
+    nameEn: '✨ Four-Wing Lift & Homing Blades',
+    speciesZh: '四翼冠飛鼯',
+    speciesEn: 'Four-Wing Canopy Glider',
+    passiveZh: '閃避率提升至 32%、敏系主動技威力 +25%、冷卻縮短 12%',
+    passiveEn: '32% evasion, +25% Agility active power & -12% cooldown',
+    activeZh: '施放主招時立即振翼升空 3 秒、觸發 4 秒動能狂潮，並朝前方齊射 4 道穿透追蹤風刃',
+    activeEn: 'Launches 3s flight + 4s Kinetic Surge and fires 4 piercing homing wind-blades on cast',
+  },
+  forest: {
+    nameZh: '✨ 古樹共生',
+    nameEn: '✨ Living-Canopy Symbiosis',
+    speciesZh: '共生古樹鹿',
+    speciesEn: 'Living-Canopy Stag',
+    passiveZh: '常駐森靈護衛上限 +1、森系主動技威力 +25%、冷卻縮短 12%',
+    passiveEn: '+1 permanent Forest ally cap, +25% Forest active power & -12% cooldown',
+    activeZh: '施放主招時額外回復 16% 血量、催眠半徑 190px 野怪 3.5 秒、喚出 2 隻菁英精靈並席捲經驗球',
+    activeEn: 'Heals 16% MaxHP, lulls foes within 190px for 3.5s, summons 2 elite spirits & sweeps XP',
+  },
+};
+
+const FUSION_GUIDE: Record<
+  keyof typeof HYBRID_SPECIES_CATALOG,
+  {
+    pairZh: string;
+    pairEn: string;
+    spriteKey: SpriteKey;
+    descZh: string;
+    descEn: string;
+  }
+> = {
+  'heavy-beetle': {
+    pairZh: '攻 + 防',
+    pairEn: 'Offense + Defense',
+    spriteKey: 'scale_lynx',
+    descZh: '張開 4.2 秒反傷堡壘與 45% 最大血量護盾，並釋放以攻擊力＋最大血量計算的超廣域震地裂甲衝擊與破甲',
+    descEn: 'Grants 4.2s Thorn Fortress + 45% MaxHP shield and unleashes a massive ATK+HP seismic slam',
+  },
+  'mantis-raid': {
+    pairZh: '攻 + 敏',
+    pairEn: 'Offense + Agility',
+    spriteKey: 'wing_lynx',
+    descZh: '高速長距突進斬擊並進入 3.8 秒極速連擊狀態，附帶無敵幀與高移速加成的緋刃收割',
+    descEn: 'Long high-speed invulnerable dash-slash entering 3.8s Mirage Frenzy scaled by move speed',
+  },
+  'thorn-symbiosis': {
+    pairZh: '防 + 森',
+    pairEn: 'Defense + Forest',
+    spriteKey: 'moss_pangolin',
+    descZh: '立即回復 35% 血量、獲 30% 護盾與 3.8 秒堡壘，將半徑 240px 內最多 4 隻野怪馴服為菁英精靈（保底 2 隻）並席捲經驗球',
+    descEn: 'Heals 35% HP, grants 30% shield & 3.8s Fortress, tames up to 4 foes (min 2 elite spirits) & sweeps XP',
+  },
+  'phantom-swarm': {
+    pairZh: '敏 + 森',
+    pairEn: 'Agility + Forest',
+    spriteKey: 'leaf_stag',
+    descZh: '進入 3.5 秒潛行並留下假分身、放射 14 道穿透追蹤毒針，同時收編最多 3 隻野怪（保底 3 隻精靈）並席捲周圍經驗球',
+    descEn: '3.5s stealth + decoy, fires 14 piercing homing needles, tames up to 3 foes (min 3 spirits) & sweeps XP',
+  },
+};
+
+const LINEAGE_SPRITES: Record<
+  'stag-crab' | 'armored-beetle' | 'swift-mantis' | 'forest-spirit',
+  { young: SpriteKey; pure: SpriteKey }
+> = {
+  'stag-crab': { young: 'young_lynx', pure: 'pure_lynx' },
+  'armored-beetle': { young: 'young_pangolin', pure: 'pure_pangolin' },
+  'swift-mantis': { young: 'young_glider', pure: 'pure_glider' },
+  'forest-spirit': { young: 'young_stag', pure: 'pure_stag' },
+};
+
+function renderGuidePathProgressionHtml(isZh: boolean): string {
+  const paths: EvoPath[] = ['offense', 'defense', 'agility', 'forest'];
+  const pathBlocks = paths
+    .map((path) => {
+      const color = PATH_COLORS[path];
+      const meta = PATH_META[path];
+      const pure = PURE_MASTERY_GUIDE[path];
+      const statsHtml = PATH_STATS[path]
+        .map((statId) => {
+          const sm = STAT_META[statId];
+          const cardId = `stat-${statId}`;
+          const artUrl = getCardArtUrl(cardId);
+          const thumb = artUrl
+            ? `<img class="evo-mini-thumb ${isFullSceneCardArt(cardId) ? 'full-scene' : ''}" src="${artUrl}" alt="" />`
+            : '';
+          return `
+            <div class="guide-stat-item">
+              <span class="guide-stat-left">${thumb}${isZh ? sm.zh : sm.en}</span>
+              <span class="guide-stat-tiers">
+                <strong>15pt</strong> ${isZh ? sm.t15Zh : sm.t15En} · <strong>30pt</strong> ${isZh ? sm.t30Zh : sm.t30En}
+              </span>
+            </div>
+          `;
+        })
+        .join('');
+
+      return `
+        <div class="guide-path-block" style="border-color:${color}66;">
+          <div class="guide-path-head">
+            <span style="color:${color};">${isZh ? meta.zh : meta.en}</span>
+            <span class="guide-path-tag">${isZh ? meta.affinityZh : meta.affinityEn}</span>
+          </div>
+          <div class="guide-stat-list">${statsHtml}</div>
+          <div class="guide-species-sub" style="margin-top:5px;color:#fef08a;">
+            ${isZh ? `40pt 純血專精（≥70%）：${pure.passiveZh}` : `40pt Pure Mastery (≥70%): ${pure.passiveEn}`}
+          </div>
+        </div>
+      `;
     })
     .join('');
 
-  const hybridItemsHtml = Object.values(HYBRID_SPECIES_CATALOG)
-    .map(
-      (hyb) =>
-        `<li><strong style="color:${hyb.palette.primary};">${isZh ? hyb.speciesZh : hyb.speciesEn}</strong>：${isZh ? hyb.silhouetteZh : hyb.silhouetteEn}</li>`,
-    )
+  return `
+    <div class="guide-stage-flow">
+      <span class="guide-stage-chip">${isZh ? '0pt 原初幼體' : '0pt Proto'}</span>
+      <span class="guide-stage-chip">${isZh ? '10pt 路線定型' : '10pt Morph'}</span>
+      <span class="guide-stage-chip">${isZh ? '15pt 器官覺醒' : '15pt Awaken'}</span>
+      <span class="guide-stage-chip">${isZh ? '30pt APEX 成熟' : '30pt APEX'}</span>
+      <span class="guide-stage-chip">${isZh ? '40pt 純血專精 / 雙系融合' : '40pt Pure / Hybrid'}</span>
+    </div>
+    <p>${
+      isZh
+        ? '每選 1 張核心卡 <strong>+5 點</strong>（1:30 基因躍遷箱 <strong>+10 點</strong>）。主線 ≥ 15 且相容副線 ≥ 10 開啟<strong>雙系共鳴</strong>（獲副主動技）；達 40 總點時，主線佔比 <strong>≥ 70% → 純血專精</strong>，<strong>&lt; 70% → 雙路線融合亞種</strong>（互斥：攻✕森、防✕敏；可融合：攻+防、攻+敏、防+森、敏+森）。'
+        : 'Each core stat card grants <strong>+5 pts</strong> (1:30 Gene Leap Chest <strong>+10 pts</strong>). Primary ≥15 + compatible Secondary ≥10 unlocks <strong>Synergy</strong> (Secondary Active). At 40 total pts: <strong>≥70% primary share → Pure Mastery</strong>; <strong>&lt;70% → Dual-Path Hybrid</strong> (Mutually exclusive: Off✕For, Def✕Agi; Compatible: Off+Def, Off+Agi, Def+For, Agi+For).'
+    }</p>
+    <div class="guide-path-grid">${pathBlocks}</div>
+  `;
+}
+
+function renderGuideSpeciesGalleryHtml(isZh: boolean): string {
+  const protoSpec = SPECIES_CATALOG.proto;
+  const protoCard = `
+    <div class="guide-species-card" style="border-color:${protoSpec.palette.primary}66;">
+      <div class="guide-species-top">
+        <div class="guide-sprite-pair">
+          <img class="guide-sprite-img" src="${SPRITE_MANIFEST.proto.url}" alt="${isZh ? protoSpec.speciesZh : protoSpec.speciesEn}" />
+        </div>
+        <div>
+          <div class="guide-species-title" style="color:${protoSpec.palette.primary};">${isZh ? `${protoSpec.speciesZh}（0–9pt 開局形態）` : `${protoSpec.speciesEn} (0–9pt Starter)`}</div>
+          <div class="guide-species-sub">${isZh ? protoSpec.silhouetteZh : protoSpec.silhouetteEn}</div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const lineageCards = (['stag-crab', 'armored-beetle', 'swift-mantis', 'forest-spirit'] as const)
+    .map((form) => {
+      const sp = SPECIES_CATALOG[form];
+      const sprites = LINEAGE_SPRITES[form];
+      const stageItems = sp.stages
+        .map((st) => {
+          const badge = st.requiresPureMastery
+            ? isZh
+              ? '40pt 純血專精'
+              : '40pt Pure'
+            : `${st.minPoints}pt`;
+          return `<li><strong>${badge} ${isZh ? st.nameZh : st.nameEn}</strong>：${isZh ? st.visualCueZh : st.visualCueEn}</li>`;
+        })
+        .join('');
+
+      return `
+        <div class="guide-species-card" style="border-color:${sp.palette.primary}66;">
+          <div class="guide-species-top">
+            <div class="guide-sprite-pair">
+              <img class="guide-sprite-img" src="${SPRITE_MANIFEST[sprites.young].url}" alt="" />
+              <span class="guide-sprite-arrow">→</span>
+              <img class="guide-sprite-img" src="${SPRITE_MANIFEST[sprites.pure].url}" alt="" />
+            </div>
+            <div>
+              <div class="guide-species-title" style="color:${sp.palette.primary};">${isZh ? `${sp.speciesZh}（${sp.archetypeZh}）` : `${sp.speciesEn} (${sp.archetypeEn})`}</div>
+              <div class="guide-species-sub">${isZh ? sp.silhouetteZh : sp.silhouetteEn}</div>
+            </div>
+          </div>
+          <ul class="guide-stage-list">${stageItems}</ul>
+        </div>
+      `;
+    })
+    .join('');
+
+  const hybridCards = (
+    ['heavy-beetle', 'mantis-raid', 'thorn-symbiosis', 'phantom-swarm'] as const
+  )
+    .map((synId) => {
+      const hyb = HYBRID_SPECIES_CATALOG[synId];
+      const fg = FUSION_GUIDE[synId];
+      return `
+        <div class="guide-species-card" style="border-color:${hyb.palette.primary}66;">
+          <div class="guide-species-top">
+            <div class="guide-sprite-pair">
+              <img class="guide-sprite-img" src="${SPRITE_MANIFEST[fg.spriteKey].url}" alt="${isZh ? hyb.speciesZh : hyb.speciesEn}" />
+            </div>
+            <div>
+              <div class="guide-species-title" style="color:${hyb.palette.primary};">✦ ${isZh ? hyb.speciesZh : hyb.speciesEn} <span class="guide-path-tag">${isZh ? fg.pairZh : fg.pairEn}</span></div>
+              <div class="guide-species-sub">${isZh ? hyb.silhouetteZh : hyb.silhouetteEn}</div>
+            </div>
+          </div>
+        </div>
+      `;
+    })
     .join('');
 
   const envOrganHtml = ENV_ORGAN_VISUALS.map(
-    (org) => `<strong>${isZh ? org.nameZh : org.nameEn}</strong>（${isZh ? org.visualCueZh : org.visualCueEn}）`,
-  ).join(' · ');
+    (org) => `<li><strong>${isZh ? org.nameZh : org.nameEn}</strong>：${isZh ? org.visualCueZh : org.visualCueEn}</li>`,
+  ).join('');
+
+  return `
+    <div class="guide-species-list">
+      ${protoCard}
+      ${lineageCards}
+    </div>
+    <p style="margin-top:8px;"><strong>${isZh ? '40 點雙路線融合亞種（主線佔比 &lt; 70%）' : '40pt Dual-Path Hybrid Subspecies (&lt;70% primary share)'}</strong>：</p>
+    <div class="guide-species-list">${hybridCards}</div>
+    <p style="margin-top:8px;"><strong>${isZh ? '可疊加環境器官外觀（全物種通用）' : 'Stackable Environmental Organs (All Species)'}</strong>：</p>
+    <ul>${envOrganHtml}</ul>
+  `;
+}
+
+function renderGuideSkillsCatalogHtml(isZh: boolean): string {
+  const paths: EvoPath[] = ['offense', 'defense', 'agility', 'forest'];
+  const coreSkillBlocks = paths
+    .map((path) => {
+      const color = PATH_COLORS[path];
+      const meta = PATH_META[path];
+      const pure = PURE_MASTERY_GUIDE[path];
+      const rows = PATH_STATS[path]
+        .map((statId) => {
+          const sk = SKILL_LABEL[statId];
+          const sm = STAT_META[statId];
+          return `
+            <div class="guide-skill-row" style="border-left-color:${color};">
+              <div class="guide-skill-name">
+                <span>${isZh ? sk.zh : sk.en}</span>
+                <span class="guide-skill-stat">${isZh ? `對應：${sm.zh}` : `Stat: ${sm.en}`}</span>
+              </div>
+              <div class="guide-skill-desc">${isZh ? sk.descZh : sk.descEn}</div>
+            </div>
+          `;
+        })
+        .join('');
+
+      return `
+        <div class="guide-path-block" style="border-color:${color}55;">
+          <div class="guide-path-head">
+            <span style="color:${color};">${isZh ? meta.zh : meta.en}</span>
+            <span class="guide-path-tag">${isZh ? '3 種器官主動技' : '3 Organ Actives'}</span>
+          </div>
+          <div class="guide-skill-list">
+            ${rows}
+            <div class="guide-skill-row" style="border-left-color:#fde047;background:rgba(42,34,12,0.45);">
+              <div class="guide-skill-name">
+                <span>${isZh ? pure.nameZh : pure.nameEn}</span>
+                <span class="guide-skill-stat">${isZh ? `40pt 純血專精·${pure.speciesZh}` : `40pt Pure · ${pure.speciesEn}`}</span>
+              </div>
+              <div class="guide-skill-desc">${isZh ? pure.activeZh : pure.activeEn}</div>
+            </div>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  const fusionRows = (
+    ['heavy-beetle', 'mantis-raid', 'thorn-symbiosis', 'phantom-swarm'] as const
+  )
+    .map((synId) => {
+      const fl = FUSION_LABEL[synId];
+      const hyb = HYBRID_SPECIES_CATALOG[synId];
+      const fg = FUSION_GUIDE[synId];
+      return `
+        <div class="guide-skill-row" style="border-left-color:${hyb.palette.primary};">
+          <div class="guide-skill-name">
+            <span style="color:${hyb.palette.primary};">✦ ${isZh ? fl.zh : fl.en}</span>
+            <span class="guide-skill-stat">${isZh ? `${fg.pairZh} · ${hyb.speciesZh}` : `${fg.pairEn} · ${hyb.speciesEn}`}</span>
+          </div>
+          <div class="guide-skill-desc">${isZh ? fg.descZh : fg.descEn}</div>
+        </div>
+      `;
+    })
+    .join('');
+
+  return `
+    <p>${
+      isZh
+        ? '<strong>招式裝備規則</strong>：主主動技由<strong>主路線中點數最高的單項屬性</strong>決定（該路線達 30 點自動升格為 <strong>★ APEX</strong>）；開啟雙系共鳴後可獲得<strong>副主動技</strong>；進化為 <strong>40pt 雙路線融合亞種</strong>時，主招改為融合專屬必殺技，副招保留數值較高路線的器官技！'
+        : '<strong>Skill Slot Rules</strong>: Your Primary Active is determined by the <strong>highest-point stat in your primary path</strong> (upgrades to <strong>★ APEX</strong> at 30 path pts). Unlocking Synergy adds a <strong>Secondary Active</strong>; evolving into a <strong>40pt Dual-Path Hybrid</strong> replaces Primary with the Fusion Exclusive Skill while keeping the higher-point path’s organ skill as Secondary!'
+    }</p>
+    <div class="guide-path-grid">${coreSkillBlocks}</div>
+    <p style="margin-top:8px;"><strong>${isZh ? '40pt 雙路線融合專屬必殺技（4 種）' : '40pt Dual-Path Fusion Exclusive Skills (4)'}</strong>：</p>
+    <div class="guide-skill-list">${fusionRows}</div>
+  `;
+}
+
+export function renderForestKingGuideHtml(locale: HubLocale): string {
+  const isZh = locale === 'zh-TW';
+  const pathProgressionHtml = renderGuidePathProgressionHtml(isZh);
+  const speciesGalleryHtml = renderGuideSpeciesGalleryHtml(isZh);
+  const skillsCatalogHtml = renderGuideSkillsCatalogHtml(isZh);
 
   if (locale === 'en') {
     return `
       <div class="card card-nature guide-card">
         <div class="title-block">
           <h2 class="crab-title" style="font-size:22px;">📖 Forest King — Game Guide</h2>
-          <p class="game-subtitle">Wilderness Survival · 4 Forest Beast Lineages · 15/30/40+ Tiers</p>
+          <p class="game-subtitle">Path Upgrades · Species Appearances · Complete Skills · Survival</p>
         </div>
 
         <div class="guide-scroll">
@@ -901,17 +1207,23 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
           </section>
 
           <section class="guide-sec">
-            <h3>2. Forest Field-Guide Species &amp; 40pt Branches</h3>
-            <ul>${speciesItemsHtml}</ul>
-            <p style="margin-top:6px;"><strong>40pt Dual-Path Hybrid Subspecies (&lt;70% primary share)</strong>:</p>
-            <ul>${hybridItemsHtml}</ul>
-            <p style="margin-top:6px;"><strong>Stackable Environmental Organs</strong>: ${envOrganHtml}</p>
+            <h3>2. Complete Path Upgrades &amp; 12 Organ Milestones</h3>
+            ${pathProgressionHtml}
           </section>
 
           <section class="guide-sec">
-            <h3>3. 40pt Pure Mastery, Harsh Wilderness &amp; Biome Breakthroughs</h3>
+            <h3>3. Species Appearances &amp; Evolution Gallery</h3>
+            ${speciesGalleryHtml}
+          </section>
+
+          <section class="guide-sec">
+            <h3>4. Complete Skills Encyclopedia (12 Core · 4 Pure · 4 Fusion)</h3>
+            ${skillsCatalogHtml}
+          </section>
+
+          <section class="guide-sec">
+            <h3>5. Harsh Wilderness, Climate &amp; Biome Breakthroughs</h3>
             <ul>
-              <li><strong>40pt Pure Mastery (≥70% Share) vs Dual-Path Hybrid</strong>: Reaching 40 total pts with ≥70% in one path evolves into <strong>Pure Mastery</strong>; below 70% on a compatible pair evolves into a <strong>Dual-Path Hybrid</strong> — its Primary Active becomes the <strong>Hybrid Exclusive Skill</strong>, while its Secondary Active retains the <strong>higher-point path's organ skill</strong>!</li>
               <li><strong>Intense Climate &amp; 100pt Mastery</strong>: Frequent Cold/Heat &amp; Extreme storms (0.8s heat stun, strong cold slow, % MaxHP drain until 75 Fur/Sweat) plus dense <strong>Thorn &amp; Rock</strong> patches (negated at 20 Def). Surviving a storm naturally builds <strong>+5 Cold/Heat Adapt</strong> (up to 75); reaching <strong>100 Fur</strong> grants +14% SPD &amp; +20% Shield in Cold, while <strong>100 Sweat</strong> grants +18% ASPD &amp; +50% Regen in Heat! <strong>Wild beasts also suffer Cold slow, Heat stun, Extreme drain, Hunter shots, Bear Traps &amp; Lightning — and drop XP gems when slain by nature!</strong></li>
               <li><strong>Forest Food Chain &amp; Pacifist Stance</strong>: Wild carnivores actively hunt both you and nearby <strong>Herbivores (Forest Rabbit &amp; Moss Tortoise)</strong> — leaving XP gems behind! Predators heal when hunting herbivores; Stealth/Bush concealment suppresses accidental auto-attacks, and Forest/High-Friendship builds automatically spare herbivores &amp; sleeping beasts (plus heal peacefully near herds).</li>
               <li><strong>Irregular Forest Landmarks (Bushes, Great Trees &amp; Caves)</strong>: <strong>Keen Nose (≥25)</strong> reveals low-stat hazard alerts (🐝/🦅/🐾) before you step in!
@@ -926,10 +1238,10 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
           </section>
 
           <section class="guide-sec">
-            <h3>4. 1:30 Gene Chest &amp; Multi-Path 3/6/9-Min Bosses</h3>
+            <h3>6. 1:30 Gene Chest &amp; Multi-Path 3/6/9-Min Bosses</h3>
             <ul>
               <li><strong>Great Trees &amp; Owl</strong>: Pass through fresh Great Trees to fly (Wings); catch Owls for Full-Map Magnet (Agility raises capture chance).</li>
-              <li><strong>1:30 Elite Venom Beetle &amp; 3/6/9-Min Bosses</strong>: Drops Gene Leap Chest (+10 pts). Clear each Boss (including the 9:00 Elder Canopy Tyrant) via <strong>Combat</strong>, <strong>Surviving 60s</strong> (Endurance / Sky-Ghost), or <strong>Forest Peaceful Calming</strong> (Forest ≥ 15 with ≥2–3 allies) to unlock Endless Overdrive &amp; your Ecological Survival Title!</li>
+              <li><strong>1:30 Elite Venom Beetle &amp; 3/6/9-Min Bosses</strong>: Defeat or peacefully soothe (Forest ≥ 10, 3s) the 1:30 Elite for the Gene Leap Chest (+10 pts). Clear each Boss (including the 9:00 Elder Canopy Tyrant) via <strong>Combat</strong>, <strong>Surviving 60s</strong> (Endurance / Sky-Ghost), or <strong>Forest Peaceful Calming</strong> (Forest ≥ 20 with allies, or pure Stealth/Regen Forest ≥ 25) to unlock Endless Overdrive &amp; your path-authentic Survival Title!</li>
             </ul>
           </section>
         </div>
@@ -943,7 +1255,7 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
     <div class="card card-nature guide-card">
       <div class="title-block">
         <h2 class="crab-title" style="font-size:22px;">📖 森林之王・遊戲說明書</h2>
-        <p class="game-subtitle">荒野環境生存・四大行為驅動演化・純血專精與物種融合</p>
+        <p class="game-subtitle">路線升級・物種外觀圖鑑・招式大全・荒野生存</p>
       </div>
 
       <div class="guide-scroll">
@@ -953,21 +1265,28 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
           <ul>
             <li><strong style="color:#e05a47;">攻・以戰養戰</strong>：對敵人造成傷害與擊殺即可直接轉化經驗，並疊加「狩獵亢奮」連擊（提升攻傷與攻速）。</li>
             <li><strong style="color:#d99b26;">防・以傷鍛甲</strong>：承受攻擊（以減傷／護盾前的原始傷害計算）、棘刺反傷與接觸<strong>荊棘／岩石</strong>地形皆獲鍛甲經驗；承傷蓄滿自動釋放「重甲反震波」，防達 20 完全免疫地形傷害。</li>
-            <li><strong style="color:#2aa198;">敏・疾行與閃避擦彈</strong>：有效移動里程（飛空滑翔再加成）、閃避成功與高速擦過敵人／彈幕皆獲動能經驗；蓄滿自動發射追蹤「動能風刃」，高敏並大幅提升<strong>貓頭鷹捕獲率</strong>。</li>
-            <li><strong style="color:#5da649;">森・覓食、樹叢避敵、催眠馴服與協助採集</strong>：採集四階食物（<strong>漿果 0+ → 香菇 10+ → 水果 20+ → 堅果 30+</strong>）、<strong>躲在樹叢中避開附近敵人</strong>、以及和平收編皆可獲森經驗！森路線主動招會席捲周圍經驗球，且<strong>假分身、召喚精靈與降伏的野獸都會主動協助採集經驗值</strong>。</li>
+            <li><strong style="color:#2aa198;">敏・疾行與閃避擦彈</strong>：有效移動里程（飛空滑翔再加成）、閃避成功、飛空閃避與高速擦過敵人／彈幕皆獲動能經驗；蓄滿自動發射追蹤「動能風刃」，高敏並大幅提升<strong>貓頭鷹捕獲率</strong>。</li>
+            <li><strong style="color:#5da649;">森・覓食、樹叢避敵、催眠馴服與協助採集</strong>：採集四階食物（<strong>漿果 0+ → 香菇 10+ → 水果 20+ → 堅果 30+</strong>）、<strong>躲在樹叢中避開附近敵人</strong>、以及和平收編皆可獲森經驗！森路線主動招會席捲周圍經驗球，且<strong>假分身、召喚精靈與降伏的野獸都會主動協助採集經驗值</strong>（並以催眠與遮蔽視野干擾追兵）。</li>
           </ul>
         </section>
 
         <section class="guide-sec">
-          <h3>二、森林生態進化物種圖鑑</h3>
-          <ul>${speciesItemsHtml}</ul>
-          <p style="margin-top:6px;"><strong>40 點雙路線融合亞種（主線佔比 &lt; 70%）</strong>：</p>
-          <ul>${hybridItemsHtml}</ul>
-          <p style="margin-top:6px;"><strong>可疊加環境器官外觀</strong>：${envOrganHtml}</p>
+          <h3>二、完整路線升級與 12 項器官覺醒門檻</h3>
+          ${pathProgressionHtml}
         </section>
 
         <section class="guide-sec">
-          <h3>三、高壓森林環境（氣候、生態鏈、雷擊、獵人）與多元突破</h3>
+          <h3>三、完整物種外觀圖鑑（含各階段特徵）</h3>
+          ${speciesGalleryHtml}
+        </section>
+
+        <section class="guide-sec">
+          <h3>四、完整招式大全（12 核心主動＋4 純血專精＋4 融合必殺）</h3>
+          ${skillsCatalogHtml}
+        </section>
+
+        <section class="guide-sec">
+          <h3>五、高壓森林環境（氣候、生態鏈、雷擊、獵人）與多元突破</h3>
           <ul>
             <li><strong>酷寒酷熱、自然馴化與 100 點氣候大師</strong>：氣溫變化更頻繁（15 秒前預兆，感知可再提前），熱浪中暑昏迷 0.8s、寒流大幅緩速，<strong>酷熱／極寒</strong>每秒依最大血量比例扣血（毛皮／汗腺達 75 免疫）。撐過氣候風暴會<strong>自然馴化 +5 耐冷／耐熱（上限 75）</strong>；抽滿 <strong>100 毛皮</strong>（寒區 +14% 移速／+20% 護盾）或 <strong>100 汗腺</strong>（熱區 +18% 攻速／+50% 回復）將化天災為主場！<strong>野怪與角色同樣會受冷熱緩速、中暑與極端扣血影響，死亡後同樣掉落經驗值！</strong></li>
             <li><strong>真實食物鏈與和平／掠食姿態</strong>：野生肉食動物會主動捕獵周圍的<strong>草食動物（林間野兔、苔背小龜）</strong>並掉落自然經驗球！掠食流擊殺草食動物可回血；<strong>隱身或藏身樹叢時會自動收爪不誤擊</strong>，且高森／高親和路線將自動饒恕草食動物與沉睡野獸（靠近草食群還能獲得平靜回血）。</li>
@@ -983,10 +1302,10 @@ export function renderForestKingGuideHtml(locale: HubLocale): string {
         </section>
 
         <section class="guide-sec">
-          <h3>四、1:30 菁英寶箱與多元通關首領戰</h3>
+          <h3>六、1:30 菁英寶箱與多元通關首領戰</h3>
           <ul>
-            <li><strong>1:30 菁英毒甲蟲</strong>：擊敗必掉<strong>基因躍遷箱</strong>（+10 點），迅速拉高單項門檻。</li>
-            <li><strong>多元過關 3/6/9 分鐘首領戰</strong>：面對 3:00 森海巨顎領主、6:00 毒霧棘皇蛛與 9:00 蒼穹古樹暴君，可自由選擇<strong>正面擊殺</strong>、<strong>極限存活撐過 60 秒（堅韌／天際脫逃）</strong>、或<strong>高森率領同伴和平安撫</strong>皆算成功通關，結算並將依生存方式頒發專屬<strong>荒野生態稱號</strong>！</li>
+            <li><strong>1:30 菁英毒甲蟲</strong>：擊敗或<strong>森路線（森 ≥ 10）貼近和平安撫 3 秒</strong>皆可獲得<strong>基因躍遷箱</strong>（+10 點），迅速拉高單項門檻。</li>
+            <li><strong>多元過關 3/6/9 分鐘首領戰</strong>：面對 3:00 森海巨顎領主、6:00 毒霧棘皇蛛與 9:00 蒼穹古樹暴君，可自由選擇<strong>正面擊殺</strong>、<strong>極限存活撐過 60 秒（堅韌／天際脫逃）</strong>、或<strong>森路線和平安撫（親和＋護衛或純隱匿／再生森 ≥ 25）</strong>皆算成功通關，結算並將依主路線與生存方式頒發專屬<strong>王者與荒野生態稱號</strong>！</li>
           </ul>
         </section>
       </div>

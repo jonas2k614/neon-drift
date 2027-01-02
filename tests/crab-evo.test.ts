@@ -1834,6 +1834,53 @@ describe('Forest King World & Game Guide', () => {
     expect(stealthForest.pathPoints.forest).toBe(25);
     expect(canPeacefullyCalmBoss(stealthForest, 0, 3)).toBe(true);
   });
+
+  it('renders complete path upgrades, species appearance gallery with HD sprites, and full 12+4+4 skills in the Game Guide', () => {
+    const zh = renderForestKingGuideHtml('zh-TW');
+    const en = renderForestKingGuideHtml('en');
+
+    // Path progression & 12 core stat milestones
+    for (const term of ['0pt 原初幼體', '10pt 路線定型', '15pt 器官覺醒', '30pt APEX 成熟', '強壯肌肉', '硬質鱗甲', '迅捷奔躍', '親和氣息']) {
+      expect(zh).toContain(term);
+    }
+    expect(en).toContain('Complete Path Upgrades &amp; 12 Organ Milestones');
+
+    // Species appearances with HD sprite images & stage cues + 4 hybrids
+    expect(zh).toContain('guide-sprite-img');
+    for (const species of ['幼山貓', '長鬃劍齒豹', '玄岩巨穿山甲', '四翼冠飛鼯', '共生古樹鹿', '鱗甲劍齒貓', '翼膜飛貓', '荊花苔甲獸', '葉翼角鹿']) {
+      expect(zh).toContain(species);
+    }
+    expect(en).toContain('Species Appearances &amp; Evolution Gallery');
+
+    // Complete 12 core active skills + 4 pure mastery + 4 fusion exclusive skills
+    for (const skill of [
+      '巨鉗裂地',
+      '血顎噬咬',
+      '狂爪連斬',
+      '岩甲震地',
+      '棘甲堡壘',
+      '琥珀晶盾',
+      '疾影閃襲',
+      '風翼升空',
+      '萬針齊射',
+      '幽影幻分',
+      '森靈呼喚',
+      '古木綻放',
+      '專精猛攻追擊',
+      '玄岩護盾震波',
+      '四翼升空・追蹤風刃',
+      '古樹共生',
+      '鱗甲裂地衝',
+      '翼爪疾風斬',
+      '荊花苔甲陣',
+      '葉翼花粉潮',
+    ]) {
+      expect(zh).toContain(skill);
+    }
+    expect(en).toContain('Complete Skills Encyclopedia (12 Core · 4 Pure · 4 Fusion)');
+    expect(en).toContain('Scale-Shell Slam');
+    expect(en).toContain('Leaf-Wing Pollen Gale');
+  });
 });
 
 
