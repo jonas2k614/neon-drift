@@ -16,6 +16,13 @@ import miteUrl from '../assets/sprites/mite.webp';
 import mossPangolinUrl from '../assets/sprites/moss_pangolin.webp';
 import mossTortoiseUrl from '../assets/sprites/moss-tortoise.webp';
 import owlUrl from '../assets/sprites/owl.webp';
+import propBerryUrl from '../assets/sprites/prop-berry.webp';
+import propBushUrl from '../assets/sprites/prop-bush.webp';
+import propCaveUrl from '../assets/sprites/prop-cave.webp';
+import propChestUrl from '../assets/sprites/prop-chest.webp';
+import propMushroomUrl from '../assets/sprites/prop-mushroom.webp';
+import propNutUrl from '../assets/sprites/prop-nut.webp';
+import propTreeCanopyUrl from '../assets/sprites/prop-tree-canopy.webp';
 import protoUrl from '../assets/sprites/proto.webp';
 import pureGliderUrl from '../assets/sprites/pure_glider.webp';
 import pureLynxUrl from '../assets/sprites/pure_lynx.webp';
@@ -54,7 +61,14 @@ export type SpriteKey =
   | 'owl'
   | 'forest-ally'
   | 'forest-rabbit'
-  | 'moss-tortoise';
+  | 'moss-tortoise'
+  | 'prop-cave'
+  | 'prop-bush'
+  | 'prop-tree-canopy'
+  | 'prop-chest'
+  | 'prop-berry'
+  | 'prop-mushroom'
+  | 'prop-nut';
 
 export interface SpriteMeta {
   url: string;
@@ -96,6 +110,15 @@ export const SPRITE_MANIFEST: Record<SpriteKey, SpriteMeta> = {
   'forest-ally': { url: forestAllyUrl, naturalFacing: 'right', scaleBoost: 1.28, yOffset: -0.04 },
   'forest-rabbit': { url: forestRabbitUrl, naturalFacing: 'right', scaleBoost: 1.18, yOffset: -0.04 },
   'moss-tortoise': { url: mossTortoiseUrl, naturalFacing: 'right', scaleBoost: 1.18, yOffset: 0.0 },
+
+  // HD Q-Pixel Landmarks, Chest & Foraging Foods
+  'prop-cave': { url: propCaveUrl, naturalFacing: 'right', scaleBoost: 1.0, yOffset: -0.04 },
+  'prop-bush': { url: propBushUrl, naturalFacing: 'right', scaleBoost: 1.0, yOffset: 0.0 },
+  'prop-tree-canopy': { url: propTreeCanopyUrl, naturalFacing: 'right', scaleBoost: 1.0, yOffset: 0.0 },
+  'prop-chest': { url: propChestUrl, naturalFacing: 'right', scaleBoost: 1.0, yOffset: 0.0 },
+  'prop-berry': { url: propBerryUrl, naturalFacing: 'right', scaleBoost: 1.0, yOffset: 0.0 },
+  'prop-mushroom': { url: propMushroomUrl, naturalFacing: 'right', scaleBoost: 1.0, yOffset: 0.0 },
+  'prop-nut': { url: propNutUrl, naturalFacing: 'right', scaleBoost: 1.0, yOffset: 0.0 },
 };
 
 export interface LoadedSprite {

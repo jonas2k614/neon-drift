@@ -164,6 +164,22 @@ export class EnvironmentRenderer {
       tctx.fill();
     }
 
+    // Crisp 32-bit pixel grass & soil texture flecks for unified HD-pixel grain
+    for (let i = 0; i < 64; i++) {
+      const gx = ((i * 53 + 17) % (TILE_SIZE - 8)) + 4;
+      const gy = ((i * 97 + 29) % (TILE_SIZE - 8)) + 4;
+      tctx.fillStyle =
+        i % 3 === 0
+          ? 'rgba(134, 210, 102, 0.34)'
+          : i % 3 === 1
+            ? 'rgba(38, 86, 44, 0.32)'
+            : 'rgba(182, 168, 104, 0.22)';
+      tctx.fillRect(gx, gy, i % 4 === 0 ? 4 : 3, 2);
+      if (i % 5 === 0) {
+        tctx.fillRect(gx + 2, gy - 2, 2, 2);
+      }
+    }
+
     this.groundTile = tile;
     return tile;
   }
@@ -244,14 +260,30 @@ export class EnvironmentRenderer {
       ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
       ctx.fill();
 
+      // Organic pixel snowdrift / volcanic ember clusters along biome transition rim
+      for (let i = 0; i < 22; i++) {
+        const a = (i * Math.PI * 2) / 22 + (isIce ? 0.12 : 0.27);
+        const distR = b.radius * (0.78 + ((i * 7) % 5) * 0.04);
+        const rx = Math.cos(a) * distR;
+        const ry = Math.sin(a) * distR;
+        const sz = 6 + (i % 3) * 4;
+        ctx.fillStyle = isIce
+          ? 'rgba(224, 242, 254, 0.42)'
+          : i % 2 === 0
+            ? 'rgba(251, 146, 60, 0.28)'
+            : 'rgba(67, 20, 7, 0.42)';
+        ctx.fillRect(rx - sz * 0.5, ry - sz * 0.35, sz, sz * 0.65);
+        ctx.fillRect(rx - sz * 0.25, ry - sz * 0.6, sz * 0.55, sz * 0.35);
+      }
+
       // Center sanctuary / gene shrine ring
       ctx.strokeStyle = b.geneCollected
-        ? 'rgba(148, 163, 184, 0.45)'
+        ? 'rgba(148, 163, 184, 0.38)'
         : isIce
-          ? `rgba(56, 189, 248, ${0.55 + pulse * 0.35})`
-          : `rgba(251, 146, 60, ${0.55 + pulse * 0.35})`;
-      ctx.lineWidth = 4;
-      ctx.setLineDash([12, 8]);
+          ? `rgba(125, 211, 252, ${0.4 + pulse * 0.28})`
+          : `rgba(251, 146, 60, ${0.4 + pulse * 0.28})`;
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([8, 7]);
       ctx.beginPath();
       ctx.arc(0, 0, 96, 0, Math.PI * 2);
       ctx.stroke();
@@ -408,49 +440,51 @@ export class EnvironmentRenderer {
       ctx.ellipse(0, 12, c.radius * 1.08, c.radius * 0.72, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Chunky Q-style mossy stone mound
-      ctx.fillStyle = '#576066';
-      ctx.strokeStyle = CHIBI_INK;
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.moveTo(-c.radius * 0.98, 12);
-      ctx.quadraticCurveTo(-c.radius * 0.95, -c.radius * 0.88, -c.radius * 0.15, -c.radius * 0.92);
-      ctx.quadraticCurveTo(c.radius * 0.85, -c.radius * 0.9, c.radius * 0.98, 12);
-      ctx.quadraticCurveTo(0, 18, -c.radius * 0.98, 12);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      const caveSprite = getLoadedSprite('prop-cave');
+      if (caveSprite) {
+        drawFittedSprite(ctx, caveSprite, c.radius * 2.15, false);
+      } else {
+        // Chunky Q-style mossy stone mound fallback
+        ctx.fillStyle = '#576066';
+        ctx.strokeStyle = CHIBI_INK;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(-c.radius * 0.98, 12);
+        ctx.quadraticCurveTo(-c.radius * 0.95, -c.radius * 0.88, -c.radius * 0.15, -c.radius * 0.92);
+        ctx.quadraticCurveTo(c.radius * 0.85, -c.radius * 0.9, c.radius * 0.98, 12);
+        ctx.quadraticCurveTo(0, 18, -c.radius * 0.98, 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
 
-      // Stone highlight ridge
-      ctx.fillStyle = '#737f86';
-      ctx.beginPath();
-      ctx.ellipse(-c.radius * 0.25, -c.radius * 0.44, c.radius * 0.42, c.radius * 0.2, -0.2, 0, Math.PI * 2);
-      ctx.fill();
+        ctx.fillStyle = '#737f86';
+        ctx.beginPath();
+        ctx.ellipse(-c.radius * 0.25, -c.radius * 0.44, c.radius * 0.42, c.radius * 0.2, -0.2, 0, Math.PI * 2);
+        ctx.fill();
 
-      // Mossy cap cushions on top of cavern rock
-      ctx.fillStyle = '#4d8b3e';
-      ctx.strokeStyle = CHIBI_INK;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.ellipse(-c.radius * 0.32, -c.radius * 0.68, c.radius * 0.32, c.radius * 0.16, -0.15, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.ellipse(c.radius * 0.24, -c.radius * 0.64, c.radius * 0.26, c.radius * 0.14, 0.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+        ctx.fillStyle = '#4d8b3e';
+        ctx.strokeStyle = CHIBI_INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(-c.radius * 0.32, -c.radius * 0.68, c.radius * 0.32, c.radius * 0.16, -0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(c.radius * 0.24, -c.radius * 0.64, c.radius * 0.26, c.radius * 0.14, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
 
-      // Deep shadowed cave archway mouth
-      ctx.fillStyle = '#181c20';
-      ctx.strokeStyle = CHIBI_INK;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(0, 9, c.radius * 0.56, Math.PI, Math.PI * 2);
-      ctx.lineTo(c.radius * 0.56, 13);
-      ctx.quadraticCurveTo(0, 17, -c.radius * 0.56, 13);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+        ctx.fillStyle = '#181c20';
+        ctx.strokeStyle = CHIBI_INK;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 9, c.radius * 0.56, Math.PI, Math.PI * 2);
+        ctx.lineTo(c.radius * 0.56, 13);
+        ctx.quadraticCurveTo(0, 17, -c.radius * 0.56, 13);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
 
       if (isSafe && c.dwellCooldown <= 0) {
         // Warm inviting sanctuary hearth glow for Defense >= 10
@@ -549,39 +583,41 @@ export class EnvironmentRenderer {
       ctx.ellipse(0, 7, b.radius * 1.04, b.radius * 0.84, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Base bush silhouette (puffy minimalist lobes)
-      ctx.fillStyle = '#2d6a3e';
-      ctx.strokeStyle = CHIBI_INK;
-      ctx.lineWidth = 2.2;
-      this.tracePuffyCircle(ctx, b.radius * 0.92, 6, 0.2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Inner brighter leaf cushion
-      ctx.fillStyle = playerInside ? '#4ba154' : '#3d8b47';
-      this.tracePuffyCircle(ctx, b.radius * 0.66, 5, 0.7);
-      ctx.fill();
-
-      // Clean cel-shaded highlight arc
-      ctx.fillStyle = 'rgba(190, 242, 100, 0.35)';
-      ctx.beginPath();
-      ctx.ellipse(-b.radius * 0.24, -b.radius * 0.26, b.radius * 0.28, b.radius * 0.16, -0.4, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Tiny cute wild berries so bushes read distinctly from tall trees
-      ctx.fillStyle = b.forageCooldown > 0 ? '#94a3b8' : '#fb7185';
-      ctx.strokeStyle = CHIBI_INK;
-      ctx.lineWidth = 1.2;
-      const berries = [
-        { x: -b.radius * 0.34, y: b.radius * 0.16, r: 3.0 },
-        { x: b.radius * 0.28, y: -b.radius * 0.14, r: 2.8 },
-        { x: b.radius * 0.12, y: b.radius * 0.3, r: 2.6 },
-      ];
-      for (const br of berries) {
-        ctx.beginPath();
-        ctx.arc(br.x, br.y, br.r, 0, Math.PI * 2);
+      const bushSprite = getLoadedSprite('prop-bush');
+      if (bushSprite) {
+        drawFittedSprite(ctx, bushSprite, b.radius * 2.08, false);
+      } else {
+        // Base bush silhouette fallback
+        ctx.fillStyle = '#2d6a3e';
+        ctx.strokeStyle = CHIBI_INK;
+        ctx.lineWidth = 2.2;
+        this.tracePuffyCircle(ctx, b.radius * 0.92, 6, 0.2);
         ctx.fill();
         ctx.stroke();
+
+        ctx.fillStyle = playerInside ? '#4ba154' : '#3d8b47';
+        this.tracePuffyCircle(ctx, b.radius * 0.66, 5, 0.7);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(190, 242, 100, 0.35)';
+        ctx.beginPath();
+        ctx.ellipse(-b.radius * 0.24, -b.radius * 0.26, b.radius * 0.28, b.radius * 0.16, -0.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = b.forageCooldown > 0 ? '#94a3b8' : '#fb7185';
+        ctx.strokeStyle = CHIBI_INK;
+        ctx.lineWidth = 1.2;
+        const berries = [
+          { x: -b.radius * 0.34, y: b.radius * 0.16, r: 3.0 },
+          { x: b.radius * 0.28, y: -b.radius * 0.14, r: 2.8 },
+          { x: b.radius * 0.12, y: b.radius * 0.3, r: 2.6 },
+        ];
+        for (const br of berries) {
+          ctx.beginPath();
+          ctx.arc(br.x, br.y, br.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
       }
 
       // Perception smell detection indicator if an untriggered ambush animal is inside
@@ -751,25 +787,28 @@ export class EnvironmentRenderer {
         ctx.fillText('👃🦅 獵鷹', 0, -canopyR - 6);
       }
 
-      // Outer deep pine-green canopy puff
-      ctx.fillStyle = onXpCd ? '#2d5a3b' : '#1e5732';
-      ctx.strokeStyle = CHIBI_INK;
-      ctx.lineWidth = 2.6;
-      this.tracePuffyCircle(ctx, canopyR, 7, 0.3);
-      ctx.fill();
-      ctx.stroke();
+      const canopySprite = getLoadedSprite('prop-tree-canopy');
+      if (canopySprite) {
+        drawFittedSprite(ctx, canopySprite, canopyR * 2.25, false);
+      } else {
+        // Outer deep pine-green canopy puff fallback
+        ctx.fillStyle = onXpCd ? '#2d5a3b' : '#1e5732';
+        ctx.strokeStyle = CHIBI_INK;
+        ctx.lineWidth = 2.6;
+        this.tracePuffyCircle(ctx, canopyR, 7, 0.3);
+        ctx.fill();
+        ctx.stroke();
 
-      // Mid vibrant green crown
-      ctx.fillStyle = onXpCd ? '#3e784f' : '#2f7f42';
-      ctx.beginPath();
-      ctx.arc(-2, -4, canopyR * 0.76, 0, Math.PI * 2);
-      ctx.fill();
+        ctx.fillStyle = onXpCd ? '#3e784f' : '#2f7f42';
+        ctx.beginPath();
+        ctx.arc(-2, -4, canopyR * 0.76, 0, Math.PI * 2);
+        ctx.fill();
 
-      // Top-left sunlit highlight puff
-      ctx.fillStyle = onXpCd ? '#61996c' : '#5bb353';
-      ctx.beginPath();
-      ctx.ellipse(-canopyR * 0.26, -canopyR * 0.3, canopyR * 0.34, canopyR * 0.24, -0.35, 0, Math.PI * 2);
-      ctx.fill();
+        ctx.fillStyle = onXpCd ? '#61996c' : '#5bb353';
+        ctx.beginPath();
+        ctx.ellipse(-canopyR * 0.26, -canopyR * 0.3, canopyR * 0.34, canopyR * 0.24, -0.35, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       // Subtle 30s XP cooldown timer badge on canopy
       if (onXpCd && canFly) {
@@ -832,88 +871,98 @@ export class EnvironmentRenderer {
     }
 
     ctx.translate(0, bob);
-    ctx.strokeStyle = CHIBI_INK;
-    ctx.lineWidth = 2;
+    const foodSpriteKey =
+      f.kind === 'berry'
+        ? 'prop-berry'
+        : f.kind === 'mushroom'
+          ? 'prop-mushroom'
+          : f.kind === 'nut'
+            ? 'prop-nut'
+            : null;
+    const foodSprite = foodSpriteKey ? getLoadedSprite(foodSpriteKey) : null;
+    if (foodSprite) {
+      drawFittedSprite(ctx, foodSprite, 28, false);
+    } else {
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 2;
 
-    if (f.kind === 'berry') {
-      // Cute 3-berry crimson cluster (Forest 0+)
-      const pts = [
-        { x: -4.5, y: 2, r: 5.2 },
-        { x: 4.5, y: 2, r: 5.2 },
-        { x: 0, y: -3.5, r: 5.5 },
-      ];
-      ctx.fillStyle = '#e11d48';
-      for (const p of pts) {
+      if (f.kind === 'berry') {
+        const pts = [
+          { x: -4.5, y: 2, r: 5.2 },
+          { x: 4.5, y: 2, r: 5.2 },
+          { x: 0, y: -3.5, r: 5.5 },
+        ];
+        ctx.fillStyle = '#e11d48';
+        for (const p of pts) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#84cc16';
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.ellipse(3, -9.5, 4.5, 2.4, -0.4, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+      } else if (f.kind === 'mushroom') {
+        ctx.fillStyle = '#fef3c7';
+        ctx.beginPath();
+        ctx.roundRect(-4.5, -1, 9, 10, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#a855f7';
+        ctx.beginPath();
+        ctx.ellipse(0, -3, 11.5, 7.5, 0, Math.PI, Math.PI * 2);
+        ctx.quadraticCurveTo(11.5, 2, 0, 1);
+        ctx.quadraticCurveTo(-11.5, 2, -11.5, -3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#f3e8ff';
+        ctx.beginPath();
+        ctx.arc(-4.5, -5, 2.2, 0, Math.PI * 2);
+        ctx.arc(3.5, -6, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (f.kind === 'fruit') {
+        // Glossy golden forest fruit (Forest 20+)
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.ellipse(-3.5, -3.5, 3.2, 2.1, -0.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#4ade80';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.ellipse(3.8, -11, 5.5, 2.8, -0.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#b45309';
+        ctx.beginPath();
+        ctx.ellipse(0, 2, 8.5, 9.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#78350f';
+        ctx.beginPath();
+        ctx.ellipse(0, -4.5, 10.5, 5.5, 0, Math.PI, Math.PI * 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.ellipse(-3, 2, 2.2, 3.5, -0.2, 0, Math.PI * 2);
+        ctx.fill();
       }
-      ctx.fillStyle = '#84cc16';
-      ctx.beginPath();
-      ctx.ellipse(3, -9.5, 4.5, 2.4, -0.4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else if (f.kind === 'mushroom') {
-      // Chunky Q-style forest mushroom (Forest 10+)
-      ctx.fillStyle = '#fef3c7';
-      ctx.beginPath();
-      ctx.roundRect(-4.5, -1, 9, 10, 3);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#a855f7';
-      ctx.beginPath();
-      ctx.ellipse(0, -3, 11.5, 7.5, 0, Math.PI, Math.PI * 2);
-      ctx.quadraticCurveTo(11.5, 2, 0, 1);
-      ctx.quadraticCurveTo(-11.5, 2, -11.5, -3);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#f3e8ff';
-      ctx.beginPath();
-      ctx.arc(-4.5, -5, 2.2, 0, Math.PI * 2);
-      ctx.arc(3.5, -6, 1.8, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (f.kind === 'fruit') {
-      // Glossy golden forest fruit (Forest 20+)
-      ctx.fillStyle = '#f59e0b';
-      ctx.beginPath();
-      ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.ellipse(-3.5, -3.5, 3.2, 2.1, -0.5, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#4ade80';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.ellipse(3.8, -11, 5.5, 2.8, -0.45, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else {
-      // Ancient Tree Nut / Acorn (Forest 30+)
-      ctx.fillStyle = '#b45309';
-      ctx.beginPath();
-      ctx.ellipse(0, 2, 8.5, 9.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#78350f';
-      ctx.beginPath();
-      ctx.ellipse(0, -4.5, 10.5, 5.5, 0, Math.PI, Math.PI * 2);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#fde68a';
-      ctx.beginPath();
-      ctx.ellipse(-3, 2, 2.2, 3.5, -0.2, 0, Math.PI * 2);
-      ctx.fill();
     }
 
     if (!unlocked) {
@@ -989,30 +1038,33 @@ export class EnvironmentRenderer {
 
     ctx.scale(scale, scale);
 
-    // Chunky cartoon wooden chest
-    ctx.fillStyle = '#b45309';
-    ctx.strokeStyle = CHIBI_INK;
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.roundRect(-15, -12, 30, 23, 6);
-    ctx.fill();
-    ctx.stroke();
+    const chestSprite = getLoadedSprite('prop-chest');
+    if (chestSprite) {
+      drawFittedSprite(ctx, chestSprite, 42, false);
+    } else {
+      // Chunky cartoon wooden chest fallback
+      ctx.fillStyle = '#b45309';
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.roundRect(-15, -12, 30, 23, 6);
+      ctx.fill();
+      ctx.stroke();
 
-    // Lighter lid top
-    ctx.fillStyle = '#d97706';
-    ctx.beginPath();
-    ctx.roundRect(-14, -11, 28, 9, [5, 5, 1, 1]);
-    ctx.fill();
+      ctx.fillStyle = '#d97706';
+      ctx.beginPath();
+      ctx.roundRect(-14, -11, 28, 9, [5, 5, 1, 1]);
+      ctx.fill();
 
-    // Golden trim band & lock
-    ctx.fillStyle = '#fde047';
-    ctx.fillRect(-14, -3, 28, 4);
-    ctx.strokeStyle = CHIBI_INK;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.roundRect(-4, -5, 8, 9, 2.5);
-    ctx.fill();
-    ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(-14, -3, 28, 4);
+      ctx.strokeStyle = CHIBI_INK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(-4, -5, 8, 9, 2.5);
+      ctx.fill();
+      ctx.stroke();
+    }
 
     ctx.restore();
   }

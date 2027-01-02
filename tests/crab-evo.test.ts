@@ -1186,7 +1186,7 @@ describe('Forest King World & Game Guide', () => {
 
     // All 26 HD WebP sprites registered with explicit naturalFacing and non-empty URLs
     const keys = Object.keys(SPRITE_MANIFEST) as Array<keyof typeof SPRITE_MANIFEST>;
-    expect(keys).toHaveLength(26);
+    expect(keys).toHaveLength(33);
     for (const k of keys) {
       expect(SPRITE_MANIFEST[k].url).toBeTruthy();
       expect(['left', 'right']).toContain(SPRITE_MANIFEST[k].naturalFacing);
