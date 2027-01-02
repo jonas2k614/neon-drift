@@ -278,6 +278,17 @@ export interface MapFruit {
   y: number;
   consumed: boolean;
   respawnTimer: number;
+  eatProgress?: number;
+}
+
+export interface MeatCarcass {
+  id: number;
+  kind: 'forest-rabbit' | 'moss-tortoise';
+  x: number;
+  y: number;
+  life: number;
+  maxLife: number;
+  eatProgress: number;
 }
 
 export interface MapBush {
@@ -453,6 +464,7 @@ export interface CrabRunSummary {
   nightFactor: number;
   heatStunTimer: number;
   chillSlowTimer: number;
+  stomachAcheTimer?: number;
   coldAdapt: number;
   heatAdapt: number;
   vision: number;

@@ -421,6 +421,9 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
         : '',
       s.heatStunTimer > 0 ? `<span class="badge badge-nature" style="color:#fb923c;border-color:#f97316;">💫昏迷</span>` : '',
       s.chillSlowTimer > 0 ? `<span class="badge badge-nature" style="color:#7dd3fc;border-color:#38bdf8;">🥶緩速</span>` : '',
+      (s.stomachAcheTimer ?? 0) > 0
+        ? `<span class="badge badge-nature" style="color:#bef264;border-color:#84cc16;">🤢腹痛 ${(s.stomachAcheTimer ?? 0).toFixed(1)}s</span>`
+        : '',
       debuffBadges,
       s.overdriveStacks > 0 ? `<span class="badge badge-nature" style="color:#fda4af;border-color:#f43f5e;">超限×${s.overdriveStacks}</span>` : '',
       (s.biomeTemperProgress ?? 0) > 0.04

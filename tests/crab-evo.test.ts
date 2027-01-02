@@ -1951,6 +1951,54 @@ describe('Forest King World & Game Guide', () => {
     haptics.setEnabled(false);
     expect(haptics.isEnabled()).toBe(false);
   });
+
+  it('requires channeled time for foraging/hunting, rolls food poisoning mitigated by mastery & Keen Nose, and buffs Hunter bullets', async () => {
+    const {
+      STOMACH_ACHE_DURATION,
+      computeFoodPoisonChance,
+      computeFruitEatDuration,
+      computeHuntEatDuration,
+      computeHunterBulletStats,
+    } = await import('../src/games/crab-evo/evolution');
+
+    // 1. Foraging duration scales by fruit tier and speeds up with Forest points (floor 0.65s)
+    const berry0 = computeFruitEatDuration('berry', 0);
+    const mush0 = computeFruitEatDuration('mushroom', 0);
+    const nut0 = computeFruitEatDuration('nut', 0);
+    expect(berry0).toBeCloseTo(1.0, 2);
+    expect(mush0).toBeGreaterThan(berry0);
+    expect(nut0).toBeGreaterThan(mush0);
+    expect(computeFruitEatDuration('berry', 40)).toBeGreaterThanOrEqual(0.65);
+    expect(computeFruitEatDuration('berry', 40)).toBeLessThan(berry0);
+
+    // 2. Hunting carcass feeding duration scales by prey size and speeds up with Offense points (floor 0.85s)
+    const rabbit0 = computeHuntEatDuration('forest-rabbit', 0);
+    const tortoise0 = computeHuntEatDuration('moss-tortoise', 0);
+    expect(rabbit0).toBeCloseTo(1.4, 2);
+    expect(tortoise0).toBeGreaterThan(rabbit0);
+    expect(computeHuntEatDuration('forest-rabbit', 45)).toBeGreaterThanOrEqual(0.85);
+    expect(computeHuntEatDuration('forest-rabbit', 45)).toBeLessThan(rabbit0);
+
+    // 3. Food poisoning risk: mushrooms riskier than berries, reduced by path mastery, halved by Keen Nose (>=25)
+    expect(STOMACH_ACHE_DURATION).toBe(5.0);
+    const pBerry = computeFoodPoisonChance('forage', 'berry', 0, 0);
+    const pMush = computeFoodPoisonChance('forage', 'mushroom', 0, 0);
+    const pHunt = computeFoodPoisonChance('hunt', 'forest-rabbit', 0, 0);
+    expect(pMush).toBeGreaterThan(pBerry);
+    expect(pHunt).toBeGreaterThan(pBerry);
+    expect(computeFoodPoisonChance('forage', 'mushroom', 30, 0)).toBeLessThan(pMush);
+    expect(computeFoodPoisonChance('forage', 'mushroom', 0, 25)).toBeCloseTo(pMush * 0.5, 4);
+    expect(computeFoodPoisonChance('hunt', 'moss-tortoise', 30, 25)).toBeLessThan(pHunt * 0.5);
+
+    // 4. Buffed Human Hunter bullet speed (1020 px/s) and lethal damage (~38% MaxHP, min 34)
+    const statsLow = computeHunterBulletStats(80, 1);
+    const statsHigh = computeHunterBulletStats(200, 1);
+    expect(statsLow.speed).toBe(1020);
+    expect(statsLow.damage).toBe(34);
+    expect(statsHigh.damage).toBe(Math.round(200 * 0.38));
+    expect(statsHigh.wildDamageRatio).toBeGreaterThanOrEqual(0.85);
+    expect(statsHigh.bossDamageMult).toBeGreaterThanOrEqual(2.8);
+  });
 });
 
 

@@ -19,6 +19,7 @@ import type {
   MapGreatTree,
   MapHazard,
   MapOwl,
+  MeatCarcass,
   MossDecoy,
   PathChest,
   Projectile,
@@ -46,6 +47,7 @@ export interface ForestRenderState {
   heatStunTimer: number;
   chillSlowTimer: number;
   trapSnareTimer: number;
+  stomachAcheTimer: number;
   levelAtCap: boolean;
   playerX: number;
   playerY: number;
@@ -68,6 +70,7 @@ export interface ForestRenderState {
   greatTrees: MapGreatTree[];
   caves: MapCave[];
   fruits: MapFruit[];
+  carcasses: MeatCarcass[];
   hazards: MapHazard[];
   bearTraps: BearTrap[];
   lightningStrikes: LightningStrike[];

@@ -15,6 +15,7 @@ import type {
   MapGreatTree,
   MapHazard,
   MapOwl,
+  MeatCarcass,
   PathChest,
   XpGem,
 } from '../types';
@@ -971,6 +972,89 @@ export class EnvironmentRenderer {
       ctx.font = 'bold 9.5px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(`森${reqForest}`, 0, -14);
+    } else if ((f.eatProgress ?? 0) > 0.01) {
+      const prog = Math.min(1, f.eatProgress ?? 0);
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 17, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#86efac';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  renderCarcass(ctx: CanvasRenderingContext2D, c: MeatCarcass, survivalTime: number): void {
+    const bob = Math.sin(survivalTime * 3.2 + c.id) * 1.1;
+    const fade = c.life < 3 ? Math.max(0.25, c.life / 3) : 1;
+
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.globalAlpha = fade;
+
+    // Contact shadow
+    ctx.fillStyle = SHADOW_COLOR;
+    ctx.beginPath();
+    ctx.ellipse(0, 8, 12, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.translate(0, bob);
+
+    // Cute pixel-style meat haunch with bone tip
+    ctx.strokeStyle = CHIBI_INK;
+    ctx.lineWidth = 2;
+
+    // Bone handle protruding right
+    ctx.fillStyle = '#fef3c7';
+    ctx.beginPath();
+    ctx.roundRect(5, -2.5, 9, 5, 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(14, -2.5, 2.4, 0, Math.PI * 2);
+    ctx.arc(14, 2.5, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Meat body (larger & deeper tone for moss-tortoise)
+    const isTortoise = c.kind === 'moss-tortoise';
+    ctx.fillStyle = isTortoise ? '#b91c1c' : '#dc2626';
+    ctx.beginPath();
+    ctx.ellipse(-2, 0, isTortoise ? 10.5 : 9, isTortoise ? 8 : 6.8, -0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Marbled highlight & inner meat ring
+    ctx.fillStyle = '#fca5a5';
+    ctx.beginPath();
+    ctx.ellipse(-4.5, -1.8, 3.6, 2.4, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fee2e2';
+    ctx.beginPath();
+    ctx.arc(-5, -2.2, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Feeding progress ring while devouring prey
+    if (c.eatProgress > 0.01) {
+      const prog = Math.min(1, c.eatProgress);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 18, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#fca5a5';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, 18, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog);
+      ctx.stroke();
     }
 
     ctx.restore();

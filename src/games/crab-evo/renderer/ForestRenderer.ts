@@ -113,6 +113,12 @@ export class ForestRenderer {
           ),
       });
     }
+    for (const carcass of state.carcasses) {
+      drawables.push({
+        y: carcass.y,
+        draw: () => this.env.renderCarcass(ctx, carcass, state.survivalTime),
+      });
+    }
     for (const chest of state.pathChests) {
       drawables.push({
         y: chest.y,

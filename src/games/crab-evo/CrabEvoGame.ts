@@ -10,6 +10,7 @@ import {
   ELITE_PEACE_SECONDS,
   GREAT_TREE_XP_COOLDOWN,
   PATH_COLORS,
+  STOMACH_ACHE_DURATION,
   TERRAIN_DEBUFF_DURATION,
   TERRAIN_DEBUFF_RATIO,
   addStatPoints,
@@ -33,13 +34,17 @@ import {
   computeEnemyClimateEffects,
   computeEnemyDetectRadius,
   computeEnemyTrackingSpeedFactor,
+  computeFoodPoisonChance,
   computeForestAllyGatherRadius,
   computeForestBushEvadeXp,
   computeForestFruitBonus,
+  computeFruitEatDuration,
   computeGreatTreeFlightXp,
   computeHazardMitigation,
   computeHerbivoreFleeRadius,
   computeHerbivorePredatorHeal,
+  computeHuntEatDuration,
+  computeHunterBulletStats,
   computeHunterOmenLead,
   computeKillCharmChance,
   computeLevelCap,
@@ -118,6 +123,7 @@ import type {
   MapGreatTree,
   MapHazard,
   MapOwl,
+  MeatCarcass,
   MossDecoy,
   PathChest,
   Projectile,
@@ -302,6 +308,7 @@ export class CrabEvoGame {
   private heatStunTimer = 0;
   private heatStunCooldown = 0;
   private chillSlowTimer = 0;
+  private stomachAcheTimer = 0;
   private hazardDamageCooldown = 0;
   private hazardSlowFactor = 1;
   private bushDwellTimer = 0;
@@ -330,6 +337,7 @@ export class CrabEvoGame {
 
   private enemies: Enemy[] = [];
   private allies: ForestAlly[] = [];
+  private carcasses: MeatCarcass[] = [];
   private mossDecoys: MossDecoy[] = [];
   private lightningStrikes: LightningStrike[] = [];
   private projectiles: Projectile[] = [];
@@ -481,6 +489,7 @@ export class CrabEvoGame {
     this.greatTrees = world.greatTrees;
     this.caves = world.caves;
     this.fruits = world.fruits;
+    this.carcasses = [];
     this.hazards = world.hazards;
     this.bearTraps = [];
     // Seed 4 wilderness bear traps in mid-forest rings so traps are an immediate survival hazard
@@ -533,6 +542,7 @@ export class CrabEvoGame {
     this.heatStunTimer = 0;
     this.heatStunCooldown = 0;
     this.chillSlowTimer = 0;
+    this.stomachAcheTimer = 0;
     this.hazardDamageCooldown = 0;
     this.hazardSlowFactor = 1;
     this.bushDwellTimer = 0;
@@ -2015,6 +2025,7 @@ export class CrabEvoGame {
       nightFactor: computeNightFactor(this.survivalTime + this.nightTimeOffset),
       heatStunTimer: this.heatStunTimer,
       chillSlowTimer: this.chillSlowTimer,
+      stomachAcheTimer: this.stomachAcheTimer,
       coldAdapt: this.stats.coldAdapt,
       heatAdapt: this.stats.heatAdapt,
       vision: this.stats.vision,
@@ -2405,6 +2416,27 @@ export class CrabEvoGame {
       this.heatStunCooldown = Math.max(0, this.heatStunCooldown - dt);
     }
     if (this.chillSlowTimer > 0) this.chillSlowTimer = Math.max(0, this.chillSlowTimer - dt);
+    if (this.stomachAcheTimer > 0) {
+      this.stomachAcheTimer = Math.max(0, this.stomachAcheTimer - dt);
+      if (!this.debug.godMode && this.stats.hp > 1) {
+        const drain = this.stats.maxHp * 0.022 * dt;
+        this.stats.hp = Math.max(1, this.stats.hp - drain);
+      }
+      if (Math.random() < dt * 4.5) {
+        this.particles.emitBurst(
+          this.playerX + (Math.random() - 0.5) * 16,
+          this.playerY - 12,
+          '#84cc16',
+          1,
+          14,
+          38,
+          2,
+          3.4,
+          0.35,
+          'circle',
+        );
+      }
+    }
     if (this.hazardDamageCooldown > 0) {
       this.hazardDamageCooldown = Math.max(0, this.hazardDamageCooldown - dt);
     }
@@ -2782,7 +2814,8 @@ export class CrabEvoGame {
       const huntSpeedBoost = this.huntBuffTimer > 0 ? 1.1 : 1;
       const kineticSpeedBoost = this.kineticSurgeTimer > 0 ? 1.22 : 1;
       const baseColdSlow = isCold ? 1 - (isExtremeCold ? 0.3 : 0.18) * coldPenalty : 1;
-      const chillMult = this.chillSlowTimer > 0 ? 0.58 : 1;
+      const chillMult =
+        (this.chillSlowTimer > 0 ? 0.58 : 1) * (this.stomachAcheTimer > 0 ? 0.76 : 1);
       const hazardMult = this.flightTimer > 0 ? 1 : this.hazardSlowFactor;
       if (vec.magnitude > 0.01) {
         const effSpd =
@@ -3375,14 +3408,15 @@ export class CrabEvoGame {
         }
         // Hunter rifle rounds also hit wild monsters in their path & drop XP if fatal!
         if (p.isHunterHazard) {
+          const bulletSpec = computeHunterBulletStats(this.stats.maxHp, getDifficultyConfig(this.difficulty).enemyDamageMult);
           let hitWild = false;
           for (let eIdx = this.enemies.length - 1; eIdx >= 0; eIdx--) {
             const e = this.enemies[eIdx];
             if (Math.hypot(e.x - p.x, e.y - p.y) <= e.radius + p.radius) {
               const eDmg =
                 e.kind === 'boss'
-                  ? Math.round(p.damage * 2.2)
-                  : Math.max(36, Math.round(e.maxHp * 0.68));
+                  ? Math.round(p.damage * bulletSpec.bossDamageMult)
+                  : Math.max(55, Math.round(e.maxHp * bulletSpec.wildDamageRatio));
               e.hp -= eDmg;
               e.hitFlash = 1;
               if (e.sleepTimer) e.sleepTimer = 0;
@@ -4174,15 +4208,21 @@ export class CrabEvoGame {
       magnetized: false,
     });
 
-    // Predator meat-hunt sustenance when hunting forest herbivores
-    if (!byEnvironment && isHerbivoreKind(enemy.kind)) {
-      const meatHeal = computeHerbivorePredatorHeal(enemy.kind, this.stats.maxHp);
-      if (meatHeal > 0) {
-        const effCap = Math.max(20, Math.round(this.stats.maxHp * this.getDebuffMult('hp')));
-        this.stats.hp = Math.min(effCap, this.stats.hp + meatHeal);
-        recordBehaviorAffinity(this.stats, 'offense', 4.5);
-        this.spawnFloat(enemy.x, enemy.y - 22, `🍖 獵食回血 +${meatHeal}`, '#fca5a5');
-      }
+    // Predator meat-hunt: defeated forest herbivores drop a carcass that takes time to feed on (with upset stomach risk)
+    if (
+      !byEnvironment &&
+      (enemy.kind === 'forest-rabbit' || enemy.kind === 'moss-tortoise')
+    ) {
+      this.carcasses.push({
+        id: this.nextId++,
+        kind: enemy.kind,
+        x: enemy.x,
+        y: enemy.y,
+        life: 14,
+        maxLife: 14,
+        eatProgress: 0,
+      });
+      this.spawnFloat(enemy.x, enemy.y - 22, '🍖 掉落獵物！靠近進食', '#fca5a5');
     }
 
     if (enemy.kind === 'ice-guardian' || enemy.kind === 'fire-guardian') {
@@ -4486,7 +4526,20 @@ export class CrabEvoGame {
       const reqForest = getRequiredForestPointsForFood(fruit.kind);
       if (forestPts < reqForest) continue;
 
-      if (Math.hypot(this.playerX - fruit.x, this.playerY - fruit.y) <= 28) {
+      const nearFruit =
+        this.flightTimer <= 0 && Math.hypot(this.playerX - fruit.x, this.playerY - fruit.y) <= 34;
+      if (nearFruit) {
+        const eatDur = computeFruitEatDuration(fruit.kind, forestPts);
+        fruit.eatProgress = Math.min(1, (fruit.eatProgress ?? 0) + dt / eatDur);
+        if (Math.random() < dt * 4) {
+          this.particles.emitBurst(fruit.x, fruit.y, '#bef264', 1, 15, 45, 1.8, 3, 0.25, 'leaf');
+        }
+      } else if ((fruit.eatProgress ?? 0) > 0) {
+        fruit.eatProgress = Math.max(0, (fruit.eatProgress ?? 0) - dt * 0.5);
+      }
+
+      if ((fruit.eatProgress ?? 0) >= 1) {
+        fruit.eatProgress = 0;
         fruit.consumed = true;
         this.ecoStats.forageCount += 1;
         this.vitalityTimer = 22;
@@ -4525,6 +4578,7 @@ export class CrabEvoGame {
           this.barrierShield = Math.max(this.barrierShield, bonusShield);
           this.heatStunTimer = 0;
           this.chillSlowTimer = 0;
+          this.stomachAcheTimer = 0;
           this.spawnFloat(fruit.x, fruit.y - 34, `🍎 鮮果護盾 +${bonusShield} & 淨化!`, '#fde047');
         } else if (fruit.kind === 'nut') {
           this.stats.maxHp += 6;
@@ -4533,7 +4587,7 @@ export class CrabEvoGame {
           this.spawnFloat(fruit.x, fruit.y - 34, '🌰 古樹堅果 MaxHP +6!', '#fdba74');
         }
 
-        // Grove Abundance mastery: foraging empowers allies & summons a Spirit Bee for Bosses
+        // Grove Abundance mastery: foraging empowers allies & summons a Spirit Bee
         if (forestPts >= 10) {
           this.allyFrenzyTimer = Math.max(this.allyFrenzyTimer, 5.0);
           for (const ally of this.allies) {
@@ -4545,7 +4599,7 @@ export class CrabEvoGame {
               x: fruit.x,
               y: fruit.y,
               radius: 8,
-              damage: Math.round(this.stats.attack * 0.52),
+              damage: Math.round(this.stats.attack * 0.24),
               orbitAngle: Math.random() * Math.PI * 2,
               attackCooldown: 0,
               life: 12,
@@ -4557,6 +4611,67 @@ export class CrabEvoGame {
 
         const gainedXp = this.awardBehaviorXp('forest', forestBonus.bonusXp, 1.3);
         this.spawnFloat(fruit.x, fruit.y - 48, `🌿 覓食 +${gainedXp} XP`, '#86efac');
+
+        // Wild food poisoning risk (lowered by Forest mastery & Keen Nose >= 25)
+        const poisonChance = computeFoodPoisonChance(
+          'forage',
+          fruit.kind,
+          forestPts,
+          this.stats.perception,
+        );
+        if (Math.random() < poisonChance) {
+          this.stomachAcheTimer = Math.max(this.stomachAcheTimer, STOMACH_ACHE_DURATION);
+          this.haptics?.pulse('hit');
+          this.particles.emitBurst(this.playerX, this.playerY, '#84cc16', 14, 40, 120, 2.5, 4.5, 0.45);
+          this.spawnFloat(this.playerX, this.playerY - 60, '🤢 吃壞肚子！緩速＋腹痛 5s', '#a3e635', true);
+        }
+      }
+    }
+
+    // 1b. Timed Predator Carcass Feeding (requires staying near hunted herbivore carcass; carries upset stomach risk)
+    for (let i = this.carcasses.length - 1; i >= 0; i--) {
+      const c = this.carcasses[i];
+      c.life -= dt;
+      if (c.life <= 0) {
+        this.carcasses.splice(i, 1);
+        continue;
+      }
+      const nearCarcass =
+        this.flightTimer <= 0 && Math.hypot(this.playerX - c.x, this.playerY - c.y) <= 34;
+      if (nearCarcass) {
+        const huntDur = computeHuntEatDuration(c.kind, this.stats.pathPoints.offense);
+        c.eatProgress = Math.min(1, c.eatProgress + dt / huntDur);
+        if (Math.random() < dt * 4) {
+          this.particles.emitBurst(c.x, c.y, '#fca5a5', 1, 15, 45, 1.8, 3, 0.24);
+        }
+      } else if (c.eatProgress > 0) {
+        c.eatProgress = Math.max(0, c.eatProgress - dt * 0.5);
+      }
+      if (c.eatProgress >= 1) {
+        this.carcasses.splice(i, 1);
+        const meatHeal = computeHerbivorePredatorHeal(c.kind, this.stats.maxHp);
+        if (meatHeal > 0) {
+          const effCap = Math.max(20, Math.round(this.stats.maxHp * this.getDebuffMult('hp')));
+          this.stats.hp = Math.min(effCap, this.stats.hp + meatHeal);
+          recordBehaviorAffinity(this.stats, 'offense', 4.5);
+          this.vitalityTimer = 22;
+          this.shelterIdleTimer = 0;
+          this.audio.playPickup('shield');
+          this.particles.emitBurst(c.x, c.y, '#f87171', 12, 40, 140, 2, 4.5, 0.35);
+          this.spawnFloat(c.x, c.y - 22, `🍖 獵食完畢 +${meatHeal} HP`, '#fca5a5');
+        }
+        const poisonChance = computeFoodPoisonChance(
+          'hunt',
+          c.kind,
+          this.stats.pathPoints.offense,
+          this.stats.perception,
+        );
+        if (Math.random() < poisonChance) {
+          this.stomachAcheTimer = Math.max(this.stomachAcheTimer, STOMACH_ACHE_DURATION);
+          this.haptics?.pulse('hit');
+          this.particles.emitBurst(this.playerX, this.playerY, '#84cc16', 14, 40, 120, 2.5, 4.5, 0.45);
+          this.spawnFloat(this.playerX, this.playerY - 46, '🤢 吃壞肚子！生肉腹痛 5s', '#a3e635', true);
+        }
       }
     }
 
@@ -5253,21 +5368,18 @@ export class CrabEvoGame {
               }
 
               if (this.hunter.stateTimer <= 0) {
-                // Fire high-velocity rifle slug (hits both player & wild monsters!)
+                // Fire high-velocity rifle slug (1020 px/s, 38% MaxHP damage — hits both player & wild monsters!)
                 const shotAng = this.hunter.aimAngle;
-                const shotDmg = Math.max(
-                  22,
-                  Math.round(this.stats.maxHp * 0.24 * diff.enemyDamageMult),
-                );
+                const bullet = computeHunterBulletStats(this.stats.maxHp, diff.enemyDamageMult);
                 this.projectiles.push({
                   id: this.nextId++,
                   x: this.hunter.x + Math.cos(shotAng) * 20,
                   y: this.hunter.y + Math.sin(shotAng) * 20,
-                  vx: Math.cos(shotAng) * 660,
-                  vy: Math.sin(shotAng) * 660,
-                  radius: 5.5,
-                  damage: shotDmg,
-                  life: 1.35,
+                  vx: Math.cos(shotAng) * bullet.speed,
+                  vy: Math.sin(shotAng) * bullet.speed,
+                  radius: 6,
+                  damage: bullet.damage,
+                  life: 1.25,
                   pierce: 0,
                   color: '#ef4444',
                   fromEnemy: true,
@@ -5963,6 +6075,7 @@ export class CrabEvoGame {
       heatStunTimer: this.heatStunTimer,
       chillSlowTimer: this.chillSlowTimer,
       trapSnareTimer: this.trapSnareTimer,
+      stomachAcheTimer: this.stomachAcheTimer,
       levelAtCap: this.level >= cap,
       playerX: this.playerX,
       playerY: this.playerY,
@@ -5985,6 +6098,7 @@ export class CrabEvoGame {
       greatTrees: this.greatTrees,
       caves: this.caves,
       fruits: this.fruits,
+      carcasses: this.carcasses,
       hazards: this.hazards,
       bearTraps: this.bearTraps,
       biomes: this.biomes,

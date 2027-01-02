@@ -1543,6 +1543,74 @@ export function computeHerbivorePredatorHeal(kind: EnemyKind, maxHp: number): nu
   return 0;
 }
 
+export const STOMACH_ACHE_DURATION = 5.0;
+
+/**
+ * Time (seconds) required to eat a wild forest food node.
+ * Higher-tier foods take longer; Forest points speed up foraging (up to -35%).
+ */
+export function computeFruitEatDuration(kind: FruitKind, forestPts: number): number {
+  const base =
+    kind === 'nut' ? 1.9 : kind === 'fruit' ? 1.6 : kind === 'mushroom' ? 1.35 : 1.0;
+  const speedReduction = Math.min(0.35, Math.max(0, forestPts) * 0.008);
+  return Math.max(0.65, Number((base * (1 - speedReduction)).toFixed(2)));
+}
+
+/**
+ * Time (seconds) required to feed on a hunted herbivore carcass.
+ * Offense points speed up feeding (up to -35%).
+ */
+export function computeHuntEatDuration(kind: EnemyKind, offensePts: number): number {
+  const base = kind === 'moss-tortoise' ? 1.8 : 1.4;
+  const speedReduction = Math.min(0.35, Math.max(0, offensePts) * 0.008);
+  return Math.max(0.85, Number((base * (1 - speedReduction)).toFixed(2)));
+}
+
+/**
+ * Chance [0..1] of triggering an upset stomach (food poisoning) when eating wild fruits or raw prey.
+ * - Wild mushrooms & raw prey carry higher base risk.
+ * - High path mastery lowers risk; Keen Nose (perception >= 25) halves the chance by sniffing out spoiled food!
+ */
+export function computeFoodPoisonChance(
+  source: 'forage' | 'hunt',
+  kind: FruitKind | EnemyKind,
+  pathPts: number,
+  perception: number,
+): number {
+  let base = 0.1;
+  if (source === 'hunt') {
+    base = 0.14;
+  } else if (kind === 'mushroom') {
+    base = 0.16;
+  } else if (kind === 'fruit') {
+    base = 0.09;
+  } else if (kind === 'nut') {
+    base = 0.07;
+  }
+  const masteryReduction = Math.max(0, pathPts) * (source === 'hunt' ? 0.0018 : 0.002);
+  const floor = source === 'hunt' ? 0.04 : 0.03;
+  const raw = Math.max(floor, base - masteryReduction);
+  const noseMult = perception >= 25 ? 0.5 : 1;
+  return Number((raw * noseMult).toFixed(3));
+}
+
+/**
+ * Buffed Human Hunter rifle bullet parameters:
+ * - High-velocity slug (1020 px/s, up from 660 px/s)
+ * - Heavy lethal damage (~38% MaxHP, up from 24% MaxHP)
+ */
+export function computeHunterBulletStats(
+  maxHp: number,
+  enemyDamageMult: number,
+): { speed: number; damage: number; wildDamageRatio: number; bossDamageMult: number } {
+  return {
+    speed: 1020,
+    damage: Math.max(34, Math.round(maxHp * 0.38 * enemyDamageMult)),
+    wildDamageRatio: 0.85,
+    bossDamageMult: 2.8,
+  };
+}
+
 export const BIOME_TEMPER_SECONDS = 10;
 
 /**
