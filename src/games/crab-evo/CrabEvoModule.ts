@@ -512,10 +512,14 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
     // 7. Persistent Primary & Secondary Skill Buttons (including 40pt Pure Mastery Ultimate!)
     const priBtn = ctx.hudEl.querySelector<HTMLElement>('#btn-active-skill');
     if (priBtn) {
+      const priCdPct = skillReady
+        ? 0
+        : Math.min(100, Math.max(0, Math.round((s.skillCooldown / Math.max(0.1, s.skillMaxCooldown)) * 100)));
       priBtn.classList.toggle('ready', skillReady);
       priBtn.classList.toggle('cooling', !skillReady);
       priBtn.classList.toggle('apex', s.isApexSkill);
       priBtn.style.setProperty('--skill-color', isFusion ? '#f472b6' : s.isApexSkill ? '#fbbf24' : pathColor);
+      priBtn.style.setProperty('--cd-pct', `${priCdPct}%`);
       const priLabel = ctx.hudEl.querySelector('#hud-pri-label');
       if (priLabel) {
         priLabel.textContent = isFusion
@@ -543,6 +547,15 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
       if (hasSec && s.secondarySkillStat) {
         const isPureUlt = s.secondarySkillKind === 'pure-mastery' && s.pureMasteryPath !== null;
         const secReady = s.secondarySkillCooldown <= 0.05;
+        const secCdPct = secReady
+          ? 0
+          : Math.min(
+              100,
+              Math.max(
+                0,
+                Math.round((s.secondarySkillCooldown / Math.max(0.1, s.secondarySkillMaxCooldown)) * 100),
+              ),
+            );
         const secPath = s.secondarySkillPath ?? s.secondaryPath;
         const secColor = secPath ? PATH_COLORS[secPath] : '#fde047';
         const secLabelText =
@@ -554,6 +567,7 @@ function mountCrabEvo(ctx: HubMountContext): MiniGameHandle {
         secBtn.classList.toggle('ready', secReady);
         secBtn.classList.toggle('cooling', !secReady);
         secBtn.style.setProperty('--skill-color', secColor);
+        secBtn.style.setProperty('--cd-pct', `${secCdPct}%`);
         const secLabel = ctx.hudEl.querySelector('#hud-sec-label');
         if (secLabel) secLabel.textContent = secLabelText;
         const secCd = ctx.hudEl.querySelector('#hud-sec-cd');

@@ -2831,6 +2831,34 @@ export class CrabEvoGame {
       }
     }
 
+    // Subtle biome-aware pixel footsteps while moving on the ground
+    if (this.flightTimer <= 0 && movedDist > 1.8 && Math.random() < dt * 7.5) {
+      const footColor =
+        this.currentBiome === 'icefield'
+          ? '#e0f2fe'
+          : this.currentBiome === 'volcano'
+            ? '#fb923c'
+            : '#bef264';
+      const footShape =
+        this.currentBiome === 'forest'
+          ? 'leaf'
+          : this.currentBiome === 'icefield'
+            ? 'circle'
+            : 'spark';
+      this.particles.emitBurst(
+        this.playerX + (Math.random() - 0.5) * 12,
+        this.playerY + 14,
+        footColor,
+        1,
+        12,
+        36,
+        1.6,
+        2.8,
+        0.28,
+        footShape,
+      );
+    }
+
     // Afterimages for Mantis Raid, Kinetic Surge, or 30pt Attack Speed Apex
     if (
       (hasSynergy(this.stats, 'mantis-raid') ||

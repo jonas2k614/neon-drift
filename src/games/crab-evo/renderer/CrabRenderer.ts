@@ -77,16 +77,60 @@ export class CrabRenderer {
     ctx.restore();
   }
 
+  private tintBuffer: HTMLCanvasElement | null = null;
+
+  private getTintBuffer(): HTMLCanvasElement | null {
+    if (this.tintBuffer) return this.tintBuffer;
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = 160;
+    c.height = 160;
+    this.tintBuffer = c;
+    return c;
+  }
+
   renderAfterimages(
     ctx: CanvasRenderingContext2D,
     afterimages: Afterimage[],
     forFlyingLayer: boolean,
+    state?: ForestRenderState,
   ): void {
+    const hdSprite = state ? getLoadedSprite(resolvePlayerSpriteKey(state.stats)) : null;
+    const facingLeft = state ? Math.cos(state.facingAngle) < -0.05 : false;
+    const form = state ? getCreatureForm(state.stats) : 'proto';
+    const targetSize = form === 'proto' ? 48 : 54;
+
     for (const ai of afterimages) {
       if (Boolean(ai.flying) !== forFlyingLayer) continue;
       const ratio = Math.max(0, ai.life / ai.maxLife);
+      const ay = ai.y - (ai.flying ? 26 : 0);
+
+      if (hdSprite) {
+        const tbuf = this.getTintBuffer();
+        const tctx = tbuf?.getContext('2d');
+        if (tbuf && tctx) {
+          tctx.setTransform(1, 0, 0, 1, 0, 0);
+          tctx.clearRect(0, 0, tbuf.width, tbuf.height);
+          tctx.save();
+          tctx.translate(80, 80);
+          tctx.globalCompositeOperation = 'source-over';
+          drawFittedSprite(tctx, hdSprite, targetSize, facingLeft);
+          tctx.globalCompositeOperation = 'source-atop';
+          tctx.fillStyle = ai.color;
+          tctx.fillRect(-80, -80, 160, 160);
+          tctx.restore();
+
+          ctx.save();
+          ctx.translate(ai.x, ay);
+          ctx.globalAlpha = ratio * 0.48;
+          ctx.drawImage(tbuf, -80, -80, 160, 160);
+          ctx.restore();
+          continue;
+        }
+      }
+
       ctx.save();
-      ctx.translate(ai.x, ai.y - (ai.flying ? 26 : 0));
+      ctx.translate(ai.x, ay);
       ctx.globalAlpha = ratio * 0.34;
       ctx.fillStyle = ai.color;
       ctx.beginPath();
@@ -98,10 +142,11 @@ export class CrabRenderer {
 
   renderCrab(ctx: CanvasRenderingContext2D, state: ForestRenderState): void {
     const isStealth = state.stealthTimer > 0;
-    const isBlink = state.hitInvuln > 0 && Math.floor(state.hitInvuln * 16) % 2 === 0;
-    const targetAlpha = isStealth ? 0.56 : isBlink ? 0.64 : 1;
+    const isHitFlash = state.hitInvuln > 0.42;
+    const isBlink = !isHitFlash && state.hitInvuln > 0 && Math.floor(state.hitInvuln * 16) % 2 === 0;
+    const targetAlpha = isStealth ? 0.56 : isBlink ? 0.72 : 1;
 
-    if (targetAlpha < 1) {
+    if (targetAlpha < 1 || isHitFlash) {
       const buf = this.getAlphaBuffer();
       const bctx = buf?.getContext('2d');
       if (buf && bctx) {
@@ -111,6 +156,11 @@ export class CrabRenderer {
         bctx.scale(2, 2);
         bctx.translate(90, 90);
         this.drawCrabLocal(bctx, state);
+        if (isHitFlash) {
+          bctx.globalCompositeOperation = 'source-atop';
+          bctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+          bctx.fillRect(-90, -90, 180, 180);
+        }
         bctx.restore();
 
         ctx.save();
@@ -1796,47 +1846,74 @@ export class CrabRenderer {
   ): void {
     ctx.save();
     const isGold = defTier >= 2 || isHeavyBeetle || fortressActive;
-    const strokeCol = isVenomStorm ? '#34d399' : isGold ? '#fde047' : '#d97706';
-    const spikes = isGold ? 10 : 8;
-    const innerR = 26;
-    const outerR = isGold ? 32 : 30;
+    const strokeCol = isVenomStorm ? '#34d399' : isGold ? '#fde047' : '#f59e0b';
+    const glowFill = isVenomStorm
+      ? 'rgba(52, 211, 153, 0.14)'
+      : isGold
+        ? 'rgba(253, 224, 71, 0.14)'
+        : 'rgba(245, 158, 11, 0.12)';
+    const motes = fortressActive ? 8 : isGold ? 6 : 4;
+    const radius = fortressActive ? 34 : 30;
 
+    // Ground-plane perspective rune ring under the creature (never boxes in the pixel art!)
+    ctx.save();
+    ctx.translate(0, 14);
+    ctx.scale(1, 0.48);
+    ctx.fillStyle = glowFill;
     ctx.beginPath();
-    for (let i = 0; i < spikes * 2; i++) {
-      const a = (i * Math.PI) / spikes + t * 1.4;
-      const r = i % 2 === 0 ? outerR : innerR;
-      const px = Math.cos(a) * r;
-      const py = Math.sin(a) * r;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.strokeStyle = CHIBI_INK;
-    ctx.lineWidth = isGold ? 3.8 : 3.2;
-    ctx.lineJoin = 'round';
-    ctx.stroke();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.strokeStyle = strokeCol;
-    ctx.lineWidth = isGold ? 2.0 : 1.6;
+    ctx.globalAlpha = fortressActive ? 0.82 : 0.52;
+    ctx.lineWidth = fortressActive ? 2.4 : 1.6;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, t * 1.4, t * 1.4 + Math.PI * 2);
     ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // Orbiting pixel crystal diamond motes
+    for (let i = 0; i < motes; i++) {
+      const a = (i * Math.PI * 2) / motes + t * (fortressActive ? 2.4 : 1.5);
+      const mx = Math.cos(a) * radius;
+      const my = 8 + Math.sin(a) * (radius * 0.46);
+      const sz = fortressActive ? 4.2 : 3.2;
+      ctx.save();
+      ctx.translate(mx, my);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = strokeCol;
+      ctx.globalAlpha = 0.72 + Math.sin(t * 6 + i) * 0.22;
+      ctx.fillRect(-sz * 0.5, -sz * 0.5, sz, sz);
+      ctx.restore();
+    }
     ctx.restore();
   }
 
   private renderShieldBubble(ctx: CanvasRenderingContext2D, isBloodTint: boolean): void {
     ctx.save();
-    ctx.fillStyle = isBloodTint ? 'rgba(244, 63, 94, 0.1)' : 'rgba(251, 191, 36, 0.11)';
-    ctx.strokeStyle = isBloodTint ? 'rgba(251, 113, 133, 0.85)' : 'rgba(253, 224, 71, 0.88)';
-    ctx.lineWidth = 2.2;
+    const rimCol = isBloodTint ? 'rgba(251, 113, 133, 0.65)' : 'rgba(253, 224, 71, 0.68)';
+    const grad = ctx.createRadialGradient(0, -2, 16, 0, -2, 34);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    grad.addColorStop(0.72, isBloodTint ? 'rgba(244, 63, 94, 0.05)' : 'rgba(251, 191, 36, 0.06)');
+    grad.addColorStop(1, isBloodTint ? 'rgba(251, 113, 133, 0.26)' : 'rgba(253, 224, 71, 0.26)');
+
+    ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(0, -1, 35, 0, Math.PI * 2);
+    ctx.arc(0, -1, 34, 0, Math.PI * 2);
     ctx.fill();
+
+    ctx.strokeStyle = rimCol;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, -1, 34, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.68)';
-    ctx.lineWidth = 2.4;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(0, -1, 30, -Math.PI * 0.78, -Math.PI * 0.56);
-    ctx.stroke();
+    // Crisp specular pixel glint on upper-left rim
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.fillRect(-20, -23, 5, 3);
+    ctx.fillRect(-24, -19, 3, 3);
     ctx.restore();
   }
 }

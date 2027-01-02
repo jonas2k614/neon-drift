@@ -1302,6 +1302,42 @@ body {
   color: #fef08a;
 }
 
+.skill-fab {
+  overflow: hidden;
+}
+
+.skill-fab.cooling::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: conic-gradient(
+    rgba(6, 12, 9, 0.68) 0% var(--cd-pct, 0%),
+    transparent var(--cd-pct, 0%) 100%
+  );
+  pointer-events: none;
+}
+
+.skill-fab.ready {
+  animation: skillReadyPulse 2.1s ease-in-out infinite;
+}
+
+.skill-fab-label,
+.skill-fab-cd {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes skillReadyPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 12px color-mix(in srgb, var(--skill-color, #fde047) 48%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 22px color-mix(in srgb, var(--skill-color, #fde047) 82%, transparent);
+  }
+}
+
 /* Secondary Resonance Active Skill FAB (comfortably reachable above-left of primary FAB) */
 .skill-fab-secondary {
   right: max(104px, calc((100vw - 520px) / 2 + 104px));

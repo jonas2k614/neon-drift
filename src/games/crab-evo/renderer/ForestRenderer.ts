@@ -88,7 +88,7 @@ export class ForestRenderer {
       this.creatures.renderEnemyShadow(ctx, e);
     }
     this.crab.renderGroundShadow(ctx, state);
-    this.crab.renderAfterimages(ctx, state.afterimages, false);
+    this.crab.renderAfterimages(ctx, state.afterimages, false, state);
 
     // Layer 3: Y-sorted Ground Entities
     const drawables: GroundDrawable[] = [];
@@ -161,7 +161,7 @@ export class ForestRenderer {
     // Layer 5: Airborne Layer & Combat VFX
     this.env.renderOwl(ctx, state.owl, isFlying, state.survivalTime, state.playerX, state.playerY);
     if (isAirborneLayer) {
-      this.crab.renderAfterimages(ctx, state.afterimages, true);
+      this.crab.renderAfterimages(ctx, state.afterimages, true, state);
       this.crab.renderCrab(ctx, state);
     }
 
